@@ -34,10 +34,10 @@ async function loadAll(): Promise<MgData> {
   return { ...a, books }
 }
 
-/* التنقل: #c5 = صف، #c5-s3 = مادة داخل الصف (يدعم زر الرجوع في الجوال) */
+/* التنقل: #materials-c5 = صف، #materials-c5-s3 = مادة داخل الصف (يدعم زر الرجوع في الجوال) */
 type Nav = { classId: number | null; subjectId: number | null }
 const readNav = (): Nav => {
-  const m = window.location.hash.match(/^#c(\d+)(?:-s(\d+))?$/)
+  const m = window.location.hash.match(/^#materials-c(\d+)(?:-s(\d+))?$/)
   return m ? { classId: Number(m[1]), subjectId: m[2] ? Number(m[2]) : null } : { classId: null, subjectId: null }
 }
 function useNav() {
@@ -48,16 +48,14 @@ function useNav() {
     return () => window.removeEventListener('hashchange', on)
   }, [])
   const go = (n: Nav) => {
-    const h = n.classId == null ? '' : `#c${n.classId}${n.subjectId != null ? `-s${n.subjectId}` : ''}`
-    if (h) window.location.hash = h
-    else history.pushState(null, '', window.location.pathname + window.location.search)
+    window.location.hash = n.classId == null ? 'materials' : `materials-c${n.classId}${n.subjectId != null ? `-s${n.subjectId}` : ''}`
     setNav(n)
     window.scrollTo({ top: 0 })
   }
   return { nav, go }
 }
 
-export function MaterialsPage() {
+export function MaterialsPage({ onBack }: { onBack?: () => void } = {}) {
   const { user, can } = useAuth()
   const manager = user?.role === 'admin' || user?.role === 'assistant' || can('library.add')
   const loader = useLoader(loadAll)
@@ -84,7 +82,7 @@ export function MaterialsPage() {
 
   return (
     <>
-      <PageHeader title="مولّد المواد" subtitle={manager ? 'اختر الصف ثم المادة: أنشئ المواد، أو ارفع الكتب ونظّم دروسها.' : 'اختاري الصف ثم المادة، وأنشئي المادة من كتاب الصف.'} icon={Wand2} />
+      <PageHeader onBack={onBack} title="مولّد المواد" subtitle={manager ? 'اختر الصف ثم المادة: أنشئ المواد، أو ارفع الكتب ونظّم دروسها.' : 'اختاري الصف ثم المادة، وأنشئي المادة من كتاب الصف.'} icon={Wand2} />
       <LiveOnly>
         {loader.loading ? <LoadingState rows={4} height={110} /> : loader.error ? <ErrorMessage message={loader.error} onRetry={loader.reload} /> : (
           <div style={{ display: 'grid', gap: 14 }}>
