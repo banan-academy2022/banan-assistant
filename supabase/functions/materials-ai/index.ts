@@ -11,7 +11,7 @@ const CORS = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 }
-const MAX_PAGES = 10
+const MAX_PAGES = 8
 const KINDS = ['aid', 'game', 'worksheet', 'exam']
 
 class UserError extends Error {}
@@ -65,31 +65,46 @@ async function slice(src: PDFDocument, from: number, to: number) {
   return { b64: encodeBase64(await out.save()), from: a, to: b }
 }
 
+// يجرّب النموذج الأساسي ثم نموذجًا أخف عند الازدحام، ضمن مهلة إجمالية أقل من حد الدالة
 async function gemini(parts: unknown[]) {
   const key = Deno.env.get('GEMINI_API_KEY')
   if (!key) throw new UserError('لم يُضبط مفتاح Gemini بعد في إعدادات النظام.')
-  const model = Deno.env.get('GEMINI_MODEL') || 'gemini-flash-latest'
-  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-    body: JSON.stringify({
-      contents: [{ role: 'user', parts }],
-      generationConfig: { responseMimeType: 'application/json', temperature: 0.6 },
-    }),
-  })
-  if (res.status === 429) throw new UserError('تم الوصول للحد المجاني المؤقت. انتظر دقيقة، أو أعد المحاولة غدًا إن تكرر.')
-  if (!res.ok) {
-    console.error('gemini', res.status, await res.text())
-    throw new UserError('تعذّر الاتصال بمحرك التوليد. أعد المحاولة بعد قليل.')
+  const models = [...new Set([Deno.env.get('GEMINI_MODEL') || 'gemini-flash-latest', 'gemini-flash-lite-latest', 'gemini-2.5-flash'])]
+  const deadline = Date.now() + 115_000
+  let last: 'busy' | 'quota' | 'timeout' | 'other' = 'other'
+  for (const model of models) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const left = deadline - Date.now()
+      if (left < 12_000) break
+      const ctl = new AbortController()
+      const timer = setTimeout(() => ctl.abort(), Math.min(left - 2_000, 80_000))
+      try {
+        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+          method: 'POST', signal: ctl.signal,
+          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+          body: JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig: { responseMimeType: 'application/json', temperature: 0.6 } }),
+        })
+        if (res.ok) {
+          const out = await res.json()
+          const text: string = out?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text ?? '').join('') ?? ''
+          const t = text.replace(/```(?:json)?/g, '')
+          try { return JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1)) } catch { last = 'other'; continue }
+        }
+        console.error('gemini', model, res.status, (await res.text()).slice(0, 300))
+        if (res.status === 429) { last = 'quota'; break }
+        if (res.status >= 500) { last = 'busy'; await new Promise((r) => setTimeout(r, 2_000)); continue }
+        last = 'other'; break // 400/404: نموذج غير متاح، ننتقل للتالي
+      } catch (e) {
+        console.error('gemini', model, String(e))
+        last = 'timeout'; break
+      } finally { clearTimeout(timer) }
+    }
   }
-  const out = await res.json()
-  const text: string = out?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text ?? '').join('') ?? ''
-  try {
-    const t = text.replace(/```(?:json)?/g, '')
-    return JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1))
-  } catch {
-    throw new UserError('لم تكتمل المادة. أعد المحاولة، ويفضَّل بعدد صفحات أقل.')
-  }
+  throw new UserError(
+    last === 'quota' ? 'تم الوصول للحد المجاني المؤقت. انتظر دقيقة، أو أعد المحاولة غدًا إن تكرر.'
+    : last === 'busy' ? 'محرك Gemini مزدحم حاليًا. أعد المحاولة بعد دقيقة.'
+    : last === 'timeout' ? 'استغرق التوليد وقتًا طويلًا. جرّب عددًا أقل من الصفحات.'
+    : 'لم تكتمل المادة. أعد المحاولة، ويفضَّل بعدد صفحات أقل.')
 }
 
 const pdfPart = (b64: string) => ({ inline_data: { mime_type: 'application/pdf', data: b64 } })

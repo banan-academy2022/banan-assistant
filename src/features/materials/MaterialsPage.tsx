@@ -85,7 +85,7 @@ function Maker({ d, manager }: { d: MgData; manager: boolean }) {
   const lesson = lessons.find((l) => l.id === lessonId)
   const range = byPages ? { a: Number(from), b: Number(to || from) } : lesson ? { a: lesson.pageFrom, b: lesson.pageTo } : null
   const valid = !!(target && book && range && range.a > 0 && range.b >= range.a)
-  const tooMany = !!range && range.b - range.a + 1 > 10
+  const tooMany = !!range && range.b - range.a + 1 > 8
 
   const generate = async () => {
     if (!valid || !target || !book || !range) return
@@ -172,7 +172,7 @@ function Maker({ d, manager }: { d: MgData; manager: boolean }) {
                               <small className="muted">أرقام الصفحات كما هي مطبوعة في الكتاب.</small>
                             </div>
                           )}
-                          {tooMany && <small className="muted">سيُؤخذ أول ١٠ صفحات فقط حتى تبقى المادة مركّزة.</small>}
+                          {tooMany && <small className="muted">سيُؤخذ أول ٨ صفحات فقط حتى تبقى المادة مركّزة.</small>}
                         </>
                       )}
                     </div>
