@@ -22,10 +22,10 @@ const KINDS: { id: MaterialKind | 'auto'; label: string; hint: string; icon: Luc
   { id: 'game', label: 'لعبة تفاعلية', hint: 'مستويات، سباق فريقين، بطاقات ذاكرة', icon: Gamepad2 },
   { id: 'quiz', label: 'كويز', hint: 'أسئلة سريعة: ورقي أو على الشاشة', icon: Zap },
   { id: 'worksheet', label: 'ورقة عمل', hint: 'جاهزة للطباعة', icon: FileText },
-  { id: 'exam', label: 'امتحان', hint: 'يومي، شهرين، نهائي — نموذجان', icon: ClipboardCheck },
+  { id: 'exam', label: 'امتحان', hint: 'تحدّد عدد الأسئلة والعلامة — نموذجان', icon: ClipboardCheck },
 ]
 const LEVELS: { id: Difficulty; label: string }[] = [{ id: 'easy', label: 'مبسّط' }, { id: 'normal', label: 'عادي' }, { id: 'hard', label: 'متقدّم' }]
-const EXAMS: { id: ExamType; label: string }[] = [{ id: 'daily', label: 'يومي (١٠)' }, { id: 'twoMonth', label: 'شهرين (٢٠)' }, { id: 'final', label: 'نهائي (٣٠)' }]
+const MARK_PRESETS = [10, 20, 30, 40]
 
 interface MgData extends AcademicData { books: Textbook[] }
 async function loadAll(): Promise<MgData> {
@@ -78,7 +78,8 @@ function Maker({ d, manager }: { d: MgData; manager: boolean }) {
   const [kind, setKind] = useState<MaterialKind | 'auto'>('auto')
   const [note, setNote] = useState('')
   const [level, setLevel] = useState<Difficulty>('normal')
-  const [examType, setExamType] = useState<ExamType>('daily')
+  const [qCount, setQCount] = useState('')
+  const [marks, setMarks] = useState('')
   const [busy, setBusy] = useState(false)
   const [open, setOpen] = useState<Material | null>(null)
   const [history, setHistory] = useState<Material[]>([])
@@ -87,6 +88,9 @@ function Maker({ d, manager }: { d: MgData; manager: boolean }) {
   useEffect(() => { setLessonId(null); setLessons([]); if (book) lessonsApi.list([book.id]).then((l) => { setLessons(l); setByPages(!l.length) }).catch(() => setByPages(true)) }, [book?.id]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { setBookId(null); setHistory([]); if (target && grade != null) materialsApi.list(grade, target.subjectId).then(setHistory).catch(() => {}) }, [tk]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  const graded = kind === 'exam' || kind === 'quiz'
+  const defCount = kind === 'quiz' ? 8 : 12
+  const defMarks = kind === 'quiz' ? 10 : 20
   const lesson = lessons.find((l) => l.id === lessonId)
   const range = byPages ? { a: Number(from), b: Number(to || from) } : lesson ? { a: lesson.pageFrom, b: lesson.pageTo } : null
   const valid = !!(target && book && range && range.a > 0 && range.b >= range.a)
@@ -96,7 +100,7 @@ function Maker({ d, manager }: { d: MgData; manager: boolean }) {
     if (!valid || !target || !book || !range) return
     setBusy(true)
     try {
-      const m = await materialsApi.generate({ textbookId: book.id, lessonId: byPages ? null : lessonId, classId: target.classId, pageFrom: range.a, pageTo: range.b, kind, note: note.trim(), difficulty: level, examType })
+      const m = await materialsApi.generate({ textbookId: book.id, lessonId: byPages ? null : lessonId, classId: target.classId, pageFrom: range.a, pageTo: range.b, kind, note: note.trim(), difficulty: level, ...(graded ? { questionCount: Number(qCount) || defCount, totalMarks: Number(marks) || defMarks } : {}) })
       setHistory((h) => [m, ...h])
       setOpen(m)
     } catch (e) { toast.fail(e) } finally { setBusy(false) }
@@ -198,10 +202,17 @@ function Maker({ d, manager }: { d: MgData; manager: boolean }) {
                     </button>
                   ))}
                 </div>
-                {kind === 'exam' && (
-                  <div style={{ marginTop: 12 }}>
-                    <b style={{ fontSize: 15 }}>نوع الامتحان</b>
-                    <div style={{ marginTop: 6 }}><Tabs tabs={EXAMS} value={examType} onChange={setExamType} /></div>
+                {graded && (
+                  <div className="mg-range" style={{ marginTop: 12 }}>
+                    <div className="field"><label htmlFor="mg-qc">عدد الأسئلة</label>
+                      <input id="mg-qc" className="input" type="number" min={3} max={40} inputMode="numeric" placeholder={String(defCount)} value={qCount} onChange={(e) => setQCount(e.target.value)} /></div>
+                    <div className="field"><label htmlFor="mg-mk">العلامة من</label>
+                      <input id="mg-mk" className="input" type="number" min={1} max={100} inputMode="numeric" placeholder={String(defMarks)} value={marks} onChange={(e) => setMarks(e.target.value)} /></div>
+                    <div className="chips">
+                      {MARK_PRESETS.map((n) => (
+                        <button key={n} type="button" className="mg-pick" style={{ minHeight: 44, padding: '6px 14px' }} aria-pressed={(Number(marks) || defMarks) === n} onClick={() => setMarks(String(n))}><b style={{ fontSize: 15 }}>{num(n)}</b></button>
+                      ))}
+                    </div>
                   </div>
                 )}
                 <div style={{ marginTop: 12 }}>

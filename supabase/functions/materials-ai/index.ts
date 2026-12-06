@@ -13,11 +13,6 @@ const CORS = {
 }
 const MAX_PAGES = 8
 const KINDS = ['aid', 'game', 'worksheet', 'exam', 'quiz']
-const EXAMS: Record<string, string> = {
-  daily: 'Daily exam (امتحان يومي): total EXACTLY 10 marks, 3 sections, duration "15 دقيقة".',
-  twoMonth: 'Two-month exam (امتحان الشهرين): total EXACTLY 20 marks, 4–5 sections, duration "40 دقيقة".',
-  final: 'Final exam (الامتحان النهائي): total EXACTLY 30 marks, 5–6 sections covering all the pages, duration "40 دقيقة".',
-}
 const LEVELS: Record<string, string> = {
   easy: 'Level: SIMPLIFIED (مبسّط) for weaker students — very short clear sentences, direct recall questions, mostly mcq/tf/fill, few open questions, generous hints.',
   normal: 'Level: normal, suited to the grade.',
@@ -157,8 +152,8 @@ Find the table of contents (الفهرس / المحتويات) and return JSON o
 const SCHEMA = `Return ONE JSON object only. Shapes:
 COMMON: {"kind":"aid|game|worksheet|exam|quiz","title":"…","subject":"…","grade":"…"}
 worksheet: + {"instructions":"short note to the student (optional)","wordBox":["new words from the lesson"],"sections":[SECTION…]} (4–6 sections, varied types)
-exam: + {"examType":"daily|twoMonth|final","duration":"…","sections":[SECTION with integer "marks"…]} (graded from easy to hard; the section marks must add up to the required total)
-quiz: + {"duration":"10 دقائق","sections":[SECTION with integer "marks"…]} (a quick quiz: 2–3 sections of mcq/tf/fill only, 6–10 short questions, marks total EXACTLY 10)
+exam: + {"duration":"…","sections":[SECTION with integer "marks"…]} (varied section types, graded from easy to hard)
+quiz: + {"duration":"10 دقائق","sections":[SECTION with integer "marks"…]} (a quick quiz: 2–3 sections of mcq/tf/fill only, short questions)
 SECTION: {"type":"mcq|tf|fill|match|short","title":"…","instructions":"…","marks":0,"items":[…]}
   mcq item {"q":"…","options":["4 options"],"answer":indexFrom0}; tf item {"q":"…","answer":true|false,"fix":"correction if false"};
   fill item {"q":"sentence with ________ blank","answer":"…"}; short item {"q":"…","answer":"model answer","lines":2};
@@ -168,7 +163,7 @@ aid: + {"slides":[{"kind":"title|concept|words|fusha|example|check|summary","hea
 game: + {"intro":"one short motivating line","pairs":[{"a":"term","b":"its short meaning or match"}],"levels":[{"name":"المستوى السهل","questions":[{"type":"mcq","q":"…","options":["3–4 short options"],"answer":index},{"type":"tf","q":"…","answer":true}]}]}
   (exactly 3 levels: سهل، متوسط، صعب — 6 questions each, short text; plus 6–8 pairs for memory cards, each side at most 5 words)`
 
-function rules(kind: string, grade: string, subject: string, note: string, level: string, examType: string) {
+function rules(kind: string, grade: string, subject: string, note: string, level: string, count: number, marks: number) {
   return `You are an expert Palestinian primary-school teacher and instructional designer at "أكاديمية بنان الإبداعية".
 Build classroom material strictly from the attached textbook pages. Do not add content that is not in these pages.
 Write in clear Modern Standard Arabic (الفصحى) suited to the students' age. Keep the book's terms, examples and digit style.
@@ -176,7 +171,7 @@ Every answer must be correct and unambiguous; mcq has exactly one correct option
 Subject: ${subject}. Grade: ${grade}.
 ${kind === 'auto' ? 'Choose the most suitable kind (aid, game, worksheet, quiz or exam) for these pages and set "kind".' : `Required kind: ${kind}.`}
 ${LEVELS[level] ?? LEVELS.normal}
-${kind === 'exam' ? EXAMS[examType] ?? EXAMS.daily : ''}
+${kind === 'exam' || kind === 'quiz' ? `Write EXACTLY ${count} questions in total (each item and each match pair counts as one question). The section "marks" must add up to EXACTLY ${marks}. Suggest a suitable "duration".` : ''}
 ${note ? `Teacher's note (follow it): ${note}` : ''}
 ${SCHEMA}`
 }
@@ -188,6 +183,24 @@ function clean(r: Record<string, unknown>, fallbackKind: string) {
     : Array.isArray(r.sections) && r.sections.length // worksheet, exam, quiz
   if (!ok) throw new UserError('جاءت المادة ناقصة. أعد المحاولة.')
   return { ...r, kind, title: String(r.title || 'مادة تعليمية').slice(0, 200) }
+}
+
+type Section = { marks?: number; items?: unknown[]; pairs?: unknown[] }
+/** يضمن أن مجموع علامات الأقسام يساوي العلامة المطلوبة بالضبط */
+function fixMarks(sections: Section[], total: number) {
+  if (!Array.isArray(sections) || !sections.length) return
+  const size = (s: Section) => Math.max(1, (s.items?.length ?? 0) + (s.pairs?.length ?? 0))
+  const cur = sections.reduce((a, s) => a + (Number(s.marks) || 0), 0)
+  const base = cur > 0 ? sections.map((s) => Number(s.marks) || 0) : sections.map(size)
+  const sum = base.reduce((a, x) => a + x, 0)
+  const out = base.map((x) => Math.max(1, Math.floor((x / sum) * total)))
+  let diff = total - out.reduce((a, x) => a + x, 0)
+  const order = base.map((x, i) => i).sort((i, j) => base[j] - base[i])
+  for (let k = 0; diff !== 0 && k < 1000; k++) {
+    const i = order[k % order.length]
+    if (diff > 0) { out[i]++; diff-- } else if (out[i] > 1) { out[i]--; diff++ }
+  }
+  sections.forEach((s, i) => { s.marks = out[i] })
 }
 
 async function context(db: DB, book: Record<string, unknown>, classId: number | null) {
@@ -211,10 +224,11 @@ async function generate(db: DB, b: Record<string, unknown>) {
   const ctx = await context(db, book, classId)
   const note = String(b.note ?? '').slice(0, 500)
   const level = ['easy', 'normal', 'hard'].includes(String(b.difficulty)) ? String(b.difficulty) : 'normal'
-  const examType = ['daily', 'twoMonth', 'final'].includes(String(b.examType)) ? String(b.examType) : 'daily'
-  const r = clean(await gemini([pdfPart(part.b64), { text: rules(kind, ctx.grade, ctx.subject, note, level, examType) }]), kind === 'auto' ? 'worksheet' : kind)
+  const count = Math.min(40, Math.max(3, Math.round(Number(b.questionCount) || (kind === 'quiz' ? 8 : 12))))
+  const marks = Math.min(100, Math.max(1, Math.round(Number(b.totalMarks) || (kind === 'quiz' ? 10 : 20))))
+  const r = clean(await gemini([pdfPart(part.b64), { text: rules(kind, ctx.grade, ctx.subject, note, level, count, marks) }]), kind === 'auto' ? 'worksheet' : kind)
   r.level = level
-  if (r.kind === 'exam') r.examType = kind === 'exam' ? examType : (EXAMS[String(r.examType)] ? r.examType : 'daily')
+  if ((r.kind === 'exam' || r.kind === 'quiz') && (kind === 'exam' || kind === 'quiz')) fixMarks(r.sections as Section[], marks)
   const { data, error } = await db.from('generated_materials').insert({
     textbook_id: book.id, lesson_id: b.lessonId ? Number(b.lessonId) : null, class_id: classId,
     subject_id: book.subject_id, grade_level: book.grade_level, kind: r.kind, title: r.title,
