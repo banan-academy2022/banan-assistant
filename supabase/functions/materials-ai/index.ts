@@ -72,12 +72,12 @@ async function gemini(parts: unknown[]) {
   const models = [...new Set([Deno.env.get('GEMINI_MODEL') || 'gemini-flash-latest', 'gemini-flash-lite-latest', 'gemini-2.5-flash'])]
   const deadline = Date.now() + 115_000
   let last: 'busy' | 'quota' | 'timeout' | 'other' = 'other'
-  for (const model of models) {
+  for (const [mi, model] of models.entries()) {
     for (let attempt = 0; attempt < 2; attempt++) {
       const left = deadline - Date.now()
       if (left < 12_000) break
       const ctl = new AbortController()
-      const timer = setTimeout(() => ctl.abort(), Math.min(left - 2_000, 80_000))
+      const timer = setTimeout(() => ctl.abort(), Math.min(left - 2_000, mi === 0 ? 45_000 : 70_000))
       try {
         const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
           method: 'POST', signal: ctl.signal,
