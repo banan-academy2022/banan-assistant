@@ -1,0 +1,5 @@
+:root{--g1:#0e5a3a;--g2:#2f8f5b;--g3:#e3f1e7;--gold:#e9a92b;--ink:#14231b;--mute:#5b6d62}
+*{box-sizing:border-box}
+body{margin:0;font-family:"IBM Plex Sans Arabic",Tahoma,sans-serif;color:var(--ink);background:#f4f7f2;line-height:1.7}
+h1,h2,h3{font-family:"Readex Pro","IBM Plex Sans Arabic",sans-serif;line-height:1.2;margin:0}
+button{font:inherit;cursor:pointer}

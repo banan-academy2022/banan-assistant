@@ -1,0 +1,31 @@
+body{background:#e9eee9}
+.page{background:#fff;width:210mm;max-width:100%;min-height:297mm;margin:16px auto;padding:14mm 15mm;box-shadow:0 4px 20px rgba(0,0,0,.08)}
+.hd{border:2px solid var(--g1);border-radius:12px;padding:10px 14px;margin-bottom:14px}
+.hd .r1{display:flex;justify-content:space-between;align-items:center;gap:10px;border-bottom:1px solid #cfe0d4;padding-bottom:6px;margin-bottom:8px}
+.hd .logo{height:86px;width:auto;display:block}
+.hd .ac{font-family:"Readex Pro";font-weight:700;color:var(--g1);font-size:16px}
+.hd .kd{background:var(--g1);color:#fff;border-radius:8px;padding:2px 12px;font-size:14px}
+.hd h1{font-size:21px;text-align:center;margin:4px 0 8px}
+.hd .meta{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px 14px;font-size:14px}
+.hd .meta span{border-bottom:1px dotted #9bb5a4;padding-bottom:2px;white-space:nowrap;overflow:hidden}
+.box{border:1.5px dashed var(--g2);border-radius:10px;padding:8px 12px;margin:0 0 12px;font-size:15px}
+.box b{color:var(--g1)}
+.box .ws{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:4px}
+.sec{margin:0 0 14px;break-inside:avoid-page}
+.sec h2{font-size:16px;background:var(--g3);color:var(--g1);border-radius:8px;padding:5px 10px;display:flex;justify-content:space-between;gap:8px}
+.sec .ins{font-size:14px;color:var(--mute);margin:4px 2px 6px}
+ol.items{margin:0;padding-inline-start:26px}
+ol.items>li{margin:0 0 9px;break-inside:avoid;font-size:15.5px}
+.ops{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 18px;margin-top:3px}
+.ops span::before{content:attr(data-l) ") ";font-weight:700;color:var(--g1)}
+.tf{display:inline-block;margin-inline-start:8px;font-weight:700;letter-spacing:2px}
+.ln{border-bottom:1px solid #aab9ae;height:26px}
+.match{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:4px 26px;font-size:15.5px}
+.match div{padding:3px 0;border-bottom:1px dotted #cfdcd2}
+.key{border-top:3px double var(--g1);margin-top:18px;padding-top:10px;font-size:14px}
+.key h2{font-size:17px;color:var(--g1);margin-bottom:6px}
+.key p{margin:2px 0}
+.pr{position:fixed;inset-inline-start:16px;bottom:16px;background:var(--g1);color:#fff;border:0;border-radius:12px;padding:12px 22px;font-weight:700;box-shadow:0 6px 16px rgba(0,0,0,.2)}
+@media(max-width:700px){.page{padding:16px}.hd .meta{grid-template-columns:1fr 1fr}.ops{grid-template-columns:1fr}}
+@page{size:A4;margin:12mm}
+@media print{body{background:#fff}.page{box-shadow:none;margin:0;padding:0;width:auto;min-height:0}.pr{display:none}.key{break-before:page}}

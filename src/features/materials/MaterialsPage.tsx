@@ -2,7 +2,7 @@
  * مولّد المواد — المعلمة تختار الصف ← الكتاب ← الدرس ← نوع المادة، والنظام يبني المادة من صفحات الكتاب.
  * الإدارة ترفع كتب كل صف ومادة مرة واحدة من تبويب «مكتبة الكتب».
  */
-import { BookOpen, ClipboardCheck, Download, ExternalLink, FileText, Gamepad2, Presentation, Sparkles, Trash2, Upload, Wand2 } from 'lucide-react'
+import { BookOpen, ClipboardCheck, Zap, Download, ExternalLink, FileText, Gamepad2, Presentation, Sparkles, Trash2, Upload, Wand2 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useAuth } from '../../auth/AuthContext'
@@ -11,18 +11,21 @@ import { LiveOnly, loadAcademic, nameOf, useLoader, useToast } from '../../pages
 import type { AcademicData } from '../../pages/admin/shared'
 import { formatLongDate, num } from '../../lib/dates'
 import { BOOK_KIND_LABEL, booksApi, lessonsApi, materialsApi } from './api'
-import type { BookKind, Lesson, Material, Textbook } from './api'
-import { KIND_LABEL, buildMaterialDoc } from './templates'
-import type { MaterialKind } from './templates'
+import type { BookKind, Difficulty, Lesson, Material, Textbook } from './api'
+import { EXAM_LABEL, GAME_MODE_LABEL, KIND_LABEL, buildMaterialDoc } from './templates'
+import type { ExamType, GameMode, MaterialKind } from './templates'
 import './materials.css'
 
 const KINDS: { id: MaterialKind | 'auto'; label: string; hint: string; icon: LucideIcon }[] = [
   { id: 'auto', label: 'اقتراح تلقائي', hint: 'النظام يختار الأنسب للدرس', icon: Sparkles },
   { id: 'aid', label: 'عرض تفاعلي', hint: 'شرائح شرح لشاشة الصف', icon: Presentation },
-  { id: 'game', label: 'لعبة تفاعلية', hint: 'ثلاثة مستويات بأصوات ونجوم', icon: Gamepad2 },
+  { id: 'game', label: 'لعبة تفاعلية', hint: 'مستويات، سباق فريقين، بطاقات ذاكرة', icon: Gamepad2 },
+  { id: 'quiz', label: 'كويز', hint: 'أسئلة سريعة: ورقي أو على الشاشة', icon: Zap },
   { id: 'worksheet', label: 'ورقة عمل', hint: 'جاهزة للطباعة', icon: FileText },
-  { id: 'exam', label: 'امتحان', hint: 'علامات ومفتاح إجابة', icon: ClipboardCheck },
+  { id: 'exam', label: 'امتحان', hint: 'يومي، شهرين، نهائي — نموذجان', icon: ClipboardCheck },
 ]
+const LEVELS: { id: Difficulty; label: string }[] = [{ id: 'easy', label: 'مبسّط' }, { id: 'normal', label: 'عادي' }, { id: 'hard', label: 'متقدّم' }]
+const EXAMS: { id: ExamType; label: string }[] = [{ id: 'daily', label: 'يومي (١٠)' }, { id: 'twoMonth', label: 'شهرين (٢٠)' }, { id: 'final', label: 'نهائي (٣٠)' }]
 
 interface MgData extends AcademicData { books: Textbook[] }
 async function loadAll(): Promise<MgData> {
@@ -74,6 +77,8 @@ function Maker({ d, manager }: { d: MgData; manager: boolean }) {
   const [to, setTo] = useState('')
   const [kind, setKind] = useState<MaterialKind | 'auto'>('auto')
   const [note, setNote] = useState('')
+  const [level, setLevel] = useState<Difficulty>('normal')
+  const [examType, setExamType] = useState<ExamType>('daily')
   const [busy, setBusy] = useState(false)
   const [open, setOpen] = useState<Material | null>(null)
   const [history, setHistory] = useState<Material[]>([])
@@ -91,7 +96,7 @@ function Maker({ d, manager }: { d: MgData; manager: boolean }) {
     if (!valid || !target || !book || !range) return
     setBusy(true)
     try {
-      const m = await materialsApi.generate({ textbookId: book.id, lessonId: byPages ? null : lessonId, classId: target.classId, pageFrom: range.a, pageTo: range.b, kind, note: note.trim() })
+      const m = await materialsApi.generate({ textbookId: book.id, lessonId: byPages ? null : lessonId, classId: target.classId, pageFrom: range.a, pageTo: range.b, kind, note: note.trim(), difficulty: level, examType })
       setHistory((h) => [m, ...h])
       setOpen(m)
     } catch (e) { toast.fail(e) } finally { setBusy(false) }
@@ -193,6 +198,16 @@ function Maker({ d, manager }: { d: MgData; manager: boolean }) {
                     </button>
                   ))}
                 </div>
+                {kind === 'exam' && (
+                  <div style={{ marginTop: 12 }}>
+                    <b style={{ fontSize: 15 }}>نوع الامتحان</b>
+                    <div style={{ marginTop: 6 }}><Tabs tabs={EXAMS} value={examType} onChange={setExamType} /></div>
+                  </div>
+                )}
+                <div style={{ marginTop: 12 }}>
+                  <b style={{ fontSize: 15 }}>المستوى</b>
+                  <div style={{ marginTop: 6 }}><Tabs tabs={LEVELS} value={level} onChange={setLevel} /></div>
+                </div>
                 <div className="field" style={{ marginTop: 12 }}>
                   <label htmlFor="mg-note">ملاحظة للنظام (اختياري)</label>
                   <input id="mg-note" className="input" maxLength={300} placeholder="مثلًا: ركّز على المفردات الجديدة، أو اجعل الأسئلة أسهل" value={note} onChange={(e) => setNote(e.target.value)} />
@@ -241,17 +256,23 @@ function Maker({ d, manager }: { d: MgData; manager: boolean }) {
 /* ================= عرض المادة ================= */
 function Viewer({ m, onClose, onChange, canEdit }: { m: Material; onClose: () => void; onChange: (m: Material) => void; canEdit: boolean }) {
   const toast = useToast()
-  const isSheet = m.kind === 'worksheet' || m.kind === 'exam'
+  const isSheet = m.kind === 'worksheet' || m.kind === 'exam' || m.kind === 'quiz'
+  const hasVersions = m.kind === 'exam' || m.kind === 'quiz'
   const [key, setKey] = useState(false)
+  const [version, setVersion] = useState<'A' | 'B'>('A')
+  const [mode, setMode] = useState<GameMode>('levels')
+  const [screen, setScreen] = useState(false)
+  const opts = { key, version, mode, interactive: m.kind === 'quiz' && screen }
+  const printable = isSheet && !opts.interactive
   const [req, setReq] = useState('')
   const [busy, setBusy] = useState(false)
-  const doc = useMemo(() => buildMaterialDoc(m.content, { key, preview: true }), [m, key])
-  const fullDoc = () => new Blob([buildMaterialDoc(m.content, { key, preview: false })], { type: 'text/html;charset=utf-8' })
+  const doc = useMemo(() => buildMaterialDoc(m.content, { ...opts, preview: true }), [m, key, version, mode, screen]) // eslint-disable-line react-hooks/exhaustive-deps
+  const fullDoc = () => new Blob([buildMaterialDoc(m.content, { ...opts, preview: false })], { type: 'text/html;charset=utf-8' })
   const openFull = () => { const u = URL.createObjectURL(fullDoc()); window.open(u, '_blank'); setTimeout(() => URL.revokeObjectURL(u), 60000) }
   const download = () => {
     const a = document.createElement('a')
     a.href = URL.createObjectURL(fullDoc())
-    a.download = `${KIND_LABEL[m.kind]} - ${m.title}`.replace(/[^\p{L}\p{N} ._-]/gu, '').slice(0, 80) + '.html'
+    a.download = `${KIND_LABEL[m.kind]}${hasVersions && !opts.interactive ? (version === 'B' ? ' نموذج ب' : ' نموذج أ') : ''}${m.kind === 'game' ? ' - ' + GAME_MODE_LABEL[mode] : ''} - ${m.title}`.replace(/[^\p{L}\p{N} ._-]/gu, '').slice(0, 80) + '.html'
     a.click()
     setTimeout(() => URL.revokeObjectURL(a.href), 10000)
   }
@@ -264,10 +285,13 @@ function Viewer({ m, onClose, onChange, canEdit }: { m: Material; onClose: () =>
     <Dialog open title={m.title} onClose={onClose}>
       <div className="mg-viewer">
         <div className="mg-vhead">
-          <StatusBadge tone="info">{KIND_LABEL[m.kind]}</StatusBadge>
+          <StatusBadge tone="info">{m.kind === 'exam' && typeof m.content.examType === 'string' ? EXAM_LABEL[m.content.examType as ExamType] ?? KIND_LABEL[m.kind] : KIND_LABEL[m.kind]}</StatusBadge>
           <div className="chips" style={{ alignItems: 'center' }}>
-            {isSheet && <Checkbox checked={key} onChange={setKey} label="مع مفتاح الإجابة" />}
-            <button type="button" className="btn btn-soft" onClick={openFull}><ExternalLink size={17} /> {isSheet ? 'فتح للطباعة' : 'فتح بشاشة كاملة'}</button>
+            {m.kind === 'game' && <Tabs tabs={(Object.keys(GAME_MODE_LABEL) as GameMode[]).map((id) => ({ id, label: GAME_MODE_LABEL[id] }))} value={mode} onChange={setMode} />}
+            {m.kind === 'quiz' && <Tabs tabs={[{ id: 'paper', label: 'ورقي' }, { id: 'screen', label: 'على الشاشة' }]} value={screen ? 'screen' : 'paper'} onChange={(v) => setScreen(v === 'screen')} />}
+            {hasVersions && !opts.interactive && <Tabs tabs={[{ id: 'A', label: 'نموذج أ' }, { id: 'B', label: 'نموذج ب' }]} value={version} onChange={setVersion} />}
+            {printable && <Checkbox checked={key} onChange={setKey} label="مع مفتاح الإجابة" />}
+            <button type="button" className="btn btn-soft" onClick={openFull}><ExternalLink size={17} /> {printable ? 'فتح للطباعة' : 'فتح بشاشة كاملة'}</button>
             <button type="button" className="btn btn-ghost" onClick={download}><Download size={17} /> تنزيل</button>
           </div>
         </div>

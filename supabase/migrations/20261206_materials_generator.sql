@@ -107,3 +107,7 @@ revoke execute on function public.can_use_books(int, bigint) from anon, public;
 revoke execute on function public.can_manage_books() from anon, public;
 grant execute on function public.can_use_books(int, bigint) to authenticated;
 grant execute on function public.can_manage_books() to authenticated;
+
+-- نوع «كويز»
+alter table public.generated_materials drop constraint if exists generated_materials_kind_check;
+alter table public.generated_materials add constraint generated_materials_kind_check check (kind in ('aid','game','worksheet','exam','quiz'));

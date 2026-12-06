@@ -3,7 +3,9 @@
  * القراءة والكتابة عبر RLS، والتوليد عبر الدالة السحابية materials-ai (مفتاح Gemini محفوظ هناك فقط).
  */
 import { supabase } from '../../lib/supabase'
-import type { MaterialKind } from './templates'
+import type { ExamType, MaterialKind } from './templates'
+
+export type Difficulty = 'easy' | 'normal' | 'hard'
 
 export type BookKind = 'book' | 'workbook' | 'extra'
 export const BOOK_KIND_LABEL: Record<BookKind, string> = { book: 'كتاب الطالب', workbook: 'كراسة الأنشطة', extra: 'ملف إضافي' }
@@ -115,7 +117,7 @@ export const materialsApi = {
     return (await q<unknown[]>(sb().from('generated_materials').select('*').eq('grade_level', gradeLevel).eq('subject_id', subjectId)
       .order('created_at', { ascending: false }).limit(60))).map(toMaterial)
   },
-  async generate(p: { textbookId: number; lessonId?: number | null; classId: number; pageFrom: number; pageTo: number; kind: MaterialKind | 'auto'; note?: string }): Promise<Material> {
+  async generate(p: { textbookId: number; lessonId?: number | null; classId: number; pageFrom: number; pageTo: number; kind: MaterialKind | 'auto'; note?: string; difficulty?: Difficulty; examType?: ExamType }): Promise<Material> {
     return toMaterial(await callAi({ action: 'generate', ...p }))
   },
   async revise(id: number, request: string): Promise<Material> {

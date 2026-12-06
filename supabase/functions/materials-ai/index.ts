@@ -12,7 +12,17 @@ const CORS = {
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 }
 const MAX_PAGES = 8
-const KINDS = ['aid', 'game', 'worksheet', 'exam']
+const KINDS = ['aid', 'game', 'worksheet', 'exam', 'quiz']
+const EXAMS: Record<string, string> = {
+  daily: 'Daily exam (امتحان يومي): total EXACTLY 10 marks, 3 sections, duration "15 دقيقة".',
+  twoMonth: 'Two-month exam (امتحان الشهرين): total EXACTLY 20 marks, 4–5 sections, duration "40 دقيقة".',
+  final: 'Final exam (الامتحان النهائي): total EXACTLY 30 marks, 5–6 sections covering all the pages, duration "40 دقيقة".',
+}
+const LEVELS: Record<string, string> = {
+  easy: 'Level: SIMPLIFIED (مبسّط) for weaker students — very short clear sentences, direct recall questions, mostly mcq/tf/fill, few open questions, generous hints.',
+  normal: 'Level: normal, suited to the grade.',
+  hard: 'Level: ADVANCED (متقدّم) — include understanding, application and reasoning questions, while staying within the pages.',
+}
 
 class UserError extends Error {}
 
@@ -145,25 +155,28 @@ Find the table of contents (الفهرس / المحتويات) and return JSON o
 
 // ---------- بناء المادة ----------
 const SCHEMA = `Return ONE JSON object only. Shapes:
-COMMON: {"kind":"aid|game|worksheet|exam","title":"…","subject":"…","grade":"…"}
+COMMON: {"kind":"aid|game|worksheet|exam|quiz","title":"…","subject":"…","grade":"…"}
 worksheet: + {"instructions":"short note to the student (optional)","wordBox":["new words from the lesson"],"sections":[SECTION…]} (4–6 sections, varied types)
-exam: + {"duration":"40 دقيقة","sections":[SECTION with integer "marks"…]} (marks total 20 unless the teacher says otherwise; graded from easy to hard)
+exam: + {"examType":"daily|twoMonth|final","duration":"…","sections":[SECTION with integer "marks"…]} (graded from easy to hard; the section marks must add up to the required total)
+quiz: + {"duration":"10 دقائق","sections":[SECTION with integer "marks"…]} (a quick quiz: 2–3 sections of mcq/tf/fill only, 6–10 short questions, marks total EXACTLY 10)
 SECTION: {"type":"mcq|tf|fill|match|short","title":"…","instructions":"…","marks":0,"items":[…]}
   mcq item {"q":"…","options":["4 options"],"answer":indexFrom0}; tf item {"q":"…","answer":true|false,"fix":"correction if false"};
   fill item {"q":"sentence with ________ blank","answer":"…"}; short item {"q":"…","answer":"model answer","lines":2};
   a match section uses "pairs":[{"a":"…","b":"…"}] (4–6 pairs) instead of items.
 aid: + {"slides":[{"kind":"title|concept|words|fusha|example|check|summary","heading":"…","body":"…","points":["…"],"words":[{"w":"word","m":"simple meaning"}],"options":["…"],"answer":index}]}
   (8–12 slides: title first, a words slide (صندوق الكلمات), concept and example slides, 2–3 check slides with options+answer, summary last)
-game: + {"intro":"one short motivating line","levels":[{"name":"المستوى السهل","questions":[{"type":"mcq","q":"…","options":["3–4 short options"],"answer":index},{"type":"tf","q":"…","answer":true}]}]}
-  (exactly 3 levels: سهل، متوسط، صعب — 6 questions each, short text)`
+game: + {"intro":"one short motivating line","pairs":[{"a":"term","b":"its short meaning or match"}],"levels":[{"name":"المستوى السهل","questions":[{"type":"mcq","q":"…","options":["3–4 short options"],"answer":index},{"type":"tf","q":"…","answer":true}]}]}
+  (exactly 3 levels: سهل، متوسط، صعب — 6 questions each, short text; plus 6–8 pairs for memory cards, each side at most 5 words)`
 
-function rules(kind: string, grade: string, subject: string, note: string) {
+function rules(kind: string, grade: string, subject: string, note: string, level: string, examType: string) {
   return `You are an expert Palestinian primary-school teacher and instructional designer at "أكاديمية بنان الإبداعية".
 Build classroom material strictly from the attached textbook pages. Do not add content that is not in these pages.
 Write in clear Modern Standard Arabic (الفصحى) suited to the students' age. Keep the book's terms, examples and digit style.
 Every answer must be correct and unambiguous; mcq has exactly one correct option; vary answer positions.
 Subject: ${subject}. Grade: ${grade}.
-${kind === 'auto' ? 'Choose the most suitable kind (aid, game, worksheet or exam) for these pages and set "kind".' : `Required kind: ${kind}.`}
+${kind === 'auto' ? 'Choose the most suitable kind (aid, game, worksheet, quiz or exam) for these pages and set "kind".' : `Required kind: ${kind}.`}
+${LEVELS[level] ?? LEVELS.normal}
+${kind === 'exam' ? EXAMS[examType] ?? EXAMS.daily : ''}
 ${note ? `Teacher's note (follow it): ${note}` : ''}
 ${SCHEMA}`
 }
@@ -172,7 +185,7 @@ function clean(r: Record<string, unknown>, fallbackKind: string) {
   const kind = KINDS.includes(String(r.kind)) ? String(r.kind) : fallbackKind
   const ok = kind === 'aid' ? Array.isArray(r.slides) && r.slides.length
     : kind === 'game' ? Array.isArray(r.levels) && r.levels.length
-    : Array.isArray(r.sections) && r.sections.length
+    : Array.isArray(r.sections) && r.sections.length // worksheet, exam, quiz
   if (!ok) throw new UserError('جاءت المادة ناقصة. أعد المحاولة.')
   return { ...r, kind, title: String(r.title || 'مادة تعليمية').slice(0, 200) }
 }
@@ -197,7 +210,11 @@ async function generate(db: DB, b: Record<string, unknown>) {
   const part = await slice(pdf, from + book.page_offset, to + book.page_offset)
   const ctx = await context(db, book, classId)
   const note = String(b.note ?? '').slice(0, 500)
-  const r = clean(await gemini([pdfPart(part.b64), { text: rules(kind, ctx.grade, ctx.subject, note) }]), kind === 'auto' ? 'worksheet' : kind)
+  const level = ['easy', 'normal', 'hard'].includes(String(b.difficulty)) ? String(b.difficulty) : 'normal'
+  const examType = ['daily', 'twoMonth', 'final'].includes(String(b.examType)) ? String(b.examType) : 'daily'
+  const r = clean(await gemini([pdfPart(part.b64), { text: rules(kind, ctx.grade, ctx.subject, note, level, examType) }]), kind === 'auto' ? 'worksheet' : kind)
+  r.level = level
+  if (r.kind === 'exam') r.examType = kind === 'exam' ? examType : (EXAMS[String(r.examType)] ? r.examType : 'daily')
   const { data, error } = await db.from('generated_materials').insert({
     textbook_id: book.id, lesson_id: b.lessonId ? Number(b.lessonId) : null, class_id: classId,
     subject_id: book.subject_id, grade_level: book.grade_level, kind: r.kind, title: r.title,
