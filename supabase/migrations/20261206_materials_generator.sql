@@ -101,3 +101,9 @@ create policy textbooks_files_read on storage.objects for select using (
 create policy textbooks_files_insert on storage.objects for insert with check (bucket_id = 'textbooks' and public.can_manage_books());
 create policy textbooks_files_update on storage.objects for update using (bucket_id = 'textbooks' and public.can_manage_books());
 create policy textbooks_files_delete on storage.objects for delete using (bucket_id = 'textbooks' and public.can_manage_books());
+
+-- الدالتان للمستخدمين المسجّلين فقط
+revoke execute on function public.can_use_books(int, bigint) from anon, public;
+revoke execute on function public.can_manage_books() from anon, public;
+grant execute on function public.can_use_books(int, bigint) to authenticated;
+grant execute on function public.can_manage_books() to authenticated;
