@@ -35,3 +35,19 @@
 .mg-lt .num { width: 78px; }
 @media (max-width: 600px) { .mg-step { grid-template-columns: 1fr; } .mg-num { display: none; } .mg-frame { height: 70vh; } }
 @media (prefers-reduced-motion: reduce) { .mg-spin { animation: none; } }
+.mg-crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 15px; color: var(--ink-3); }
+.mg-crumbs button { border: 0; background: var(--white); border: 1px solid var(--line); border-radius: 99px; padding: 6px 14px; min-height: 36px; font: inherit; color: var(--green-800); cursor: pointer; }
+.mg-crumbs button[aria-current='true'] { background: var(--green-100); border-color: var(--green-200); font-weight: 700; }
+.mg-crumbs span { font-weight: 700; color: var(--ink); padding: 6px 4px; }
+.mg-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); gap: 12px; }
+.mg-card { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; text-align: start; background: var(--white); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 18px; min-height: 150px; font: inherit; color: inherit; cursor: pointer; box-shadow: var(--shadow-1); transition: transform .15s, box-shadow .15s, border-color .15s; }
+.mg-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-2); border-color: var(--green-200); }
+.mg-card-ico { width: 44px; height: 44px; border-radius: 14px; background: var(--green-100); color: var(--green-800); display: grid; place-items: center; margin-bottom: 6px; }
+.mg-card b { font-size: 19px; }
+.mg-card small { color: var(--ink-3); line-height: 1.4; }
+.mg-tag { margin-top: auto; font-size: 12.5px; font-weight: 700; background: var(--ok-bg); color: var(--ok); border-radius: 99px; padding: 3px 10px; }
+.mg-tag.warn { background: var(--warn-bg); color: var(--warn); }
+.mg-ws-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; }
+.mg-ws-head small { color: var(--ink-3); font-size: 14px; }
+.mg-ws-head h2 { margin: 0; font-size: clamp(22px, 3vw, 28px); }
+@media (prefers-reduced-motion: reduce) { .mg-card { transition: none; } }

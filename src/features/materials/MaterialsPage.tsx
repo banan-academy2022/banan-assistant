@@ -2,7 +2,7 @@
  * مولّد المواد — المعلمة تختار الصف ← الكتاب ← الدرس ← نوع المادة، والنظام يبني المادة من صفحات الكتاب.
  * الإدارة ترفع كتب كل صف ومادة مرة واحدة من تبويب «مكتبة الكتب».
  */
-import { BookOpen, ClipboardCheck, Zap, Download, ExternalLink, FileText, Gamepad2, Presentation, Sparkles, Trash2, Upload, Wand2 } from 'lucide-react'
+import { BookOpen, ChevronLeft, ClipboardCheck, Download, ExternalLink, FileText, Gamepad2, Library as LibraryIcon, Presentation, School, Sparkles, Trash2, Upload, Wand2, Zap } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useAuth } from '../../auth/AuthContext'
@@ -27,217 +27,167 @@ const KINDS: { id: MaterialKind | 'auto'; label: string; hint: string; icon: Luc
 const LEVELS: { id: Difficulty; label: string }[] = [{ id: 'easy', label: 'مبسّط' }, { id: 'normal', label: 'عادي' }, { id: 'hard', label: 'متقدّم' }]
 const MARK_PRESETS = [10, 20, 30, 40]
 
+
 interface MgData extends AcademicData { books: Textbook[] }
 async function loadAll(): Promise<MgData> {
   const [a, books] = await Promise.all([loadAcademic(), booksApi.list()])
   return { ...a, books }
 }
 
+/* التنقل: #c5 = صف، #c5-s3 = مادة داخل الصف (يدعم زر الرجوع في الجوال) */
+type Nav = { classId: number | null; subjectId: number | null }
+const readNav = (): Nav => {
+  const m = window.location.hash.match(/^#c(\d+)(?:-s(\d+))?$/)
+  return m ? { classId: Number(m[1]), subjectId: m[2] ? Number(m[2]) : null } : { classId: null, subjectId: null }
+}
+function useNav() {
+  const [nav, setNav] = useState<Nav>(readNav)
+  useEffect(() => {
+    const on = () => setNav(readNav())
+    window.addEventListener('hashchange', on)
+    return () => window.removeEventListener('hashchange', on)
+  }, [])
+  const go = (n: Nav) => {
+    const h = n.classId == null ? '' : `#c${n.classId}${n.subjectId != null ? `-s${n.subjectId}` : ''}`
+    if (h) window.location.hash = h
+    else history.pushState(null, '', window.location.pathname + window.location.search)
+    setNav(n)
+    window.scrollTo({ top: 0 })
+  }
+  return { nav, go }
+}
+
 export function MaterialsPage() {
   const { user, can } = useAuth()
   const manager = user?.role === 'admin' || user?.role === 'assistant' || can('library.add')
-  const [tab, setTab] = useState<'make' | 'library'>('make')
   const loader = useLoader(loadAll)
+  const { nav, go } = useNav()
+  const d = loader.data
+  const cls = d?.classes.find((c) => c.id === nav.classId)
+  const sub = d?.subjects.find((s) => s.id === nav.subjectId)
+
+  // ما يحق لكل مستخدم: الإدارة كل ربط صف/مادة، والمعلمة تكليفاتها فقط
+  const pairs = useMemo(() => {
+    if (!d) return []
+    const raw = manager ? d.links : d.teaching.filter((t) => t.teacherId === user?.id && !t.endDate).map((t) => ({ classId: t.classId, subjectId: t.subjectId }))
+    const seen = new Set<string>()
+    return raw.filter((p) => { const k = `${p.classId}-${p.subjectId}`; if (seen.has(k)) return false; seen.add(k); return true })
+  }, [d, manager, user])
+
+  const crumbs = (
+    <nav className="mg-crumbs" aria-label="المسار">
+      <button type="button" onClick={() => go({ classId: null, subjectId: null })} aria-current={!cls}>الصفوف</button>
+      {cls && <><ChevronLeft size={15} /><button type="button" onClick={() => go({ classId: cls.id, subjectId: null })} aria-current={!sub}>{cls.name}</button></>}
+      {cls && sub && <><ChevronLeft size={15} /><span aria-current="page">{sub.name}</span></>}
+    </nav>
+  )
+
   return (
     <>
-      <PageHeader title="مولّد المواد" subtitle="عروض وألعاب تفاعلية وأوراق عمل وامتحانات تُبنى من كتاب الصف." icon={Wand2} />
+      <PageHeader title="مولّد المواد" subtitle={manager ? 'اختر الصف ثم المادة: أنشئ المواد، أو ارفع الكتب ونظّم دروسها.' : 'اختاري الصف ثم المادة، وأنشئي المادة من كتاب الصف.'} icon={Wand2} />
       <LiveOnly>
-        {manager && <div style={{ marginBottom: 14 }}><Tabs tabs={[{ id: 'make', label: 'إنشاء مادة' }, { id: 'library', label: 'مكتبة الكتب', count: loader.data?.books.length }]} value={tab} onChange={setTab} /></div>}
-        {loader.loading ? <LoadingState rows={3} height={90} /> : loader.error ? <ErrorMessage message={loader.error} onRetry={loader.reload} />
-          : tab === 'library' && manager ? <Library d={loader.data!} reload={loader.reload} />
-          : <Maker d={loader.data!} manager={manager} />}
+        {loader.loading ? <LoadingState rows={4} height={110} /> : loader.error ? <ErrorMessage message={loader.error} onRetry={loader.reload} /> : (
+          <div style={{ display: 'grid', gap: 14 }}>
+            {crumbs}
+            {cls && sub && pairs.some((p) => p.classId === cls.id && p.subjectId === sub.id)
+              ? <Workspace key={`${cls.id}-${sub.id}`} d={d!} classId={cls.id} subjectId={sub.id} manager={manager} reload={loader.reload} />
+              : cls ? <SubjectGrid d={d!} classId={cls.id} pairs={pairs} manager={manager} onOpen={(sid) => go({ classId: cls.id, subjectId: sid })} />
+              : <ClassGrid d={d!} pairs={pairs} manager={manager} onOpen={(cid) => go({ classId: cid, subjectId: null })} />}
+          </div>
+        )}
       </LiveOnly>
     </>
   )
 }
 
-/* ================= إنشاء مادة ================= */
-function Maker({ d, manager }: { d: MgData; manager: boolean }) {
+/* ================= الصفوف ================= */
+function ClassGrid({ d, pairs, manager, onOpen }: { d: MgData; pairs: { classId: number; subjectId: number }[]; manager: boolean; onOpen: (id: number) => void }) {
+  const classes = d.classes.filter((c) => c.status === 'active' && pairs.some((p) => p.classId === c.id)).sort((a, b) => a.sortOrder - b.sortOrder)
+  if (!classes.length) return manager
+    ? <EmptyState icon={School} title="لا توجد صفوف مرتبطة بمواد" text="اربط المواد بالصفوف من نظام بنان (الطلاب والصفوف) لتظهر هنا." />
+    : <EmptyState icon={School} title="لا توجد صفوف مسندة إليكِ بعد" text="تُحدَّد الصفوف والمواد من الإدارة ضمن التكليفات التدريسية." />
+  return (
+    <div className="mg-grid">
+      {classes.map((c) => {
+        const subs = pairs.filter((p) => p.classId === c.id)
+        const withBooks = subs.filter((p) => d.books.some((b) => b.gradeLevel === c.gradeLevel && b.subjectId === p.subjectId)).length
+        const names = subs.map((p) => d.subjects.find((s) => s.id === p.subjectId)?.name).filter(Boolean)
+        return (
+          <button key={c.id} type="button" className="mg-card" onClick={() => onOpen(c.id)}>
+            <span className="mg-card-ico"><School size={22} /></span>
+            <b>{c.name}</b>
+            <small>{manager ? `${num(subs.length)} مواد` : names.join('، ')}</small>
+            <span className={`mg-tag${withBooks < subs.length ? ' warn' : ''}`}>
+              {withBooks === subs.length ? 'الكتب جاهزة' : withBooks ? `كتب ${num(withBooks)} من ${num(subs.length)}` : 'لا كتب بعد'}
+            </span>
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+/* ================= مواد الصف ================= */
+function SubjectGrid({ d, classId, pairs, manager, onOpen }: { d: MgData; classId: number; pairs: { classId: number; subjectId: number }[]; manager: boolean; onOpen: (id: number) => void }) {
+  const cls = d.classes.find((c) => c.id === classId)!
+  const subs = pairs.filter((p) => p.classId === classId)
+    .map((p) => d.subjects.find((s) => s.id === p.subjectId)).filter((s): s is NonNullable<typeof s> => !!s && s.status === 'active')
+    .sort((a, b) => a.sortOrder - b.sortOrder)
+  if (!subs.length) return <EmptyState icon={BookOpen} title="لا توجد مواد لهذا الصف" text={manager ? 'اربط المواد بهذا الصف من نظام بنان.' : 'هذا الصف غير مسند إليكِ.'} />
+  return (
+    <>
+      {cls.gradeLevel == null && <Notice tone="warn">لم يُحدَّد مستوى هذا الصف في إعدادات نظام بنان، فلا يمكن ربطه بالكتب.</Notice>}
+      <div className="mg-grid">
+        {subs.map((s) => {
+          const books = d.books.filter((b) => b.gradeLevel === cls.gradeLevel && b.subjectId === s.id)
+          const teachers = d.teaching.filter((t) => t.classId === classId && t.subjectId === s.id && !t.endDate).map((t) => nameOf(d.staff, t.teacherId))
+          return (
+            <button key={s.id} type="button" className="mg-card" onClick={() => onOpen(s.id)}>
+              <span className="mg-card-ico"><BookOpen size={22} /></span>
+              <b>{s.name}</b>
+              {manager && <small>{teachers.length ? teachers.join('، ') : 'بدون معلمة مسندة'}</small>}
+              <span className={`mg-tag${books.length ? '' : ' warn'}`}>{books.length ? `${num(books.length)} ملف` : 'لا كتب بعد'}</span>
+            </button>
+          )
+        })}
+      </div>
+    </>
+  )
+}
+
+/* ================= مساحة المادة: إنشاء، محفوظة، كتب ================= */
+function Workspace({ d, classId, subjectId, manager, reload }: { d: MgData; classId: number; subjectId: number; manager: boolean; reload: () => void }) {
   const { user } = useAuth()
   const toast = useToast()
-  // الصفوف والمواد المتاحة: المعلمة من تكليفاتها، والإدارة من كل ربط صف/مادة
-  const targets = useMemo(() => {
-    const pairs = manager ? d.links : d.teaching.filter((t) => t.teacherId === user?.id && !t.endDate).map((t) => ({ classId: t.classId, subjectId: t.subjectId }))
-    const seen = new Set<string>()
-    return pairs.filter((p) => { const k = `${p.classId}-${p.subjectId}`; if (seen.has(k)) return false; seen.add(k); return true })
-      .map((p) => ({ ...p, cls: d.classes.find((c) => c.id === p.classId), subject: d.subjects.find((s) => s.id === p.subjectId) }))
-      .filter((p) => p.cls && p.subject && p.cls.status === 'active')
-      .sort((a, b) => a.cls!.sortOrder - b.cls!.sortOrder)
-  }, [d, manager, user])
-  const [tk, setTk] = useState('')
-  const target = targets.find((t) => `${t.classId}-${t.subjectId}` === tk)
-  const grade = target?.cls?.gradeLevel ?? null
-  const books = target && grade != null ? d.books.filter((b) => b.gradeLevel === grade && b.subjectId === target.subjectId) : []
-  const [bookId, setBookId] = useState<number | null>(null)
-  const book = books.find((b) => b.id === bookId) ?? (books.length === 1 ? books[0] : undefined)
-  const [lessons, setLessons] = useState<Lesson[]>([])
-  const [lessonId, setLessonId] = useState<number | null>(null)
-  const [byPages, setByPages] = useState(false)
-  const [from, setFrom] = useState('')
-  const [to, setTo] = useState('')
-  const [kind, setKind] = useState<MaterialKind | 'auto'>('auto')
-  const [note, setNote] = useState('')
-  const [level, setLevel] = useState<Difficulty>('normal')
-  const [qCount, setQCount] = useState('')
-  const [marks, setMarks] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [open, setOpen] = useState<Material | null>(null)
+  const cls = d.classes.find((c) => c.id === classId)!
+  const sub = d.subjects.find((s) => s.id === subjectId)!
+  const grade = cls.gradeLevel
+  const books = grade == null ? [] : d.books.filter((b) => b.gradeLevel === grade && b.subjectId === subjectId)
+  const [tab, setTab] = useState<'make' | 'saved' | 'books'>(books.length || !manager ? 'make' : 'books')
   const [history, setHistory] = useState<Material[]>([])
+  const [open, setOpen] = useState<Material | null>(null)
   const [del, setDel] = useState<Material | null>(null)
+  useEffect(() => { if (grade != null) materialsApi.list(grade, subjectId).then(setHistory).catch(() => {}) }, [grade, subjectId])
 
-  useEffect(() => { setLessonId(null); setLessons([]); if (book) lessonsApi.list([book.id]).then((l) => { setLessons(l); setByPages(!l.length) }).catch(() => setByPages(true)) }, [book?.id]) // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { setBookId(null); setHistory([]); if (target && grade != null) materialsApi.list(grade, target.subjectId).then(setHistory).catch(() => {}) }, [tk]) // eslint-disable-line react-hooks/exhaustive-deps
-
-  const graded = kind === 'exam' || kind === 'quiz'
-  const defCount = kind === 'quiz' ? 8 : 12
-  const defMarks = kind === 'quiz' ? 10 : 20
-  const lesson = lessons.find((l) => l.id === lessonId)
-  const range = byPages ? { a: Number(from), b: Number(to || from) } : lesson ? { a: lesson.pageFrom, b: lesson.pageTo } : null
-  const valid = !!(target && book && range && range.a > 0 && range.b >= range.a)
-  const tooMany = !!range && range.b - range.a + 1 > 8
-
-  const generate = async () => {
-    if (!valid || !target || !book || !range) return
-    setBusy(true)
-    try {
-      const m = await materialsApi.generate({ textbookId: book.id, lessonId: byPages ? null : lessonId, classId: target.classId, pageFrom: range.a, pageTo: range.b, kind, note: note.trim(), difficulty: level, ...(graded ? { questionCount: Number(qCount) || defCount, totalMarks: Number(marks) || defMarks } : {}) })
-      setHistory((h) => [m, ...h])
-      setOpen(m)
-    } catch (e) { toast.fail(e) } finally { setBusy(false) }
-  }
-
-  if (!targets.length) return <EmptyState icon={BookOpen} title="لا توجد صفوف مسندة إليكِ بعد" text="تُحدَّد الصفوف والمواد من الإدارة ضمن التكليفات التدريسية." />
-
-  const units = lessons.reduce<{ unit: string; items: Lesson[] }[]>((acc, l) => {
-    const u = l.unit || 'الدروس'
-    const g = acc.find((x) => x.unit === u)
-    if (g) g.items.push(l); else acc.push({ unit: u, items: [l] })
-    return acc
-  }, [])
-
+  const tabs: { id: 'make' | 'saved' | 'books'; label: string; count?: number }[] = [
+    { id: 'make', label: 'إنشاء مادة' }, { id: 'saved', label: 'المواد المحفوظة', count: history.length },
+    ...(manager ? [{ id: 'books' as const, label: 'الكتب والدروس', count: books.length }] : []),
+  ]
   return (
-    <div style={{ display: 'grid', gap: 16 }}>
-      <section className="card" style={{ padding: 'clamp(16px,3vw,26px)' }}>
-        <div className="mg-steps">
-          <div className="mg-step">
-            <span className="mg-num">١</span>
-            <div>
-              <h3>اختر الصف والمادة</h3>
-              <div className="mg-targets">
-                {targets.map((t) => {
-                  const k = `${t.classId}-${t.subjectId}`
-                  const n = d.books.filter((b) => b.gradeLevel === t.cls!.gradeLevel && b.subjectId === t.subjectId).length
-                  return (
-                    <button key={k} type="button" className="mg-pick" aria-pressed={tk === k} onClick={() => setTk(k)}>
-                      <b>{t.cls!.name}</b>
-                      <small>{t.subject!.name} · {n ? `${num(n)} ملف` : 'لا كتب بعد'}</small>
-                    </button>
-                  )
-                })}
-              </div>
-            </div>
-          </div>
+    <>
+      <header className="mg-ws-head">
+        <div><small>{cls.name}</small><h2>{sub.name}</h2></div>
+        <Tabs tabs={tabs} value={tab} onChange={setTab} />
+      </header>
 
-          {target && (
-            <div className="mg-step">
-              <span className="mg-num">٢</span>
-              <div>
-                <h3>الكتاب والدرس</h3>
-                {grade == null ? <Notice tone="warn">لم يُحدَّد مستوى هذا الصف في الإعدادات، فلا يمكن ربطه بالكتب. تواصل مع الإدارة.</Notice>
-                  : !books.length ? <Notice tone="warn" title="لم تُرفع كتب لهذا الصف والمادة بعد">تُرفع الكتب من الإدارة في تبويب «مكتبة الكتب».</Notice>
-                  : (
-                    <div style={{ display: 'grid', gap: 12 }}>
-                      {books.length > 1 && (
-                        <div className="chips">
-                          {books.map((b) => (
-                            <button key={b.id} type="button" className="mg-pick" style={{ minHeight: 0, padding: '8px 14px' }} aria-pressed={book?.id === b.id} onClick={() => setBookId(b.id)}>
-                              <b style={{ fontSize: 15 }}>{b.title}</b><small>{BOOK_KIND_LABEL[b.kind]}</small>
-                            </button>
-                          ))}
-                        </div>
-                      )}
-                      {book && (
-                        <>
-                          {lessons.length > 0 && (
-                            <Tabs tabs={[{ id: 'lesson', label: 'حسب الدرس' }, { id: 'pages', label: 'حسب الصفحات' }]} value={byPages ? 'pages' : 'lesson'} onChange={(v) => setByPages(v === 'pages')} />
-                          )}
-                          {!byPages ? (
-                            <div className="mg-lessons" role="listbox" aria-label="الدروس">
-                              {units.map((u) => (
-                                <div key={u.unit}>
-                                  <div className="mg-unit">{u.unit}</div>
-                                  {u.items.map((l) => (
-                                    <button key={l.id} type="button" className="mg-lesson" aria-pressed={lessonId === l.id} onClick={() => setLessonId(l.id)}>
-                                      {l.title}<small>ص {num(l.pageFrom)}–{num(l.pageTo)}</small>
-                                    </button>
-                                  ))}
-                                </div>
-                              ))}
-                            </div>
-                          ) : (
-                            <div className="mg-range">
-                              <div className="field"><label htmlFor="mg-from">من صفحة</label><input id="mg-from" className="input" type="number" min={1} inputMode="numeric" value={from} onChange={(e) => setFrom(e.target.value)} /></div>
-                              <div className="field"><label htmlFor="mg-to">إلى صفحة</label><input id="mg-to" className="input" type="number" min={1} inputMode="numeric" value={to} onChange={(e) => setTo(e.target.value)} /></div>
-                              <small className="muted">أرقام الصفحات كما هي مطبوعة في الكتاب.</small>
-                            </div>
-                          )}
-                          {tooMany && <small className="muted">سيُؤخذ أول ٨ صفحات فقط حتى تبقى المادة مركّزة.</small>}
-                        </>
-                      )}
-                    </div>
-                  )}
-              </div>
-            </div>
-          )}
+      {tab === 'make' && (grade == null ? <Notice tone="warn">لم يُحدَّد مستوى هذا الصف في إعدادات نظام بنان، فلا يمكن ربطه بالكتب.</Notice>
+        : !books.length ? <EmptyState icon={LibraryIcon} title="لم تُرفع كتب لهذه المادة بعد"
+            text={manager ? 'ارفع كتاب المادة أولًا من تبويب «الكتب والدروس».' : 'تُرفع الكتب من الإدارة. تواصلي معها لإضافة كتاب المادة.'}
+            action={manager ? <button type="button" className="btn btn-primary" onClick={() => setTab('books')}><Upload size={18} /> رفع الكتاب</button> : undefined} />
+        : <Maker books={books} classId={classId} onCreated={(m) => { setHistory((h) => [m, ...h]); setOpen(m) }} />)}
 
-          {book && (
-            <div className="mg-step">
-              <span className="mg-num">٣</span>
-              <div>
-                <h3>نوع المادة</h3>
-                <div className="mg-kinds">
-                  {KINDS.map((k) => (
-                    <button key={k.id} type="button" className="mg-pick" aria-pressed={kind === k.id} onClick={() => setKind(k.id)}>
-                      <k.icon size={24} /><b>{k.label}</b><small>{k.hint}</small>
-                    </button>
-                  ))}
-                </div>
-                {graded && (
-                  <div className="mg-range" style={{ marginTop: 12 }}>
-                    <div className="field"><label htmlFor="mg-qc">عدد الأسئلة</label>
-                      <input id="mg-qc" className="input" type="number" min={3} max={40} inputMode="numeric" placeholder={String(defCount)} value={qCount} onChange={(e) => setQCount(e.target.value)} /></div>
-                    <div className="field"><label htmlFor="mg-mk">العلامة من</label>
-                      <input id="mg-mk" className="input" type="number" min={1} max={100} inputMode="numeric" placeholder={String(defMarks)} value={marks} onChange={(e) => setMarks(e.target.value)} /></div>
-                    <div className="chips">
-                      {MARK_PRESETS.map((n) => (
-                        <button key={n} type="button" className="mg-pick" style={{ minHeight: 44, padding: '6px 14px' }} aria-pressed={(Number(marks) || defMarks) === n} onClick={() => setMarks(String(n))}><b style={{ fontSize: 15 }}>{num(n)}</b></button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-                <div style={{ marginTop: 12 }}>
-                  <b style={{ fontSize: 15 }}>المستوى</b>
-                  <div style={{ marginTop: 6 }}><Tabs tabs={LEVELS} value={level} onChange={setLevel} /></div>
-                </div>
-                <div className="field" style={{ marginTop: 12 }}>
-                  <label htmlFor="mg-note">ملاحظة للنظام (اختياري)</label>
-                  <input id="mg-note" className="input" maxLength={300} placeholder="مثلًا: ركّز على المفردات الجديدة، أو اجعل الأسئلة أسهل" value={note} onChange={(e) => setNote(e.target.value)} />
-                </div>
-              </div>
-            </div>
-          )}
-        </div>
-        {book && (
-          <div className="mg-go" style={{ marginTop: 18 }}>
-            <button type="button" className="btn btn-primary" disabled={!valid || busy} onClick={generate}><Wand2 size={18} /> {busy ? 'جارٍ الإنشاء…' : 'أنشئ المادة'}</button>
-            {busy ? <span className="mg-wait"><span className="mg-spin" /> يقرأ النظام صفحات الدرس ويبني المادة… عادةً أقل من دقيقة.</span>
-              : !valid && <small className="muted">{byPages ? 'اكتب أرقام الصفحات.' : 'اختر الدرس.'}</small>}
-          </div>
-        )}
-      </section>
-
-      {target && history.length > 0 && (
-        <Panel title={`مواد ${target.cls!.name} — ${target.subject!.name}`}>
+      {tab === 'saved' && (!history.length ? <EmptyState icon={FileText} title="لا توجد مواد محفوظة بعد" text="كل مادة تُنشأ لهذه المادة تظهر هنا لكِ ولزميلاتك." /> : (
+        <Panel title={`مواد ${cls.name} — ${sub.name}`}>
           {history.map((m) => (
             <Row key={m.id} title={m.title} onClick={() => setOpen(m)}
               sub={`${nameOf(d.staff, m.createdBy)} · ${formatLongDate(new Date(m.createdAt))}${m.pageFrom ? ` · ص ${num(m.pageFrom)}–${num(m.pageTo ?? m.pageFrom)}` : ''}`}
@@ -250,7 +200,9 @@ function Maker({ d, manager }: { d: MgData; manager: boolean }) {
               </>} />
           ))}
         </Panel>
-      )}
+      ))}
+
+      {tab === 'books' && manager && grade != null && <BooksPanel d={d} grade={grade} subjectId={subjectId} reload={reload} />}
 
       {open && <Viewer m={open} onClose={() => setOpen(null)} onChange={(m) => { setOpen(m); setHistory((h) => h.map((x) => (x.id === m.id ? m : x))) }} canEdit={open.createdBy === user?.id || manager} />}
       <ConfirmDialog open={!!del} title="حذف المادة" danger confirmLabel="حذف" message={`سيتم حذف «${del?.title ?? ''}» نهائيًا.`}
@@ -260,7 +212,144 @@ function Maker({ d, manager }: { d: MgData; manager: boolean }) {
           setDel(null)
         }} />
       {toast.node}
-    </div>
+    </>
+  )
+}
+
+/* ================= إنشاء مادة ================= */
+function Maker({ books, classId, onCreated }: { books: Textbook[]; classId: number; onCreated: (m: Material) => void }) {
+  const toast = useToast()
+  const [bookId, setBookId] = useState<number | null>(null)
+  const book = books.find((b) => b.id === bookId) ?? books[0]
+  const [lessons, setLessons] = useState<Lesson[]>([])
+  const [lessonId, setLessonId] = useState<number | null>(null)
+  const [byPages, setByPages] = useState(false)
+  const [from, setFrom] = useState('')
+  const [to, setTo] = useState('')
+  const [kind, setKind] = useState<MaterialKind | 'auto'>('auto')
+  const [note, setNote] = useState('')
+  const [level, setLevel] = useState<Difficulty>('normal')
+  const [qCount, setQCount] = useState('')
+  const [marks, setMarks] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  useEffect(() => { setLessonId(null); setLessons([]); if (book) lessonsApi.list([book.id]).then((l) => { setLessons(l); setByPages(!l.length) }).catch(() => setByPages(true)) }, [book?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const graded = kind === 'exam' || kind === 'quiz'
+  const defCount = kind === 'quiz' ? 8 : 12
+  const defMarks = kind === 'quiz' ? 10 : 20
+  const lesson = lessons.find((l) => l.id === lessonId)
+  const range = byPages ? { a: Number(from), b: Number(to || from) } : lesson ? { a: lesson.pageFrom, b: lesson.pageTo } : null
+  const valid = !!(book && range && range.a > 0 && range.b >= range.a)
+  const tooMany = !!range && range.b - range.a + 1 > 8
+
+  const generate = async () => {
+    if (!valid || !book || !range) return
+    setBusy(true)
+    try {
+      onCreated(await materialsApi.generate({ textbookId: book.id, lessonId: byPages ? null : lessonId, classId, pageFrom: range.a, pageTo: range.b, kind, note: note.trim(), difficulty: level, ...(graded ? { questionCount: Number(qCount) || defCount, totalMarks: Number(marks) || defMarks } : {}) }))
+    } catch (e) { toast.fail(e) } finally { setBusy(false) }
+  }
+
+  const units = lessons.reduce<{ unit: string; items: Lesson[] }[]>((acc, l) => {
+    const u = l.unit || 'الدروس'
+    const g = acc.find((x) => x.unit === u)
+    if (g) g.items.push(l); else acc.push({ unit: u, items: [l] })
+    return acc
+  }, [])
+
+  return (
+    <section className="card" style={{ padding: 'clamp(16px,3vw,26px)' }}>
+      <div className="mg-steps">
+        <div className="mg-step">
+          <span className="mg-num">١</span>
+          <div>
+            <h3>الدرس</h3>
+            <div style={{ display: 'grid', gap: 12 }}>
+              {books.length > 1 && (
+                <div className="chips">
+                  {books.map((b) => (
+                    <button key={b.id} type="button" className="mg-pick" style={{ minHeight: 0, padding: '8px 14px' }} aria-pressed={book?.id === b.id} onClick={() => setBookId(b.id)}>
+                      <b style={{ fontSize: 15 }}>{b.title}</b><small>{BOOK_KIND_LABEL[b.kind]}</small>
+                    </button>
+                  ))}
+                </div>
+              )}
+              {lessons.length > 0 && (
+                <Tabs tabs={[{ id: 'lesson', label: 'حسب الدرس' }, { id: 'pages', label: 'حسب الصفحات' }]} value={byPages ? 'pages' : 'lesson'} onChange={(v) => setByPages(v === 'pages')} />
+              )}
+              {!byPages ? (
+                <div className="mg-lessons" role="listbox" aria-label="الدروس">
+                  {units.map((u) => (
+                    <div key={u.unit}>
+                      <div className="mg-unit">{u.unit}</div>
+                      {u.items.map((l) => (
+                        <button key={l.id} type="button" className="mg-lesson" aria-pressed={lessonId === l.id} onClick={() => setLessonId(l.id)}>
+                          {l.title}<small>ص {num(l.pageFrom)}–{num(l.pageTo)}</small>
+                        </button>
+                      ))}
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="mg-range">
+                  <div className="field"><label htmlFor="mg-from">من صفحة</label><input id="mg-from" className="input" type="number" min={1} inputMode="numeric" value={from} onChange={(e) => setFrom(e.target.value)} /></div>
+                  <div className="field"><label htmlFor="mg-to">إلى صفحة</label><input id="mg-to" className="input" type="number" min={1} inputMode="numeric" value={to} onChange={(e) => setTo(e.target.value)} /></div>
+                  <small className="muted">أرقام الصفحات كما هي مطبوعة في الكتاب.</small>
+                </div>
+              )}
+              {tooMany && <small className="muted">سيُؤخذ أول ٨ صفحات فقط حتى تبقى المادة مركّزة.</small>}
+            </div>
+          </div>
+        </div>
+
+        <div className="mg-step">
+          <span className="mg-num">٢</span>
+          <div>
+            <h3>نوع المادة</h3>
+            <div className="mg-kinds">
+              {KINDS.map((k) => (
+                <button key={k.id} type="button" className="mg-pick" aria-pressed={kind === k.id} onClick={() => setKind(k.id)}>
+                  <k.icon size={24} /><b>{k.label}</b><small>{k.hint}</small>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        <div className="mg-step">
+          <span className="mg-num">٣</span>
+          <div>
+            <h3>الإعدادات</h3>
+            {graded && (
+              <div className="mg-range" style={{ marginBottom: 12 }}>
+                <div className="field"><label htmlFor="mg-qc">عدد الأسئلة</label>
+                  <input id="mg-qc" className="input" type="number" min={3} max={40} inputMode="numeric" placeholder={String(defCount)} value={qCount} onChange={(e) => setQCount(e.target.value)} /></div>
+                <div className="field"><label htmlFor="mg-mk">العلامة من</label>
+                  <input id="mg-mk" className="input" type="number" min={1} max={100} inputMode="numeric" placeholder={String(defMarks)} value={marks} onChange={(e) => setMarks(e.target.value)} /></div>
+                <div className="chips">
+                  {MARK_PRESETS.map((n) => (
+                    <button key={n} type="button" className="mg-pick" style={{ minHeight: 44, padding: '6px 14px' }} aria-pressed={(Number(marks) || defMarks) === n} onClick={() => setMarks(String(n))}><b style={{ fontSize: 15 }}>{num(n)}</b></button>
+                  ))}
+                </div>
+              </div>
+            )}
+            <b style={{ fontSize: 15 }}>المستوى</b>
+            <div style={{ marginTop: 6 }}><Tabs tabs={LEVELS} value={level} onChange={setLevel} /></div>
+            <div className="field" style={{ marginTop: 12 }}>
+              <label htmlFor="mg-note">ملاحظة للنظام (اختياري)</label>
+              <input id="mg-note" className="input" maxLength={300} placeholder="مثلًا: ركّز على المفردات الجديدة" value={note} onChange={(e) => setNote(e.target.value)} />
+            </div>
+          </div>
+        </div>
+      </div>
+      <div className="mg-go" style={{ marginTop: 18 }}>
+        <button type="button" className="btn btn-primary" disabled={!valid || busy} onClick={generate}><Wand2 size={18} /> {busy ? 'جارٍ الإنشاء…' : 'أنشئ المادة'}</button>
+        {busy ? <span className="mg-wait"><span className="mg-spin" /> يقرأ النظام صفحات الدرس ويبني المادة… عادةً أقل من دقيقة.</span>
+          : !valid && <small className="muted">{byPages ? 'اكتب أرقام الصفحات.' : 'اختر الدرس.'}</small>}
+      </div>
+      {toast.node}
+    </section>
   )
 }
 
@@ -320,25 +409,18 @@ function Viewer({ m, onClose, onChange, canEdit }: { m: Material; onClose: () =>
   )
 }
 
-/* ================= مكتبة الكتب (الإدارة) ================= */
-function Library({ d, reload }: { d: MgData; reload: () => void }) {
+/* ================= كتب المادة (الإدارة) ================= */
+function BooksPanel({ d, grade, subjectId, reload }: { d: MgData; grade: number; subjectId: number; reload: () => void }) {
   const toast = useToast()
-  const grades = useMemo(() => {
-    const m = new Map<number, string[]>()
-    d.classes.filter((c) => c.status === 'active' && c.gradeLevel != null).forEach((c) => m.set(c.gradeLevel!, [...(m.get(c.gradeLevel!) ?? []), c.name]))
-    return [...m.entries()].sort((a, b) => a[0] - b[0]).map(([g, names]) => ({ value: g, label: names.join(' / ') }))
-  }, [d.classes])
-  const subjects = d.subjects.filter((s) => s.status === 'active')
-  const [g, setG] = useState('')
-  const [s, setS] = useState('')
-  const [kind, setKind] = useState<BookKind>('book')
+  const sections = d.classes.filter((c) => c.status === 'active' && c.gradeLevel === grade).map((c) => c.name)
+  const subName = d.subjects.find((x) => x.id === subjectId)?.name ?? ''
+  const books = d.books.filter((b) => b.gradeLevel === grade && b.subjectId === subjectId)
+  const [kind, setKind] = useState<BookKind>(books.length ? 'workbook' : 'book')
   const [title, setTitle] = useState('')
   const [file, setFile] = useState<File | null>(null)
   const [busy, setBusy] = useState('')
   const [edit, setEdit] = useState<Textbook | null>(null)
   const [arch, setArch] = useState<Textbook | null>(null)
-  const gradeLabel = (n: number) => grades.find((x) => x.value === n)?.label ?? `المستوى ${num(n)}`
-  const subName = (id: number) => d.subjects.find((x) => x.id === id)?.name ?? ''
 
   const detect = async (b: Textbook) => {
     setBusy(`detect-${b.id}`)
@@ -346,10 +428,10 @@ function Library({ d, reload }: { d: MgData; reload: () => void }) {
     catch (e) { toast.fail(e); reload() } finally { setBusy('') }
   }
   const upload = async () => {
-    if (!g || !s || !file) return toast.fail(new Error('اختر الصف والمادة والملف.'))
+    if (!file) return toast.fail(new Error('اختر ملف PDF.'))
     setBusy('upload')
     try {
-      const b = await booksApi.upload({ file, gradeLevel: Number(g), subjectId: Number(s), kind, title: title.trim() || `${BOOK_KIND_LABEL[kind]} — ${subName(Number(s))} — ${gradeLabel(Number(g))}` })
+      const b = await booksApi.upload({ file, gradeLevel: grade, subjectId, kind, title: title.trim() || `${subName} — ${BOOK_KIND_LABEL[kind]}` })
       setFile(null); setTitle('')
       toast.ok('رُفع الملف. جارٍ استخراج الدروس من الفهرس…')
       reload()
@@ -357,28 +439,14 @@ function Library({ d, reload }: { d: MgData; reload: () => void }) {
     } catch (e) { toast.fail(e) } finally { setBusy('') }
   }
 
-  const byGrade = grades.map((gr) => ({ ...gr, books: d.books.filter((b) => b.gradeLevel === gr.value) })).filter((x) => x.books.length)
   return (
-    <div style={{ display: 'grid', gap: 16 }}>
-      <Panel title="رفع كتاب أو كراسة" icon={<Upload size={18} />}>
-        <div className="form-grid">
-          <SelectField id="lb-g" label="الصف" placeholder="اختر" options={grades} value={g} onChange={(e) => setG(e.target.value)} />
-          <SelectField id="lb-s" label="المادة" placeholder="اختر" options={subjects.map((x) => ({ value: x.id, label: x.name }))} value={s} onChange={(e) => setS(e.target.value)} />
-          <SelectField id="lb-k" label="النوع" options={Object.entries(BOOK_KIND_LABEL).map(([value, label]) => ({ value, label }))} value={kind} onChange={(e) => setKind(e.target.value as BookKind)} />
-          <div className="field"><label htmlFor="lb-t">العنوان (اختياري)</label><input id="lb-t" className="input" maxLength={150} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="مثلًا: العلوم — الجزء الأول" /></div>
-          <div className="field"><label htmlFor="lb-f">ملف PDF (حتى ٥٠ ميغابايت)</label><input id="lb-f" className="input" type="file" accept="application/pdf" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></div>
-        </div>
-        <div className="mg-go" style={{ marginTop: 12 }}>
-          <button type="button" className="btn btn-primary" disabled={!!busy} onClick={upload}><Upload size={18} /> {busy === 'upload' ? 'جارٍ الرفع…' : 'رفع الملف'}</button>
-          <small className="muted">الكتاب الواحد يخدم كل شُعب الصف. بعد الرفع يستخرج النظام الدروس من الفهرس تلقائيًا.</small>
-        </div>
-      </Panel>
-
-      {!byGrade.length ? <EmptyState icon={BookOpen} title="لا توجد كتب بعد" text="ارفع كتاب كل مادة لكل صف مرة واحدة، لتظهر للمعلمات مباشرة." /> : byGrade.map((gr) => (
-        <Panel key={gr.value} title={gr.label}>
-          {gr.books.map((b) => (
+    <div style={{ display: 'grid', gap: 14 }}>
+      {sections.length > 1 && <Notice tone="info">الكتب هنا مشتركة لكل شُعب المستوى: {sections.join('، ')}.</Notice>}
+      {books.length > 0 && (
+        <Panel title="الملفات المرفوعة" icon={<LibraryIcon size={18} />}>
+          {books.map((b) => (
             <Row key={b.id} title={b.title} leading={<BookOpen size={20} style={{ color: 'var(--green-700)', flex: 'none' }} />}
-              sub={`${subName(b.subjectId)} · ${BOOK_KIND_LABEL[b.kind]}${b.pageCount ? ` · ${num(b.pageCount)} صفحة` : ''}`}
+              sub={`${BOOK_KIND_LABEL[b.kind]}${b.pageCount ? ` · ${num(b.pageCount)} صفحة` : ''}`}
               trailing={<div className="chips" style={{ justifyContent: 'flex-end' }}>
                 <StatusBadge tone={b.lessonsStatus === 'ready' ? 'ok' : b.lessonsStatus === 'failed' ? 'warn' : 'neutral'}>
                   {busy === `detect-${b.id}` ? 'جارٍ الاستخراج…' : b.lessonsStatus === 'ready' ? 'الدروس جاهزة' : b.lessonsStatus === 'failed' ? 'بدون فهرس' : 'بانتظار الدروس'}
@@ -390,7 +458,18 @@ function Library({ d, reload }: { d: MgData; reload: () => void }) {
               </div>} />
           ))}
         </Panel>
-      ))}
+      )}
+      <Panel title={books.length ? 'رفع ملف آخر' : 'رفع كتاب المادة'} icon={<Upload size={18} />}>
+        <div className="form-grid">
+          <SelectField id="lb-k" label="النوع" options={Object.entries(BOOK_KIND_LABEL).map(([value, label]) => ({ value, label }))} value={kind} onChange={(e) => setKind(e.target.value as BookKind)} />
+          <div className="field"><label htmlFor="lb-t">العنوان (اختياري)</label><input id="lb-t" className="input" maxLength={150} value={title} onChange={(e) => setTitle(e.target.value)} placeholder={`${subName} — ${BOOK_KIND_LABEL[kind]}`} /></div>
+          <div className="field"><label htmlFor="lb-f">ملف PDF (حتى ٥٠ ميغابايت)</label><input id="lb-f" className="input" type="file" accept="application/pdf" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></div>
+        </div>
+        <div className="mg-go" style={{ marginTop: 12 }}>
+          <button type="button" className="btn btn-primary" disabled={!!busy} onClick={upload}><Upload size={18} /> {busy === 'upload' ? 'جارٍ الرفع…' : 'رفع الملف'}</button>
+          <small className="muted">بعد الرفع يستخرج النظام الدروس من الفهرس تلقائيًا، ثم يمكنك مراجعتها.</small>
+        </div>
+      </Panel>
 
       {edit && <LessonsEditor book={edit} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); reload(); toast.ok('حُفظت الدروس') }} />}
       <ConfirmDialog open={!!arch} title="أرشفة الكتاب" confirmLabel="أرشفة" message="سيختفي الكتاب من قائمة المعلمات، وتبقى المواد التي أُنشئت منه محفوظة."
