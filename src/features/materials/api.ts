@@ -1,0 +1,127 @@
+/**
+ * طبقة بيانات مولّد المواد.
+ * القراءة والكتابة عبر RLS، والتوليد عبر الدالة السحابية materials-ai (مفتاح Gemini محفوظ هناك فقط).
+ */
+import { supabase } from '../../lib/supabase'
+import type { MaterialKind } from './templates'
+
+export type BookKind = 'book' | 'workbook' | 'extra'
+export const BOOK_KIND_LABEL: Record<BookKind, string> = { book: 'كتاب الطالب', workbook: 'كراسة الأنشطة', extra: 'ملف إضافي' }
+
+export interface Textbook {
+  id: number; gradeLevel: number; subjectId: number; title: string; kind: BookKind; storagePath: string
+  pageCount: number | null; pageOffset: number; lessonsStatus: 'pending' | 'ready' | 'failed'; createdAt: string
+}
+export interface Lesson { id: number; textbookId: number; unit: string | null; title: string; pageFrom: number; pageTo: number; sortOrder: number }
+export interface Material {
+  id: number; textbookId: number | null; lessonId: number | null; classId: number | null; subjectId: number; gradeLevel: number
+  kind: MaterialKind; title: string; pageFrom: number | null; pageTo: number | null
+  content: Record<string, unknown> & { kind: MaterialKind; title?: string }
+  createdBy: string; createdAt: string
+}
+
+const sb = () => {
+  if (!supabase) throw new Error('هذه الميزة تعمل في النسخة المتصلة بقاعدة البيانات فقط.')
+  return supabase
+}
+async function q<T>(p: PromiseLike<{ data: T | null; error: { message: string } | null }>): Promise<T> {
+  const { data, error } = await p
+  if (error) throw new Error(/row-level|permission/i.test(error.message) ? 'لا تملك صلاحية تنفيذ هذا الإجراء.' : /fetch|network/i.test(error.message) ? 'تعذّر الاتصال بالخادم.' : error.message)
+  return data as T
+}
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+const toBook = (r: any): Textbook => ({
+  id: r.id, gradeLevel: r.grade_level, subjectId: r.subject_id, title: r.title, kind: r.kind, storagePath: r.storage_path,
+  pageCount: r.page_count, pageOffset: r.page_offset, lessonsStatus: r.lessons_status, createdAt: r.created_at,
+})
+const toLesson = (r: any): Lesson => ({ id: r.id, textbookId: r.textbook_id, unit: r.unit, title: r.title, pageFrom: r.page_from, pageTo: r.page_to, sortOrder: r.sort_order })
+const toMaterial = (r: any): Material => ({
+  id: r.id, textbookId: r.textbook_id, lessonId: r.lesson_id, classId: r.class_id, subjectId: r.subject_id, gradeLevel: r.grade_level,
+  kind: r.kind, title: r.title, pageFrom: r.page_from, pageTo: r.page_to, content: r.content, createdBy: r.created_by, createdAt: r.created_at,
+})
+/* eslint-enable @typescript-eslint/no-explicit-any */
+
+async function callAi<T>(body: Record<string, unknown>): Promise<T> {
+  const { data, error } = await sb().functions.invoke('materials-ai', { body })
+  if (error) {
+    let msg = 'تعذّر الاتصال بمحرك التوليد.'
+    try {
+      const j = await (error as { context?: Response }).context?.json()
+      if (j?.error) msg = j.error
+    } catch { /* رسالة عامة */ }
+    throw new Error(msg)
+  }
+  if (data?.error) throw new Error(data.error)
+  return data as T
+}
+
+export const booksApi = {
+  async list(): Promise<Textbook[]> {
+    return (await q<unknown[]>(sb().from('textbooks').select('*').eq('status', 'active').order('grade_level').order('created_at'))).map(toBook)
+  },
+  async upload(f: { file: File; gradeLevel: number; subjectId: number; title: string; kind: BookKind }): Promise<Textbook> {
+    if (f.file.size > 50 * 1024 * 1024) throw new Error('حجم الملف أكبر من ٥٠ ميغابايت. قسّمه إلى جزأين أو اضغطه.')
+    const path = `g${f.gradeLevel}/s${f.subjectId}/${Date.now()}.pdf`
+    const up = await sb().storage.from('textbooks').upload(path, f.file, { contentType: 'application/pdf', upsert: false })
+    if (up.error) throw new Error('تعذّر رفع الملف: ' + up.error.message)
+    try {
+      return toBook(await q(sb().from('textbooks').insert({
+        grade_level: f.gradeLevel, subject_id: f.subjectId, title: f.title, kind: f.kind, storage_path: path,
+      }).select('*').single()))
+    } catch (e) {
+      await sb().storage.from('textbooks').remove([path])
+      throw e
+    }
+  },
+  async update(id: number, patch: { title?: string; pageOffset?: number; kind?: BookKind }) {
+    const b: Record<string, unknown> = {}
+    if (patch.title !== undefined) b.title = patch.title
+    if (patch.pageOffset !== undefined) b.page_offset = patch.pageOffset
+    if (patch.kind) b.kind = patch.kind
+    await q(sb().from('textbooks').update(b).eq('id', id).select('id').single())
+  },
+  async archive(id: number) {
+    await q(sb().from('textbooks').update({ status: 'archived' }).eq('id', id).select('id').single())
+  },
+  async fileUrl(path: string): Promise<string | null> {
+    const { data } = await sb().storage.from('textbooks').createSignedUrl(path, 3600)
+    return data?.signedUrl ?? null
+  },
+  async detectLessons(id: number) {
+    return callAi<{ count: number; pageCount: number; pageOffset: number }>({ action: 'lessons', textbookId: id })
+  },
+}
+
+export const lessonsApi = {
+  async list(textbookIds: number[]): Promise<Lesson[]> {
+    if (!textbookIds.length) return []
+    return (await q<unknown[]>(sb().from('textbook_lessons').select('*').in('textbook_id', textbookIds).order('sort_order'))).map(toLesson)
+  },
+  /** حفظ قائمة الدروس كاملة لكتاب (استبدال) */
+  async replace(textbookId: number, rows: Omit<Lesson, 'id' | 'textbookId' | 'sortOrder'>[]) {
+    await q(sb().from('textbook_lessons').delete().eq('textbook_id', textbookId).select('id'))
+    if (rows.length) {
+      await q(sb().from('textbook_lessons').insert(rows.map((r, i) => ({
+        textbook_id: textbookId, unit: r.unit || null, title: r.title, page_from: r.pageFrom, page_to: Math.max(r.pageFrom, r.pageTo), sort_order: i,
+      }))).select('id'))
+    }
+    await q(sb().from('textbooks').update({ lessons_status: rows.length ? 'ready' : 'pending' }).eq('id', textbookId).select('id').single())
+  },
+}
+
+export const materialsApi = {
+  async list(gradeLevel: number, subjectId: number): Promise<Material[]> {
+    return (await q<unknown[]>(sb().from('generated_materials').select('*').eq('grade_level', gradeLevel).eq('subject_id', subjectId)
+      .order('created_at', { ascending: false }).limit(60))).map(toMaterial)
+  },
+  async generate(p: { textbookId: number; lessonId?: number | null; classId: number; pageFrom: number; pageTo: number; kind: MaterialKind | 'auto'; note?: string }): Promise<Material> {
+    return toMaterial(await callAi({ action: 'generate', ...p }))
+  },
+  async revise(id: number, request: string): Promise<Material> {
+    return toMaterial(await callAi({ action: 'revise', materialId: id, request }))
+  },
+  async remove(id: number) {
+    await q(sb().from('generated_materials').delete().eq('id', id).select('id'))
+  },
+}

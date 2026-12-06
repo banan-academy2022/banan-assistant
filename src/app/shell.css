@@ -1,0 +1,10 @@
+.st-app { min-height: 100vh; background: var(--ivory); }
+.st-top { position: sticky; top: 0; z-index: 20; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px max(4vw, 16px); background: var(--green-900); color: #fff; }
+.st-brand { display: flex; align-items: center; gap: 10px; }
+.st-brand img { background: #fff; border-radius: 12px; padding: 4px; }
+.st-brand b { display: block; font-size: 18px; }
+.st-brand small, .st-user small { display: block; opacity: .8; font-size: 12.5px; }
+.st-user { display: flex; align-items: center; gap: 12px; text-align: end; }
+.st-user .btn { color: #fff; border-color: rgba(255,255,255,.35); }
+.st-main { max-width: 1100px; margin: 0 auto; padding: 20px max(4vw, 16px) 60px; }
+@media (max-width: 560px) { .st-user span { display: none; } .st-brand small { display: none; } }

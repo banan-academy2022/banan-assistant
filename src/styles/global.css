@@ -1,0 +1,247 @@
+/*
+  نظام التصميم — أكاديمية بنان الإبداعية
+  الهوية: أخضر الأكاديمية + عاجي + أبيض + محايدات هادئة.
+  الوضع الفاتح هو الافتراضي.
+*/
+:root {
+  --green-950: #0b2e20;
+  --green-900: #0f3d2a;
+  --green-800: #155236;
+  --green-700: #2f6b45;
+  --green-600: #4d7f55;
+  --green-500: #689068; /* أخضر الشعار */
+  --green-200: #cfe6d8;
+  --green-100: #e6f2ea;
+  --green-50: #f2f8f4;
+
+  --ivory: #faf8f2;
+  --ivory-deep: #f3efe4;
+  --white: #ffffff;
+  --sand: #b8955a;
+  --sand-soft: #f6efe1;
+
+  --ink: #1b2620;
+  --ink-2: #4a5a51;
+  --ink-3: #7b8a81;
+  --line: #e6e3d8;
+  --line-2: #efece3;
+
+  --info: #2f6f9f;
+  --info-bg: #eaf2f8;
+  --warn: #9a6a12;
+  --warn-bg: #fbf2df;
+  --danger: #a23b2f;
+  --danger-bg: #fbecea;
+  --ok: var(--green-700);
+  --ok-bg: var(--green-100);
+
+  --r-sm: 10px;
+  --r: 16px;
+  --r-lg: 22px;
+  --shadow-1: 0 1px 2px rgba(15, 61, 42, 0.05), 0 2px 8px rgba(15, 61, 42, 0.04);
+  --shadow-2: 0 4px 18px rgba(15, 61, 42, 0.08), 0 1px 3px rgba(15, 61, 42, 0.06);
+  --shadow-3: 0 18px 50px rgba(11, 46, 32, 0.18);
+
+  --font: 'Tajawal', 'Cairo', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --sidebar-w: 264px;
+  --topbar-h: 68px;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  min-width: 0;
+}
+html {
+  -webkit-text-size-adjust: 100%;
+}
+body {
+  margin: 0;
+  font-family: var(--font);
+  font-size: 16px;
+  line-height: 1.6;
+  color: var(--ink);
+  background: var(--ivory);
+  overflow-x: clip;
+}
+h1, h2, h3, h4 {
+  margin: 0;
+  line-height: 1.25;
+  font-weight: 800;
+  text-wrap: balance;
+}
+p {
+  margin: 0;
+}
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+button {
+  cursor: pointer;
+}
+:focus-visible {
+  outline: 3px solid var(--green-500);
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* ---------- أزرار ---------- */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  font-weight: 700;
+  font-size: 15px;
+  transition: background 0.15s, border-color 0.15s, transform 0.1s;
+  white-space: nowrap;
+}
+.btn:active {
+  transform: translateY(1px);
+}
+.btn-primary {
+  background: var(--green-700);
+  color: var(--white);
+}
+.btn-primary:hover {
+  background: var(--green-800);
+}
+.btn-soft {
+  background: var(--green-100);
+  color: var(--green-800);
+}
+.btn-soft:hover {
+  background: var(--green-200);
+}
+.btn-ghost {
+  background: transparent;
+  border-color: var(--line);
+  color: var(--ink-2);
+}
+.btn-ghost:hover {
+  background: var(--white);
+  border-color: var(--green-200);
+}
+.btn-block {
+  width: 100%;
+}
+.btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.icon-btn {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--white);
+  color: var(--ink-2);
+}
+.icon-btn:hover {
+  border-color: var(--green-200);
+  color: var(--green-800);
+}
+
+/* ---------- حقول ---------- */
+.field {
+  display: grid;
+  gap: 6px;
+}
+.field label {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink-2);
+}
+.input {
+  width: 100%;
+  min-height: 48px;
+  padding: 0 14px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--white);
+  font-size: 16px;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.input:focus {
+  outline: none;
+  border-color: var(--green-500);
+  box-shadow: 0 0 0 4px var(--green-100);
+}
+.field-hint {
+  font-size: 13px;
+  color: var(--ink-3);
+}
+.field-error {
+  font-size: 13px;
+  color: var(--danger);
+}
+
+/* ---------- عام ---------- */
+.card {
+  background: var(--white);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r);
+  box-shadow: var(--shadow-1);
+}
+.muted {
+  color: var(--ink-3);
+}
+.demo-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--sand-soft);
+  color: #7a5a24;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
+.grid-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr));
+  gap: 14px;
+}
+.section-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 28px 0 14px;
+}
+.section-title h2 {
+  font-size: 19px;
+}
+.fade-in {
+  animation: fade 0.25s ease-out;
+}
+@keyframes fade {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}

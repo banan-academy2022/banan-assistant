@@ -1,0 +1,219 @@
+// مولّد المواد — أكاديمية بنان الإبداعية
+// يستقبل طلب المعلمة، يقتطع صفحات الدرس من كتاب الصف، ويطلب من Gemini بناء المادة بصيغة JSON.
+// كل قراءة وكتابة تتم بصلاحيات المستخدم نفسه (RLS)، ولا يُستخدم مفتاح الخدمة.
+// المتغيّرات السرّية: GEMINI_API_KEY (إلزامي)، GEMINI_MODEL (اختياري).
+import { createClient } from 'npm:@supabase/supabase-js@2'
+import { PDFDocument } from 'npm:pdf-lib@1.17.1'
+import { encodeBase64 } from 'jsr:@std/encoding@1/base64'
+
+const CORS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+}
+const MAX_PAGES = 10
+const KINDS = ['aid', 'game', 'worksheet', 'exam']
+
+class UserError extends Error {}
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } })
+
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS })
+  try {
+    const auth = req.headers.get('Authorization')
+    if (!auth) throw new UserError('يلزم تسجيل الدخول.')
+    const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, {
+      global: { headers: { Authorization: auth } },
+    })
+    const { data: u } = await db.auth.getUser()
+    if (!u?.user) throw new UserError('انتهت الجلسة، سجّل الدخول من جديد.')
+    const body = await req.json()
+    if (body.action === 'lessons') return json(await extractLessons(db, Number(body.textbookId)))
+    if (body.action === 'generate') return json(await generate(db, body))
+    if (body.action === 'revise') return json(await revise(db, Number(body.materialId), String(body.request ?? '')))
+    throw new UserError('طلب غير معروف.')
+  } catch (e) {
+    const msg = e instanceof UserError ? e.message : 'حدث خطأ غير متوقع، أعد المحاولة.'
+    if (!(e instanceof UserError)) console.error(e)
+    return json({ error: msg }, 400)
+  }
+})
+
+// ---------- أدوات ----------
+type DB = ReturnType<typeof createClient>
+
+async function getBook(db: DB, id: number) {
+  const { data, error } = await db.from('textbooks').select('*').eq('id', id).single()
+  if (error || !data) throw new UserError('الكتاب غير متاح لحسابك.')
+  return data
+}
+
+async function loadPdf(db: DB, path: string) {
+  const { data, error } = await db.storage.from('textbooks').download(path)
+  if (error || !data) throw new UserError('تعذّر فتح ملف الكتاب.')
+  return await PDFDocument.load(await data.arrayBuffer(), { ignoreEncryption: true })
+}
+
+async function slice(src: PDFDocument, from: number, to: number) {
+  const n = src.getPageCount()
+  const a = Math.max(1, Math.min(n, from)), b = Math.max(a, Math.min(n, to, a + MAX_PAGES - 1))
+  const out = await PDFDocument.create()
+  const pages = await out.copyPages(src, Array.from({ length: b - a + 1 }, (_, i) => a - 1 + i))
+  pages.forEach((p) => out.addPage(p))
+  return { b64: encodeBase64(await out.save()), from: a, to: b }
+}
+
+async function gemini(parts: unknown[]) {
+  const key = Deno.env.get('GEMINI_API_KEY')
+  if (!key) throw new UserError('لم يُضبط مفتاح Gemini بعد في إعدادات النظام.')
+  const model = Deno.env.get('GEMINI_MODEL') || 'gemini-flash-latest'
+  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+    body: JSON.stringify({
+      contents: [{ role: 'user', parts }],
+      generationConfig: { responseMimeType: 'application/json', temperature: 0.6 },
+    }),
+  })
+  if (res.status === 429) throw new UserError('تم الوصول للحد المجاني المؤقت. انتظر دقيقة، أو أعد المحاولة غدًا إن تكرر.')
+  if (!res.ok) {
+    console.error('gemini', res.status, await res.text())
+    throw new UserError('تعذّر الاتصال بمحرك التوليد. أعد المحاولة بعد قليل.')
+  }
+  const out = await res.json()
+  const text: string = out?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text ?? '').join('') ?? ''
+  try {
+    const t = text.replace(/```(?:json)?/g, '')
+    return JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1))
+  } catch {
+    throw new UserError('لم تكتمل المادة. أعد المحاولة، ويفضَّل بعدد صفحات أقل.')
+  }
+}
+
+const pdfPart = (b64: string) => ({ inline_data: { mime_type: 'application/pdf', data: b64 } })
+
+// ---------- استخراج الدروس من الفهرس ----------
+async function extractLessons(db: DB, id: number) {
+  const book = await getBook(db, id)
+  const pdf = await loadPdf(db, book.storage_path)
+  const total = pdf.getPageCount()
+  const head = await slice(pdf, 1, Math.min(14, total))
+  try {
+    const r = await gemini([pdfPart(head.b64), { text: `These are the first pages of an Arabic school textbook (PDF has ${total} pages).
+Find the table of contents (الفهرس / المحتويات) and return JSON only:
+{"page_offset": integer, "lessons":[{"unit":"اسم الوحدة","title":"اسم الدرس","page_from":printed start page,"page_to":printed end page}]}
+- Use the PRINTED page numbers from the table of contents.
+- page_to of a lesson = (start page of the next lesson) - 1; for the last lesson use the last printed page you can infer.
+- page_offset = (PDF page index, 1-based) - (printed page number), estimated from any of these pages that shows a printed page number. Use 0 if unknown.
+- Keep Arabic titles exactly as written. If there is no table of contents, return {"page_offset":0,"lessons":[]}.` }])
+    const lessons = (Array.isArray(r.lessons) ? r.lessons : [])
+      .map((l: Record<string, unknown>, i: number) => ({
+        textbook_id: id, unit: l.unit ? String(l.unit).slice(0, 200) : null, title: String(l.title ?? '').slice(0, 300),
+        page_from: Math.max(1, Number(l.page_from) || 1), page_to: Math.max(Number(l.page_from) || 1, Number(l.page_to) || Number(l.page_from) || 1),
+        sort_order: i,
+      })).filter((l: { title: string }) => l.title)
+    await db.from('textbook_lessons').delete().eq('textbook_id', id)
+    if (lessons.length) {
+      const { error } = await db.from('textbook_lessons').insert(lessons)
+      if (error) throw new UserError('تعذّر حفظ الدروس.')
+    }
+    const offset = Number.isFinite(Number(r.page_offset)) ? Math.round(Number(r.page_offset)) : 0
+    await db.from('textbooks').update({ page_count: total, page_offset: offset, lessons_status: lessons.length ? 'ready' : 'failed' }).eq('id', id)
+    return { count: lessons.length, pageCount: total, pageOffset: offset }
+  } catch (e) {
+    await db.from('textbooks').update({ page_count: total, lessons_status: 'failed' }).eq('id', id)
+    throw e
+  }
+}
+
+// ---------- بناء المادة ----------
+const SCHEMA = `Return ONE JSON object only. Shapes:
+COMMON: {"kind":"aid|game|worksheet|exam","title":"…","subject":"…","grade":"…"}
+worksheet: + {"instructions":"short note to the student (optional)","wordBox":["new words from the lesson"],"sections":[SECTION…]} (4–6 sections, varied types)
+exam: + {"duration":"40 دقيقة","sections":[SECTION with integer "marks"…]} (marks total 20 unless the teacher says otherwise; graded from easy to hard)
+SECTION: {"type":"mcq|tf|fill|match|short","title":"…","instructions":"…","marks":0,"items":[…]}
+  mcq item {"q":"…","options":["4 options"],"answer":indexFrom0}; tf item {"q":"…","answer":true|false,"fix":"correction if false"};
+  fill item {"q":"sentence with ________ blank","answer":"…"}; short item {"q":"…","answer":"model answer","lines":2};
+  a match section uses "pairs":[{"a":"…","b":"…"}] (4–6 pairs) instead of items.
+aid: + {"slides":[{"kind":"title|concept|words|fusha|example|check|summary","heading":"…","body":"…","points":["…"],"words":[{"w":"word","m":"simple meaning"}],"options":["…"],"answer":index}]}
+  (8–12 slides: title first, a words slide (صندوق الكلمات), concept and example slides, 2–3 check slides with options+answer, summary last)
+game: + {"intro":"one short motivating line","levels":[{"name":"المستوى السهل","questions":[{"type":"mcq","q":"…","options":["3–4 short options"],"answer":index},{"type":"tf","q":"…","answer":true}]}]}
+  (exactly 3 levels: سهل، متوسط، صعب — 6 questions each, short text)`
+
+function rules(kind: string, grade: string, subject: string, note: string) {
+  return `You are an expert Palestinian primary-school teacher and instructional designer at "أكاديمية بنان الإبداعية".
+Build classroom material strictly from the attached textbook pages. Do not add content that is not in these pages.
+Write in clear Modern Standard Arabic (الفصحى) suited to the students' age. Keep the book's terms, examples and digit style.
+Every answer must be correct and unambiguous; mcq has exactly one correct option; vary answer positions.
+Subject: ${subject}. Grade: ${grade}.
+${kind === 'auto' ? 'Choose the most suitable kind (aid, game, worksheet or exam) for these pages and set "kind".' : `Required kind: ${kind}.`}
+${note ? `Teacher's note (follow it): ${note}` : ''}
+${SCHEMA}`
+}
+
+function clean(r: Record<string, unknown>, fallbackKind: string) {
+  const kind = KINDS.includes(String(r.kind)) ? String(r.kind) : fallbackKind
+  const ok = kind === 'aid' ? Array.isArray(r.slides) && r.slides.length
+    : kind === 'game' ? Array.isArray(r.levels) && r.levels.length
+    : Array.isArray(r.sections) && r.sections.length
+  if (!ok) throw new UserError('جاءت المادة ناقصة. أعد المحاولة.')
+  return { ...r, kind, title: String(r.title || 'مادة تعليمية').slice(0, 200) }
+}
+
+async function context(db: DB, book: Record<string, unknown>, classId: number | null) {
+  const { data: s } = await db.from('subjects').select('name').eq('id', book.subject_id).single()
+  let grade = `الصف ${book.grade_level}`
+  if (classId) {
+    const { data: c } = await db.from('classes').select('name').eq('id', classId).single()
+    if (c?.name) grade = c.name
+  }
+  return { subject: s?.name ?? '', grade }
+}
+
+async function generate(db: DB, b: Record<string, unknown>) {
+  const kind = KINDS.includes(String(b.kind)) ? String(b.kind) : 'auto'
+  const book = await getBook(db, Number(b.textbookId))
+  const classId = b.classId ? Number(b.classId) : null
+  const from = Number(b.pageFrom), to = Number(b.pageTo)
+  if (!from || !to || to < from) throw new UserError('حدّد الصفحات بشكل صحيح.')
+  const pdf = await loadPdf(db, book.storage_path)
+  const part = await slice(pdf, from + book.page_offset, to + book.page_offset)
+  const ctx = await context(db, book, classId)
+  const note = String(b.note ?? '').slice(0, 500)
+  const r = clean(await gemini([pdfPart(part.b64), { text: rules(kind, ctx.grade, ctx.subject, note) }]), kind === 'auto' ? 'worksheet' : kind)
+  const { data, error } = await db.from('generated_materials').insert({
+    textbook_id: book.id, lesson_id: b.lessonId ? Number(b.lessonId) : null, class_id: classId,
+    subject_id: book.subject_id, grade_level: book.grade_level, kind: r.kind, title: r.title,
+    page_from: part.from - book.page_offset, page_to: part.to - book.page_offset, content: r,
+  }).select('*').single()
+  if (error) throw new UserError('أُنشئت المادة لكن تعذّر حفظها.')
+  return data
+}
+
+async function revise(db: DB, id: number, request: string) {
+  if (!request.trim()) throw new UserError('اكتب التعديل المطلوب.')
+  const { data: m } = await db.from('generated_materials').select('*').eq('id', id).single()
+  if (!m) throw new UserError('المادة غير متاحة.')
+  const parts: unknown[] = []
+  if (m.textbook_id && m.page_from) {
+    try {
+      const book = await getBook(db, m.textbook_id)
+      const pdf = await loadPdf(db, book.storage_path)
+      parts.push(pdfPart((await slice(pdf, m.page_from + book.page_offset, m.page_to + book.page_offset)).b64))
+    } catch { /* نكمل بدون الصفحات */ }
+  }
+  parts.push({ text: `Here is classroom material (JSON) built from the attached textbook pages. Apply the teacher's requested change and return the FULL updated JSON in the same schema and the same kind "${m.kind}". Keep everything correct, in الفصحى, and based on the pages.
+Teacher's request: ${request.slice(0, 500)}
+${SCHEMA}
+
+CURRENT JSON:
+${JSON.stringify(m.content)}` })
+  const r = clean(await gemini(parts), m.kind)
+  r.kind = m.kind
+  const { data, error } = await db.from('generated_materials')
+    .update({ content: r, title: r.title, updated_at: new Date().toISOString() }).eq('id', id).select('*').single()
+  if (error) throw new UserError('تعذّر حفظ التعديل.')
+  return data
+}

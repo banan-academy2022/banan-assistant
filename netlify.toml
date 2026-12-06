@@ -1,0 +1,7 @@
+# Netlify يبني الموقع تلقائيًا من هذا المستودع
+[build]
+  command = "npm ci && npm run build:live"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "20"
