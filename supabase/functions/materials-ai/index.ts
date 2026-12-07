@@ -243,7 +243,7 @@ exam: + {"duration":"…","sections":[SECTION with integer "marks"…]} (varied 
 quiz: + {"duration":"10 دقائق","sections":[SECTION with integer "marks"…]} (a quick quiz: 2–3 sections of mcq/tf/fill only, short questions)
 SECTION: {"type":"mcq|tf|fill|match|short|pick|dict|order","title":"…","instructions":"…","marks":0,"items":[…]}
   mcq item {"q":"…","options":["4 options"],"answer":indexFrom0}; tf item {"q":"…","answer":true|false,"fix":"correction if false"};
-  fill item {"q":"sentence with ________ blank","answer":"…"}; short item {"q":"…","answer":"model answer","lines":2};
+  fill item {"q":"sentence with ________ blank","answer":"ONE word or a short term (max 2 words) exactly as written in the book","options":["4 short options in random order, one of them is the answer"]}; short item {"q":"…","answer":"model answer","lines":2};
   a match section uses "pairs":[{"a":"…","b":"…"}] (4–6 pairs) instead of items.
 aid: + {"slides":[{"kind":"title|concept|words|fusha|example|check|summary","heading":"…","body":"…","points":["…"],"words":[{"w":"word","m":"simple meaning"}],"options":["…"],"answer":index}]}
   (8–12 slides: title first, a words slide (صندوق الكلمات), concept and example slides, 2–3 check slides with options+answer, summary last)
@@ -330,6 +330,7 @@ Every answer must be correct and unambiguous; mcq has exactly one correct option
 Subject: ${subject}. Grade: ${grade}.
 ${kind === 'auto' ? 'Choose the most suitable kind (aid, game, worksheet, quiz or exam) for these pages and set "kind".' : `Required kind: ${kind}.`}
 ${LEVELS[level] ?? LEVELS.normal}
+${(kind === 'exam' || kind === 'worksheet' || kind === 'quiz') && !read && !lang ? 'COVERAGE: spread the questions over ALL the attached pages and every lesson/topic in them, in proportion to their length, in the same order as the book. Do not concentrate on the first pages.' : ''}
 ${kind === 'exam' || kind === 'quiz' ? `Write EXACTLY ${count} questions in total (each item and each match pair counts as one question). The section "marks" must add up to EXACTLY ${marks}. Suggest a suitable "duration".` : ''}
 ${kind === 'print' ? `Format: "${format}". ${FORMATS[format] ?? ''}` : ''}
 ${read ? READING(read, grade) : ''}
@@ -409,6 +410,30 @@ function checkPicks(sections: Record<string, unknown>[], text: string) {
   sections.splice(0, sections.length, ...keep)
 }
 
+/* مراجعة ثانية للامتحان: نتحقق من كل سؤال وجوابه مقابل الصفحات ونصحح الأخطاء فقط (مخرجات صغيرة وسريعة) */
+async function verify(pdf: unknown, r: Record<string, unknown>, deadline: number) {
+  const secs = r.sections as Record<string, unknown>[] | undefined
+  if (!Array.isArray(secs) || deadline - Date.now() < 45_000) return
+  try {
+    const out = await gemini([pdf, { text: `You are reviewing an exam built from the attached textbook pages. Check EVERY item:
+- the marked answer is truly correct according to the pages (mcq "answer" is the 0-based index of the ONE correct option; tf answer matches the facts; fill answer fits the blank; match pairs are correct);
+- the question is clear, has exactly one correct answer, and is in correct Arabic.
+Return JSON only: {"fixes":[{"s":sectionIndex,"i":itemIndex,"item":{FULL corrected item, same type and shape}}]} — include ONLY items that need a fix; return {"fixes":[]} if all are correct.
+EXAM JSON:
+${JSON.stringify(secs.map((x) => ({ type: x.type, items: x.items, pairs: x.pairs })))}` }], deadline - 5_000)
+    let n = 0
+    for (const f of Array.isArray(out.fixes) ? out.fixes : []) {
+      const sec = secs[Number(f?.s)]
+      const items = sec?.items as Record<string, unknown>[] | undefined
+      const i = Number(f?.i), it = f?.item
+      if (!Array.isArray(items) || !items[i] || !it || typeof it !== 'object' || typeof it.q !== 'string') continue
+      if (sec.type === 'mcq' && !(Array.isArray(it.options) && it.options[Number(it.answer)] != null)) continue
+      items[i] = { ...items[i], ...it }; n++
+    }
+    r.reviewed = n
+  } catch (e) { console.error('verify', String(e)) } // المراجعة تحسين اختياري؛ لا نُفشل التوليد بسببها
+}
+
 async function generate(db: DB, b: Record<string, unknown>) {
   const kind = KINDS.includes(String(b.kind)) ? String(b.kind) : 'auto'
   const book = await getBook(db, Number(b.textbookId))
@@ -451,6 +476,7 @@ async function generate(db: DB, b: Record<string, unknown>) {
     if (!items.length) throw new UserError('جاءت المادة ناقصة. أعد المحاولة.')
     r.sections = [{ type: want, title: format === 'dictation' ? 'اكتب ما تسمعه' : 'رتّب الكلمات', marks, items }]
   }
+  if (pdf && !read && !lang && (kind === 'exam' || kind === 'quiz')) await verify(pdf, r, Number(b.deadline) || Date.now() + 100_000)
   r.level = level
   if (format) r.format = format
   if (theme) r.theme = theme

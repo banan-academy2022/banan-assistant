@@ -433,7 +433,7 @@ function Maker({ books, classId, subjectName, manager, onCreated }: { books: Tex
       </div>
       <div className="mg-go" style={{ marginTop: 18 }}>
         <button type="button" className="btn btn-primary" disabled={!valid || busy} onClick={generate}><Wand2 size={18} /> {busy ? 'جارٍ الإنشاء…' : 'أنشئ المادة'}</button>
-        {busy ? <span className="mg-wait"><span className="mg-spin" /> يقرأ النظام صفحات الدرس ويبني المادة… عادةً أقل من دقيقة.</span>
+        {busy ? <span className="mg-wait"><span className="mg-spin" /> {kind === 'exam' || kind === 'quiz' ? 'يقرأ النظام الصفحات ويبني الأسئلة ثم يراجع مفتاح الإجابة… قد يستغرق دقيقة إلى دقيقتين.' : 'يقرأ النظام صفحات الدرس ويبني المادة… عادةً أقل من دقيقة.'}</span>
           : !valid && <small className="muted">{isLang ? (rd.src !== 'ai' ? 'اختر الدرس أو الصفحات.' : 'اكتب المهارة المطلوبة.') : isReading ? (rd.src === 'book' ? 'اختر الدرس أو الصفحات.' : rd.src === 'ai' ? 'اكتب موضوع النص.' : 'الصق النص (سطرين على الأقل).') : byPages ? 'اكتب أرقام الصفحات.' : 'اختر الدرس.'}</small>}
       </div>
       {picker && book && (

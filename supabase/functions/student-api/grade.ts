@@ -34,7 +34,14 @@ export function toQuestions(c: Any): Q[] {
         const id = `s${si}-${ii}`
         if (s.type === 'mcq' && Array.isArray(it.options)) out.push({ id, type: 'mcq', q: it.q, options: it.options.map(String), answer: Number(it.answer), points: each, section: sec })
         else if (s.type === 'tf') out.push({ id, type: 'tf', q: it.q, answer: !!it.answer, points: each, section: sec })
-        else if (s.type === 'fill') out.push({ id, type: 'text', q: it.q, answer: String(it.answer ?? ''), points: each, section: sec })
+        else if (s.type === 'fill') { // الفراغ: إن وُجدت خيارات صحيحة يظهر كاختيارات على الجهاز بدل الكتابة
+          const raw: string[] = Array.isArray(it.options) ? it.options.map(String) : []
+          const rot = [...String(it.q ?? '')].reduce((x, c) => x + c.charCodeAt(0), 0) % Math.max(1, raw.length) // ترتيب ثابت غير متوقَّع
+          const opts = raw.slice(rot).concat(raw.slice(0, rot))
+          const k = opts.findIndex((o: string) => norm(o) === norm(it.answer))
+          if (opts.length >= 2 && k >= 0) out.push({ id, type: 'fill', q: it.q, options: opts, answer: k, points: each, section: sec })
+          else out.push({ id, type: 'text', q: it.q, answer: String(it.answer ?? ''), points: each, section: sec })
+        }
         else if (s.type === 'pick') out.push({ id, type: 'pick', q: it.q, answer: (Array.isArray(it.answer) ? it.answer : [it.answer]).map(String), points: each, section: sec })
         else if (s.type === 'dict' && it.answer) out.push({ id, type: 'dict', q: 'اكتب ما تسمعه', say: String(it.say ?? it.answer), answer: String(it.answer), points: each, section: sec })
         else if (s.type === 'order' && Array.isArray(it.items) && it.items.length >= 2) out.push({ id, type: 'order', q: it.q || 'رتّب الكلمات لتكوّن جملة مفيدة', items: it.items.map(String), answer: it.items.map(String), points: each, section: sec })
