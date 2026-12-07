@@ -19,6 +19,7 @@ import './materials.css'
 
 const LEVELS: { id: Difficulty; label: string }[] = [{ id: 'easy', label: 'مبسّط' }, { id: 'normal', label: 'عادي' }, { id: 'hard', label: 'متقدّم' }]
 const MARK_PRESETS = [10, 20, 30, 40]
+const QTYPES: { id: string; label: string }[] = [{ id: 'mcq', label: 'اختيار من متعدد' }, { id: 'tf', label: 'صح أو خطأ' }, { id: 'fill', label: 'أكمل الفراغ' }, { id: 'order', label: 'رتّب' }]
 
 
 interface MgData extends AcademicData { books: Textbook[] }
@@ -229,6 +230,8 @@ function Maker({ books, classId, subjectName, manager, onCreated }: { books: Tex
   const [marks, setMarks] = useState('')
   const [busy, setBusy] = useState(false)
   const [picker, setPicker] = useState(false)
+  const [qtypes, setQtypes] = useState<string[]>(['mcq', 'tf', 'fill'])
+  const askTypes = kind === 'game' && !pick.theme && pick.game !== 'memory' && pick.game !== 'misc'
 
   useEffect(() => { setLessonId(null); setLessons([]); if (book) lessonsApi.list([book.id]).then((l) => { setLessons(l); setByPages(!l.length) }).catch(() => setByPages(true)) }, [book?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -244,7 +247,7 @@ function Maker({ books, classId, subjectName, manager, onCreated }: { books: Tex
     if (!valid || !book || !range) return
     setBusy(true)
     try {
-      onCreated(await materialsApi.generate({ textbookId: book.id, lessonId: byPages ? null : lessonId, classId, pageFrom: range.a, pageTo: range.b, kind, format: pick.format, theme: pick.theme, game: pick.game, note: note.trim(), difficulty: level, ...(graded ? { questionCount: Number(qCount) || defCount, totalMarks: Number(marks) || defMarks } : {}) }))
+      onCreated(await materialsApi.generate({ textbookId: book.id, lessonId: byPages ? null : lessonId, classId, pageFrom: range.a, pageTo: range.b, kind, format: pick.format, theme: pick.theme, game: pick.game, ...(askTypes ? { qtypes } : {}), note: note.trim(), difficulty: level, ...(graded ? { questionCount: Number(qCount) || defCount, totalMarks: Number(marks) || defMarks } : {}) }))
     } catch (e) { toast.fail(e) } finally { setBusy(false) }
   }
 
@@ -354,6 +357,18 @@ function Maker({ books, classId, subjectName, manager, onCreated }: { books: Tex
                     <button key={n} type="button" className="mg-pick" style={{ minHeight: 44, padding: '6px 14px' }} aria-pressed={(Number(marks) || defMarks) === n} onClick={() => setMarks(String(n))}><b style={{ fontSize: 15 }}>{num(n)}</b></button>
                   ))}
                 </div>
+              </div>
+            )}
+            {askTypes && (
+              <div style={{ marginBottom: 12 }}>
+                <b style={{ fontSize: 15 }}>نوع الأسئلة في اللعبة</b>
+                <div className="chips" style={{ marginTop: 6 }}>
+                  {QTYPES.map((t) => (
+                    <button key={t.id} type="button" className="mg-pick" style={{ minHeight: 44, padding: '6px 14px' }} aria-pressed={qtypes.includes(t.id)}
+                      onClick={() => setQtypes((q) => (q.includes(t.id) ? (q.length > 1 ? q.filter((x) => x !== t.id) : q) : [...q, t.id]))}><b style={{ fontSize: 15 }}>{t.label}</b></button>
+                  ))}
+                </div>
+                {pick.game === 'millionaire' && <small className="muted">من سيربح المليون تستخدم أسئلة الاختيار وأكمل الفراغ فقط.</small>}
               </div>
             )}
             <b style={{ fontSize: 15 }}>المستوى</b>

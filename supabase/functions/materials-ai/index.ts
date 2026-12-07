@@ -199,7 +199,7 @@ SECTION: {"type":"mcq|tf|fill|match|short","title":"…","instructions":"…","m
   a match section uses "pairs":[{"a":"…","b":"…"}] (4–6 pairs) instead of items.
 aid: + {"slides":[{"kind":"title|concept|words|fusha|example|check|summary","heading":"…","body":"…","points":["…"],"words":[{"w":"word","m":"simple meaning"}],"options":["…"],"answer":index}]}
   (8–12 slides: title first, a words slide (صندوق الكلمات), concept and example slides, 2–3 check slides with options+answer, summary last)
-game: + {"intro":"one short motivating line","pairs":[{"a":"term","b":"its short meaning or match"}],"levels":[{"name":"المستوى السهل","questions":[{"type":"mcq","q":"…","options":["4 short options"],"answer":index},{"type":"tf","q":"…","answer":true}]}],"password":{"word":"one key term from the lesson, 4–7 Arabic letters, no spaces","meaning":"one sentence explaining it"},"misconceptions":[{"s":"a short statement students might believe","correct":false,"fix":"the correct idea in one sentence"}]}
+game: + {"intro":"one short motivating line","pairs":[{"a":"term","b":"its short meaning or match"}],"levels":[{"name":"المستوى السهل","questions":[{"type":"mcq","q":"…","options":["4 short options"],"answer":index},{"type":"tf","q":"…","answer":true},{"type":"fill","q":"sentence with ____ blank","options":["4 short options"],"answer":index},{"type":"order","q":"رتّب …","items":["3–5 short items in the CORRECT order"]}]}],"password":{"word":"one key term from the lesson, 4–7 Arabic letters, no spaces","meaning":"one sentence explaining it"},"misconceptions":[{"s":"a short statement students might believe","correct":false,"fix":"the correct idea in one sentence"}]}
   (exactly 3 levels: سهل، متوسط، صعب — 7 questions each, mostly mcq with 4 options, short text, the hard level needs thinking not recall; 6–8 pairs for memory cards, each side at most 5 words; 6 misconceptions, about half correct:true and half common mistakes with correct:false)
 print: + {"format":"<given>","subtitle":"short line","center":"central concept (maps only)","blocks":[BLOCK…],"answers":[{"q":"question or task","a":"model answer"}]}
 BLOCK: {"t":"h|p|list|box|know|q|table|step|quote|panel|node|card","title":"…","text":"…","items":["…"],"rows":[["header",…],[…]],"icon":"one emoji","tag":"…","link":"…"}
@@ -241,7 +241,7 @@ const THEMES: Record<string, string> = {
   train: 'MATH THEME «قطار الأعداد»: missing numbers in a sequence of train carriages (show as «٣ ← ٤ ← ؟ ← ٦»), ordering numbers and comparing two numbers, within the lesson number range. Each has "hint" and "explain".',
 }
 
-function rules(kind: string, grade: string, subject: string, note: string, level: string, count: number, marks: number, format = '', theme = '') {
+function rules(kind: string, grade: string, subject: string, note: string, level: string, count: number, marks: number, format = '', theme = '', qtypes: string[] = ['mcq', 'tf', 'fill']) {
   return `You are an expert Palestinian primary-school teacher and instructional designer at "أكاديمية بنان الإبداعية".
 Build classroom material strictly from the attached textbook pages. Do not add content that is not in these pages.
 Write in clear Modern Standard Arabic (الفصحى) suited to the students' age. Keep the book's terms, examples and digit style.
@@ -252,6 +252,7 @@ ${LEVELS[level] ?? LEVELS.normal}
 ${kind === 'exam' || kind === 'quiz' ? `Write EXACTLY ${count} questions in total (each item and each match pair counts as one question). The section "marks" must add up to EXACTLY ${marks}. Suggest a suitable "duration".` : ''}
 ${kind === 'print' ? `Format: "${format}". ${FORMATS[format] ?? ''}` : ''}
 ${kind === 'game' && theme ? `${THEMES[theme] ?? ''} Question objects may include "stage","hint","explain".` : ''}
+${kind === 'game' && !theme ? `Question types to use (mix them across levels, use ONLY these): ${qtypes.join(', ')}.` : ''}
 ${note ? `Teacher's note (follow it): ${note}` : ''}
 ${SCHEMA}`
 }
@@ -310,7 +311,8 @@ async function generate(db: DB, b: Record<string, unknown>) {
   if (kind === 'print' && !format) throw new UserError('نوع المطبوعة غير معروف.')
   const theme = kind === 'game' && THEMES[String(b.theme)] ? String(b.theme) : ''
   const startGame = kind === 'game' && /^[a-z]{3,12}$/.test(String(b.game ?? '')) ? String(b.game) : ''
-  const r = clean(await gemini([await pdfInput(part.b64), { text: rules(kind, ctx.grade, ctx.subject, note, level, count, marks, format, theme) }]), kind === 'auto' ? 'worksheet' : kind)
+  const qt = Array.isArray(b.qtypes) ? (b.qtypes as unknown[]).map(String).filter((x) => ['mcq', 'tf', 'fill', 'order'].includes(x)) : []
+  const r = clean(await gemini([await pdfInput(part.b64), { text: rules(kind, ctx.grade, ctx.subject, note, level, count, marks, format, theme, qt.length ? qt : undefined) }]), kind === 'auto' ? 'worksheet' : kind)
   r.level = level
   if (format) r.format = format
   if (theme) r.theme = theme

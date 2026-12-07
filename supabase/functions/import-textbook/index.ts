@@ -144,6 +144,7 @@ async function extractLessons(db: DB, id: number) {
     const r = await gemini([{ file_data: { mime_type: 'application/pdf', file_uri: uri } }, { text: `This PDF is a complete Arabic school textbook.
 Return JSON only:
 {"page_count": total number of pages in this PDF file,
+ "first_lesson_pdf_page": the position inside this PDF file (first PDF page = 1) of the page where the FIRST lesson of the table of contents actually begins (find its title on the page itself),
  "page_offset": integer,
  "lessons":[{"unit":"اسم الوحدة","title":"اسم الدرس","page_from":printed start page,"page_to":printed end page}]}
 - page_offset = (position of a page inside this PDF file, counting the first PDF page as 1) minus (the page number printed on that page).
@@ -162,9 +163,13 @@ Return JSON only:
       const { error } = await db.from('textbook_lessons').insert(lessons)
       if (error) throw new UserError('تعذّر حفظ الدروس.')
     }
-    const offset = Number.isFinite(Number(r.page_offset)) ? Math.round(Number(r.page_offset)) : 0
+    // الأدق: موضع أول درس في الملف ناقص رقمه المطبوع في الفهرس
+    const fl = Math.round(Number(r.first_lesson_pdf_page) || 0)
+    const byLesson = lessons.length && fl > 0 ? fl - lessons[0].page_from : NaN
+    const direct = Number.isFinite(Number(r.page_offset)) ? Math.round(Number(r.page_offset)) : NaN
+    const offset = Number.isFinite(byLesson) && byLesson >= -2 ? byLesson : Number.isFinite(direct) ? Math.abs(direct) : 0
     await db.from('textbooks').update({ page_count: total, page_offset: offset, lessons_status: lessons.length ? 'ready' : 'failed' }).eq('id', id)
-    await db.from('import_log').insert({ ref: 'lessons', textbook_id: id, info: { count: lessons.length, total, offset } })
+    await db.from('import_log').insert({ ref: 'lessons', textbook_id: id, info: { count: lessons.length, total, offset, direct, byLesson } })
     return { count: lessons.length, pageCount: total, pageOffset: offset }
   } catch (e) {
     await db.from('textbooks').update({ lessons_status: 'failed' }).eq('id', id)

@@ -4,9 +4,11 @@ const root=document.getElementById("app");root.className="scr";
 // ===== المحتوى =====
 let levels=(D.levels||[]).filter(l=>l.questions&&l.questions.length);
 if(!levels.length&&D.sections){const qs=[];D.sections.forEach(s=>(s.items||[]).forEach(it=>{if(s.type==="mcq"&&it.options)qs.push({type:"mcq",q:it.q,options:it.options,answer:it.answer});else if(s.type==="tf")qs.push({type:"tf",q:it.q,answer:!!it.answer})}));if(qs.length)levels=[{name:"الأسئلة",questions:qs}]}
+const validQ=q=>q&&q.q&&(q.type==="tf"||(q.type==="order"&&Array.isArray(q.items)&&q.items.length>=3)||((q.type==="mcq"||q.type==="fill")&&Array.isArray(q.options)&&q.options.length>=2&&q.options[q.answer]!=null));
+levels.forEach(l=>l.questions=l.questions.filter(validQ));levels=levels.filter(l=>l.questions.length);
 levels.forEach((l,i)=>l.questions.forEach(q=>q.lv=i));
 const allQ=levels.flatMap(l=>l.questions);
-const mcq=allQ.filter(q=>q.type==="mcq"&&q.options&&q.options.length>=3);
+const mcq=allQ.filter(q=>(q.type==="mcq"||q.type==="fill")&&q.options&&q.options.length>=3);
 let pairs=(D.pairs||[]).filter(p=>p&&p.a&&p.b);
 if(pairs.length<3)pairs=mcq.filter(q=>q.q.length<40).map(q=>({a:q.q,b:q.options[q.answer]}));
 const pw=D.password&&D.password.word?String(D.password.word).replace(/\s+/g,""):"";
@@ -51,13 +53,20 @@ function winnerTitle(teams){const top=Math.max(...teams.map(t=>t.s)),w=teams.fil
 function pool(){return S.level==="all"||levels.length<2?allQ:levels[S.level].questions}
 /* سؤال واحد على الشاشة: top عناصر فوق السؤال، cb(ok) بعد الإجابة. opts.remove لإزالة خيارات خاطئة */
 function ask(q,top,cb,o={}){clear();
-  const qq=h("div","q",q.q),ans=h("div","ans"),ch=h("div","cheer",o.label||"");let opts=optionsOf(q);let locked=false;
+  const qq=h("div","q",q.type==="fill"?String(q.q).replace(/_{2,}|\.{3,}|…/g," ____ "):q.q),ans=h("div","ans"),ch=h("div","cheer",o.label||"");let opts=q.type==="order"?[]:optionsOf(q);let locked=false;
+  if(q.type==="fill")qq.prepend(h("small","qt","أكمل الفراغ"));if(q.type==="order")qq.prepend(h("small","qt","رتّب بالترتيب الصحيح"));
   const finish=(ok,b)=>{if(locked)return;locked=true;stopTimer();
     if(ok){b.classList.add("ok");SND.ok();ch.textContent=CHEER[Math.floor(Math.random()*5)]}
-    else{if(b)b.classList.add("no");SND.no();ch.textContent=b?"ليست صحيحة — الصحيحة مظلّلة":"انتهى الوقت ⏰";[...ans.children].forEach((x,k)=>{if(opts[k].ok)x.classList.add("ok")})}
-    [...ans.children].forEach(x=>x.disabled=true);
+    else{if(b)b.classList.add("no");SND.no();ch.textContent=q.type==="order"?"هذا هو الترتيب الصحيح":b?"ليست صحيحة — الصحيحة مظلّلة":"انتهى الوقت ⏰";[...ans.children].forEach((x,k)=>{if(opts[k]&&opts[k].ok)x.classList.add("ok")})}
+    ans.querySelectorAll("button").forEach(x=>x.disabled=true);
     if(q.explain){root.appendChild(h("div","fix",q.explain));root.appendChild(goBtn("التالي",()=>cb(ok)))}else setTimeout(()=>cb(ok),ok?1100:1900)};
-  opts.forEach(op=>{const b=h("button","a",op.t);b.onclick=()=>finish(op.ok,b);ans.appendChild(b)});
+  if(q.type==="order"){ans.className="ord";const slots=h("div","slots");const picked=[];const items=shuf(q.items.map((t,i)=>({t,i})));
+    const pool=h("div","ans");
+    const draw=()=>{slots.innerHTML="";q.items.forEach((_,k)=>{const p=picked[k];const sl=h("button","slot"+(p?" on":""),p?N(k+1)+". "+p.t:N(k+1));if(p&&!locked)sl.onclick=()=>{SND.tap();picked.splice(k,1);draw()};slots.appendChild(sl)});
+      pool.innerHTML="";items.forEach(it=>{if(picked.includes(it))return;const b=h("button","a",it.t);b.onclick=()=>{if(locked)return;SND.tap();picked.push(it);draw();if(picked.length===items.length){const ok=picked.every((p,k)=>p.i===k);
+        if(!ok){picked.length=0;q.items.forEach((t,k)=>picked.push({t,i:k}));draw()}slots.classList.add(ok?"good":"bad");finish(ok,ok?slots:null)}};pool.appendChild(b)})};
+    draw();put(ans,slots,pool)}
+  else opts.forEach(op=>{const b=h("button","a",op.t);b.onclick=()=>finish(op.ok,b);ans.appendChild(b)});
   const stage=q.stage?h("div","stage",q.stage):null;
   let hint=null;if(q.hint){hint=h("button","lf","💡 تلميح");hint.onclick=()=>{SND.tap();hint.replaceWith(h("div","hint",q.hint))}}
   put(root,...(top||[]),o.noTimer?null:timerBar(()=>finish(false,null)),stage,qq,ans,hint,ch);
