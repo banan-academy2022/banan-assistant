@@ -132,7 +132,7 @@ export function PagePicker({ book, from, to, onPick, onClose }: {
               <button type="button" className="btn btn-soft" disabled={zoom <= 1} onClick={() => setZoom(zoom - 1)}>السابقة</button>
               <button type="button" className="icon-btn" aria-label="إغلاق" onClick={() => setZoom(null)}><X size={18} /></button>
             </div>
-            <PageThumb key={zoom} doc={doc} index={zoom} width={Math.min(760, window.innerWidth - 40)} />
+            <PageThumb key={zoom} doc={doc} index={zoom} width={Math.max(260, Math.min(760, window.innerWidth - 40, (window.innerHeight - 170) / 1.41))} />
             <div className="pp-zoom-bar">
               <button type="button" className="btn btn-primary" onClick={() => { tap(zoom); setZoom(null) }}>{a == null || b != null ? 'اجعلها صفحة البداية' : 'اجعلها صفحة النهاية'}</button>
             </div>
