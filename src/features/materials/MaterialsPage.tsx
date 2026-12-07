@@ -12,8 +12,8 @@ import type { AcademicData } from '../../pages/admin/shared'
 import { formatLongDate, num } from '../../lib/dates'
 import { BOOK_KIND_LABEL, booksApi, lessonsApi, materialsApi } from './api'
 import type { BookKind, Difficulty, Lesson, Material, Textbook } from './api'
-import { EXAM_LABEL, GAME_MODE_LABEL, KIND_LABEL, buildMaterialDoc } from './templates'
-import type { ExamType, GameMode, MaterialKind } from './templates'
+import { EXAM_LABEL, KIND_LABEL, buildMaterialDoc } from './templates'
+import type { ExamType, MaterialKind } from './templates'
 import './materials.css'
 
 const KINDS: { id: MaterialKind | 'auto'; label: string; hint: string; icon: LucideIcon }[] = [
@@ -358,19 +358,18 @@ function Viewer({ m, onClose, onChange, canEdit }: { m: Material; onClose: () =>
   const hasVersions = m.kind === 'exam' || m.kind === 'quiz'
   const [key, setKey] = useState(false)
   const [version, setVersion] = useState<'A' | 'B'>('A')
-  const [mode, setMode] = useState<GameMode>('levels')
   const [screen, setScreen] = useState(false)
-  const opts = { key, version, mode, interactive: m.kind === 'quiz' && screen }
+  const opts = { key, version, interactive: m.kind === 'quiz' && screen }
   const printable = isSheet && !opts.interactive
   const [req, setReq] = useState('')
   const [busy, setBusy] = useState(false)
-  const doc = useMemo(() => buildMaterialDoc(m.content, { ...opts, preview: true }), [m, key, version, mode, screen]) // eslint-disable-line react-hooks/exhaustive-deps
+  const doc = useMemo(() => buildMaterialDoc(m.content, { ...opts, preview: true }), [m, key, version, screen]) // eslint-disable-line react-hooks/exhaustive-deps
   const fullDoc = () => new Blob([buildMaterialDoc(m.content, { ...opts, preview: false })], { type: 'text/html;charset=utf-8' })
   const openFull = () => { const u = URL.createObjectURL(fullDoc()); window.open(u, '_blank'); setTimeout(() => URL.revokeObjectURL(u), 60000) }
   const download = () => {
     const a = document.createElement('a')
     a.href = URL.createObjectURL(fullDoc())
-    a.download = `${KIND_LABEL[m.kind]}${hasVersions && !opts.interactive ? (version === 'B' ? ' نموذج ب' : ' نموذج أ') : ''}${m.kind === 'game' ? ' - ' + GAME_MODE_LABEL[mode] : ''} - ${m.title}`.replace(/[^\p{L}\p{N} ._-]/gu, '').slice(0, 80) + '.html'
+    a.download = `${KIND_LABEL[m.kind]}${hasVersions && !opts.interactive ? (version === 'B' ? ' نموذج ب' : ' نموذج أ') : ''} - ${m.title}`.replace(/[^\p{L}\p{N} ._-]/gu, '').slice(0, 80) + '.html'
     a.click()
     setTimeout(() => URL.revokeObjectURL(a.href), 10000)
   }
@@ -385,7 +384,6 @@ function Viewer({ m, onClose, onChange, canEdit }: { m: Material; onClose: () =>
         <div className="mg-vhead">
           <StatusBadge tone="info">{m.kind === 'exam' && typeof m.content.examType === 'string' ? EXAM_LABEL[m.content.examType as ExamType] ?? KIND_LABEL[m.kind] : KIND_LABEL[m.kind]}</StatusBadge>
           <div className="chips" style={{ alignItems: 'center' }}>
-            {m.kind === 'game' && <Tabs tabs={(Object.keys(GAME_MODE_LABEL) as GameMode[]).map((id) => ({ id, label: GAME_MODE_LABEL[id] }))} value={mode} onChange={setMode} />}
             {m.kind === 'quiz' && <Tabs tabs={[{ id: 'paper', label: 'ورقي' }, { id: 'screen', label: 'على الشاشة' }]} value={screen ? 'screen' : 'paper'} onChange={(v) => setScreen(v === 'screen')} />}
             {hasVersions && !opts.interactive && <Tabs tabs={[{ id: 'A', label: 'نموذج أ' }, { id: 'B', label: 'نموذج ب' }]} value={version} onChange={setVersion} />}
             {printable && <Checkbox checked={key} onChange={setKey} label="مع مفتاح الإجابة" />}

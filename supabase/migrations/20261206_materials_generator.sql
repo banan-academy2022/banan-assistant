@@ -111,3 +111,6 @@ grant execute on function public.can_manage_books() to authenticated;
 -- نوع «كويز»
 alter table public.generated_materials drop constraint if exists generated_materials_kind_check;
 alter table public.generated_materials add constraint generated_materials_kind_check check (kind in ('aid','game','worksheet','exam','quiz'));
+
+-- نسخة الكتاب المرفوعة إلى Gemini (تُعاد كل ٤٨ ساعة) بدل تقطيع الملف داخل الدالة
+alter table public.textbooks add column if not exists gemini_file_uri text, add column if not exists gemini_file_expires timestamptz, add column if not exists file_size bigint;
