@@ -13,6 +13,7 @@ import { BOOK_KIND_LABEL, booksApi, lessonsApi, materialsApi } from './api'
 import type { BookKind, Difficulty, Lesson, Material, Textbook } from './api'
 import { EXAM_LABEL, KIND_LABEL, buildMaterialDoc } from './templates'
 import { CATALOG, CATS, CatalogThumb, itemOf } from './catalog'
+import { PagePicker } from './PagePicker'
 import type { ExamType, MaterialKind } from './templates'
 import './materials.css'
 
@@ -227,6 +228,7 @@ function Maker({ books, classId, subjectName, onCreated }: { books: Textbook[]; 
   const [qCount, setQCount] = useState('')
   const [marks, setMarks] = useState('')
   const [busy, setBusy] = useState(false)
+  const [picker, setPicker] = useState(false)
 
   useEffect(() => { setLessonId(null); setLessons([]); if (book) lessonsApi.list([book.id]).then((l) => { setLessons(l); setByPages(!l.length) }).catch(() => setByPages(true)) }, [book?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -286,11 +288,27 @@ function Maker({ books, classId, subjectName, onCreated }: { books: Textbook[]; 
                     </div>
                   ))}
                 </div>
-              ) : (
-                <div className="mg-range">
-                  <div className="field"><label htmlFor="mg-from">من صفحة</label><input id="mg-from" className="input" type="number" min={1} inputMode="numeric" value={from} onChange={(e) => setFrom(e.target.value)} /></div>
-                  <div className="field"><label htmlFor="mg-to">إلى صفحة</label><input id="mg-to" className="input" type="number" min={1} inputMode="numeric" value={to} onChange={(e) => setTo(e.target.value)} /></div>
-                  <small className="muted">أرقام الصفحات كما هي مطبوعة في الكتاب.</small>
+              ) : null}
+              {!byPages && lesson && (
+                <button type="button" className="btn btn-soft" style={{ justifySelf: 'start' }} onClick={() => setPicker(true)}>
+                  <BookOpen size={17} /> شاهد صفحات الدرس في الكتاب (ص {num(lesson.pageFrom)}–{num(lesson.pageTo)}) وعدّلها إن لزم
+                </button>
+              )}
+              {byPages && (
+                <div style={{ display: 'grid', gap: 10 }}>
+                  <button type="button" className="mg-openbook" onClick={() => setPicker(true)}>
+                    <BookOpen size={26} />
+                    <span><b>{valid ? `ص ${num(range!.a)}${range!.b !== range!.a ? ` – ${num(range!.b)}` : ''}` : 'افتح الكتاب واختر الصفحات'}</b>
+                      <small>{valid ? 'المس لتغيير الصفحات' : 'تظهر صفحات الكتاب، المس صفحة البداية ثم صفحة النهاية'}</small></span>
+                  </button>
+                  <details className="mg-manual">
+                    <summary>أو اكتب أرقام الصفحات يدويًا</summary>
+                    <div className="mg-range" style={{ marginTop: 8 }}>
+                      <div className="field"><label htmlFor="mg-from">من صفحة</label><input id="mg-from" className="input" type="number" min={1} inputMode="numeric" value={from} onChange={(e) => setFrom(e.target.value)} /></div>
+                      <div className="field"><label htmlFor="mg-to">إلى صفحة</label><input id="mg-to" className="input" type="number" min={1} inputMode="numeric" value={to} onChange={(e) => setTo(e.target.value)} /></div>
+                      <small className="muted">أرقام الصفحات كما هي مطبوعة في الكتاب.</small>
+                    </div>
+                  </details>
                 </div>
               )}
               {tooMany && <small className="muted">سيُؤخذ أول ٨ صفحات فقط حتى تبقى المادة مركّزة.</small>}
@@ -352,6 +370,14 @@ function Maker({ books, classId, subjectName, onCreated }: { books: Textbook[]; 
         {busy ? <span className="mg-wait"><span className="mg-spin" /> يقرأ النظام صفحات الدرس ويبني المادة… عادةً أقل من دقيقة.</span>
           : !valid && <small className="muted">{byPages ? 'اكتب أرقام الصفحات.' : 'اختر الدرس.'}</small>}
       </div>
+      {picker && book && (
+        <PagePicker book={book} from={range?.a || undefined} to={range?.b || undefined} onClose={() => setPicker(false)}
+          onPick={(a, b) => {
+            // إن طابقت صفحات الدرس المختار نبقيه، وإلا ننتقل لوضع الصفحات بالأرقام المختارة
+            if (!(lesson && !byPages && lesson.pageFrom === a && lesson.pageTo === b)) { setByPages(true); setLessonId(null) }
+            setFrom(String(a)); setTo(String(b))
+          }} />
+      )}
       {toast.node}
     </section>
   )

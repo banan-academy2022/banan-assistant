@@ -67,3 +67,32 @@
 .mg-modes { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
 .mg-modes span { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; background: var(--green-50); color: var(--green-800); border-radius: 99px; padding: 2px 9px; }
 @media (max-width: 520px) { .mg-gallery { grid-template-columns: repeat(2, minmax(0, 1fr)); } .mg-item-t small { display: none; } }
+
+/* فتح الكتاب واختيار الصفحات */
+.mg-openbook { display: flex; align-items: center; gap: 14px; text-align: start; border: 2px dashed var(--green-200); background: var(--green-50); border-radius: var(--r); padding: 16px 18px; font: inherit; color: inherit; cursor: pointer; min-height: 72px; }
+.mg-openbook:hover { border-color: var(--green-600); }
+.mg-openbook svg { color: var(--green-700); flex: none; }
+.mg-openbook b { display: block; font-size: 17px; color: var(--green-800); }
+.mg-openbook small { color: var(--ink-3); }
+.mg-manual summary { cursor: pointer; color: var(--ink-3); font-size: 14px; }
+.pp { display: grid; gap: 10px; }
+.pp-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.pp-hint { font-weight: 700; color: var(--green-800); }
+.pp-jump .input { width: 140px; }
+.pp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; max-height: min(62vh, 640px); overflow: auto; padding: 4px; background: var(--ivory-deep, #f4f1e8); border-radius: var(--r); }
+.pp-page { background: var(--white); border: 2px solid var(--line); border-radius: 10px; overflow: hidden; transition: border-color .15s; }
+.pp-page.in { border-color: var(--green-600); background: var(--green-50); }
+.pp-page.start, .pp-page.end { box-shadow: 0 0 0 3px var(--green-200); }
+.pp-hit { position: relative; display: block; width: 100%; padding: 0; border: 0; background: none; cursor: pointer; }
+.pp-canvas { aspect-ratio: 1 / 1.41; display: flex; align-items: center; justify-content: center; background: #fff; }
+.pp-canvas canvas { width: 100%; height: auto; display: block; }
+.pp-page.in .pp-canvas { opacity: .92; }
+.pp-tag { position: absolute; top: 6px; inset-inline-start: 6px; background: var(--green-700); color: #fff; border-radius: 99px; font-size: 12px; padding: 2px 10px; font-weight: 700; }
+.pp-tag.end { background: #b7791f; }
+.pp-foot { display: flex; align-items: center; justify-content: space-between; padding: 4px 8px; font-size: 14px; }
+.pp-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; border-top: 1px solid var(--line); padding-top: 10px; }
+.pp-zoom { position: fixed; inset: 0; z-index: 1000; background: rgba(10, 30, 20, .7); display: grid; place-items: center; padding: 12px; }
+.pp-zoom-in { background: var(--white); border-radius: var(--r); padding: 10px; max-height: 96vh; overflow: auto; display: grid; gap: 8px; }
+.pp-zoom-in .pp-canvas { aspect-ratio: auto; }
+.pp-zoom-bar { display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; }
+@media (max-width: 520px) { .pp-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
