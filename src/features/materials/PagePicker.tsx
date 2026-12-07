@@ -26,7 +26,7 @@ function openDoc(path: string) {
   return docs.get(path)!
 }
 
-function PageThumb({ doc, index, width, onReady, label }: { doc: any; index: number; width: number; onReady?: () => void; label?: string }) {
+function PageThumb({ doc, index, width, onReady, label, fixed }: { doc: any; index: number; width: number; onReady?: () => void; label?: string; fixed?: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null)
   const box = useRef<HTMLDivElement>(null)
   const [seen, setSeen] = useState(false)
@@ -48,6 +48,7 @@ function PageThumb({ doc, index, width, onReady, label }: { doc: any; index: num
       const vp = p.getViewport({ scale: (width / v1.width) * ratio })
       const c = ref.current
       c.width = vp.width; c.height = vp.height
+      if (fixed) { c.style.width = vp.width / ratio + 'px'; c.style.height = vp.height / ratio + 'px' }
       task = p.render({ canvasContext: c.getContext('2d'), viewport: vp })
       task.promise.then(() => { if (!dead) setDone(true); onReady?.() }).catch(() => {})
     })
@@ -106,7 +107,7 @@ export function PagePicker({ book, from, to, onPick, onClose, canFix, onOffset }
               return (
                 <div key={i} data-p={i} className={'pp-page' + (inR ? ' in' : '') + (i === lo ? ' start' : '') + (i === hi && b != null ? ' end' : '')}>
                   <button type="button" className="pp-hit" onClick={() => tap(i)} aria-label={label(i)}>
-                    <PageThumb doc={doc} index={i} width={150} label={label(i)} />
+                    <PageThumb doc={doc} index={i} width={200} label={label(i)} />
                     {i === lo && <span className="pp-tag">البداية</span>}
                     {i === hi && b != null && i !== lo && <span className="pp-tag end">النهاية</span>}
                   </button>
@@ -136,7 +137,7 @@ export function PagePicker({ book, from, to, onPick, onClose, canFix, onOffset }
               <button type="button" className="btn btn-soft" disabled={zoom <= 1} onClick={() => setZoom(zoom - 1)}>السابقة</button>
               <button type="button" className="icon-btn" aria-label="إغلاق" onClick={() => setZoom(null)}><X size={18} /></button>
             </div>
-            <PageThumb key={zoom} doc={doc} index={zoom} width={Math.max(260, Math.min(760, window.innerWidth - 40, (window.innerHeight - 170) / 1.41))} />
+            <PageThumb key={zoom} doc={doc} index={zoom} fixed width={Math.max(220, Math.min(760, window.innerWidth - 40, (window.innerHeight - (canFix ? 230 : 170)) / 1.414))} />
             {canFix && (
               <form className="pp-fix" onSubmit={async (e) => {
                 e.preventDefault()
