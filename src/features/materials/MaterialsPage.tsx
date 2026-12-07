@@ -238,7 +238,7 @@ function Maker({ books, classId, subjectName, onCreated }: { books: Textbook[]; 
   const lesson = lessons.find((l) => l.id === lessonId)
   const range = byPages ? { a: Number(from), b: Number(to || from) } : lesson ? { a: lesson.pageFrom, b: lesson.pageTo } : null
   const valid = !!(book && range && range.a > 0 && range.b >= range.a)
-  const tooMany = !!range && range.b - range.a + 1 > 8
+  const tooMany = !!range && range.b - range.a + 1 > 40
 
   const generate = async () => {
     if (!valid || !book || !range) return
@@ -311,7 +311,7 @@ function Maker({ books, classId, subjectName, onCreated }: { books: Textbook[]; 
                   </details>
                 </div>
               )}
-              {tooMany && <small className="muted">سيُؤخذ أول ٨ صفحات فقط حتى تبقى المادة مركّزة.</small>}
+              {tooMany && <small className="muted">الحد الأعلى ٤٠ صفحة في المرة الواحدة، وسيُؤخذ أول ٤٠.</small>}
             </div>
           </div>
         </div>
@@ -408,7 +408,7 @@ function Viewer({ m, onClose, onChange, canEdit }: { m: Material; onClose: () =>
   const revise = async () => {
     if (!req.trim()) return
     setBusy(true)
-    try { onChange(await materialsApi.revise(m.id, req.trim())); setReq(''); toast.ok('تم التعديل') } catch (e) { toast.fail(e) } finally { setBusy(false) }
+    try { onChange(await materialsApi.revise(m, req.trim())); setReq(''); toast.ok('تم التعديل') } catch (e) { toast.fail(e) } finally { setBusy(false) }
   }
   return (
     <Dialog open title={m.title} onClose={onClose}>

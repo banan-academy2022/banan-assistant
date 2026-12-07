@@ -91,7 +91,14 @@ export const booksApi = {
     return data?.signedUrl ?? null
   },
   async detectLessons(id: number) {
-    return callAi<{ count: number; pageCount: number; pageOffset: number }>({ action: 'lessons', textbookId: id })
+    let pages: Record<string, unknown> = {}
+    try {
+      const b = await q<{ storage_path: string }>(sb().from('textbooks').select('storage_path').eq('id', id).single())
+      const { slicePdf } = await import('./pdfslice')
+      const s = await slicePdf(b.storage_path, 1, 14, 14)
+      pages = { pdfB64: s.b64, pdfTotal: s.total }
+    } catch (e) { console.warn('client slice failed', e) }
+    return callAi<{ count: number; pageCount: number; pageOffset: number }>({ action: 'lessons', textbookId: id, ...pages })
   },
 }
 
@@ -112,16 +119,33 @@ export const lessonsApi = {
   },
 }
 
+/** يقصّ صفحات الدرس داخل المتصفح (أرقام الكتاب المطبوعة). إن تعذّر، يرجع null ويتولى الخادم القص. */
+async function pagesFor(textbookId: number, fromPrinted: number, toPrinted: number) {
+  try {
+    const b = await q<{ storage_path: string; page_offset: number }>(sb().from('textbooks').select('storage_path,page_offset').eq('id', textbookId).single())
+    const { slicePdf } = await import('./pdfslice')
+    const off = b.page_offset || 0
+    const s = await slicePdf(b.storage_path, fromPrinted + off, toPrinted + off)
+    return { pdfB64: s.b64, pdfFrom: s.from, pdfTo: s.to, pdfTotal: s.total }
+  } catch (e) {
+    if (e instanceof Error && /كبيرة الحجم/.test(e.message)) throw e
+    console.warn('client slice failed', e)
+    return null
+  }
+}
+
 export const materialsApi = {
   async list(gradeLevel: number, subjectId: number): Promise<Material[]> {
     return (await q<unknown[]>(sb().from('generated_materials').select('*').eq('grade_level', gradeLevel).eq('subject_id', subjectId)
       .order('created_at', { ascending: false }).limit(60))).map(toMaterial)
   },
   async generate(p: { textbookId: number; lessonId?: number | null; classId: number; pageFrom: number; pageTo: number; kind: MaterialKind | 'auto'; note?: string; difficulty?: Difficulty; questionCount?: number; totalMarks?: number; format?: string; theme?: string; game?: string }): Promise<Material> {
-    return toMaterial(await callAi({ action: 'generate', ...p }))
+    const pages = await pagesFor(p.textbookId, p.pageFrom, p.pageTo)
+    return toMaterial(await callAi({ action: 'generate', ...p, ...(pages ?? {}) }))
   },
-  async revise(id: number, request: string): Promise<Material> {
-    return toMaterial(await callAi({ action: 'revise', materialId: id, request }))
+  async revise(m: Material, request: string): Promise<Material> {
+    const pages = m.textbookId && m.pageFrom ? await pagesFor(m.textbookId, m.pageFrom, m.pageTo ?? m.pageFrom) : null
+    return toMaterial(await callAi({ action: 'revise', materialId: m.id, request, ...(pages ?? {}) }))
   },
   async remove(id: number) {
     await q(sb().from('generated_materials').delete().eq('id', id).select('id'))

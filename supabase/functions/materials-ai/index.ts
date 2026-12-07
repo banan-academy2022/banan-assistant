@@ -4,14 +4,14 @@
 // المتغيّرات السرّية: GEMINI_API_KEY (إلزامي)، GEMINI_MODEL (اختياري).
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { PDFDocument } from 'npm:pdf-lib@1.17.1'
-import { encodeBase64 } from 'jsr:@std/encoding@1/base64'
+import { decodeBase64, encodeBase64 } from 'jsr:@std/encoding@1/base64'
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 }
-const MAX_PAGES = 8
+const MAX_PAGES = 40
 const KINDS = ['aid', 'game', 'worksheet', 'exam', 'quiz', 'print']
 const LEVELS: Record<string, string> = {
   easy: 'Level: SIMPLIFIED (مبسّط) for weaker students — very short clear sentences, direct recall questions, mostly mcq/tf/fill, few open questions, generous hints.',
@@ -35,9 +35,9 @@ Deno.serve(async (req) => {
     const { data: u } = await db.auth.getUser()
     if (!u?.user) throw new UserError('انتهت الجلسة، سجّل الدخول من جديد.')
     const body = await req.json()
-    if (body.action === 'lessons') return json(await extractLessons(db, Number(body.textbookId)))
+    if (body.action === 'lessons') return json(await extractLessons(db, Number(body.textbookId), body))
     if (body.action === 'generate') return json(await generate(db, body))
-    if (body.action === 'revise') return json(await revise(db, Number(body.materialId), String(body.request ?? '')))
+    if (body.action === 'revise') return json(await revise(db, Number(body.materialId), String(body.request ?? ''), body))
     throw new UserError('طلب غير معروف.')
   } catch (e) {
     const msg = e instanceof UserError ? e.message : 'حدث خطأ غير متوقع، أعد المحاولة.'
@@ -112,14 +112,53 @@ async function gemini(parts: unknown[]) {
     : 'لم تكتمل المادة. أعد المحاولة، ويفضَّل بعدد صفحات أقل.')
 }
 
+/** صفحات قصّها المتصفح مسبقًا (لتجنّب فتح الكتاب كاملًا على الخادم) */
+function clientPages(b: Record<string, unknown>) {
+  const b64 = typeof b.pdfB64 === 'string' ? b.pdfB64 : ''
+  if (!b64 || b64.length > 60_000_000 || !/^[A-Za-z0-9+/=]+$/.test(b64.slice(0, 200))) return null
+  return { b64, from: Math.max(1, Math.round(Number(b.pdfFrom) || 1)), to: Math.max(1, Math.round(Number(b.pdfTo) || 1)) }
+}
+
 const pdfPart = (b64: string) => ({ inline_data: { mime_type: 'application/pdf', data: b64 } })
 
+/** الصفحات الصغيرة تُرسل مباشرة، والكبيرة (امتحان من عشرات الصفحات) تُرفع أولًا إلى Gemini Files */
+async function pdfInput(b64: string) {
+  if (b64.length <= 14_000_000) return pdfPart(b64)
+  const key = Deno.env.get('GEMINI_API_KEY')
+  if (!key) throw new UserError('لم يُضبط مفتاح Gemini بعد في إعدادات النظام.')
+  const bytes = decodeBase64(b64)
+  const start = await fetch('https://generativelanguage.googleapis.com/upload/v1beta/files', {
+    method: 'POST',
+    headers: {
+      'x-goog-api-key': key, 'X-Goog-Upload-Protocol': 'resumable', 'X-Goog-Upload-Command': 'start',
+      'X-Goog-Upload-Header-Content-Length': String(bytes.length), 'X-Goog-Upload-Header-Content-Type': 'application/pdf', 'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ file: { display_name: 'lesson-pages' } }),
+  })
+  const url = start.headers.get('x-goog-upload-url')
+  if (!url) { console.error('upload start', start.status, (await start.text()).slice(0, 200)); throw new UserError('تعذّر تجهيز صفحات الدرس. أعد المحاولة.') }
+  const up = await fetch(url, { method: 'POST', headers: { 'X-Goog-Upload-Offset': '0', 'X-Goog-Upload-Command': 'upload, finalize' }, body: bytes })
+  let f = (await up.json())?.file
+  if (!f?.uri) throw new UserError('تعذّر تجهيز صفحات الدرس. أعد المحاولة.')
+  for (let i = 0; i < 25 && f.state === 'PROCESSING'; i++) {
+    await new Promise((r) => setTimeout(r, 2000))
+    f = await (await fetch(`https://generativelanguage.googleapis.com/v1beta/${f.name}`, { headers: { 'x-goog-api-key': key } })).json()
+  }
+  if (f.state && f.state !== 'ACTIVE') throw new UserError('تعذّر تجهيز صفحات الدرس. أعد المحاولة.')
+  return { file_data: { mime_type: 'application/pdf', file_uri: f.uri } }
+}
+
 // ---------- استخراج الدروس من الفهرس ----------
-async function extractLessons(db: DB, id: number) {
+async function extractLessons(db: DB, id: number, b: Record<string, unknown> = {}) {
   const book = await getBook(db, id)
-  const pdf = await loadPdf(db, book.storage_path)
-  const total = pdf.getPageCount()
-  const head = await slice(pdf, 1, Math.min(14, total))
+  let total: number, head: { b64: string }
+  const c = clientPages(b)
+  if (c && Number(b.pdfTotal) > 0) { total = Number(b.pdfTotal); head = c }
+  else {
+    const pdf = await loadPdf(db, book.storage_path)
+    total = pdf.getPageCount()
+    head = await slice(pdf, 1, Math.min(14, total))
+  }
   try {
     const r = await gemini([pdfPart(head.b64), { text: `These are the first pages of an Arabic school textbook (PDF has ${total} pages).
 Find the table of contents (الفهرس / المحتويات) and return JSON only:
@@ -261,8 +300,7 @@ async function generate(db: DB, b: Record<string, unknown>) {
   const classId = b.classId ? Number(b.classId) : null
   const from = Number(b.pageFrom), to = Number(b.pageTo)
   if (!from || !to || to < from) throw new UserError('حدّد الصفحات بشكل صحيح.')
-  const pdf = await loadPdf(db, book.storage_path)
-  const part = await slice(pdf, from + book.page_offset, to + book.page_offset)
+  const part = clientPages(b) ?? await slice(await loadPdf(db, book.storage_path), from + book.page_offset, to + book.page_offset)
   const ctx = await context(db, book, classId)
   const note = String(b.note ?? '').slice(0, 500)
   const level = ['easy', 'normal', 'hard'].includes(String(b.difficulty)) ? String(b.difficulty) : 'normal'
@@ -272,7 +310,7 @@ async function generate(db: DB, b: Record<string, unknown>) {
   if (kind === 'print' && !format) throw new UserError('نوع المطبوعة غير معروف.')
   const theme = kind === 'game' && THEMES[String(b.theme)] ? String(b.theme) : ''
   const startGame = kind === 'game' && /^[a-z]{3,12}$/.test(String(b.game ?? '')) ? String(b.game) : ''
-  const r = clean(await gemini([pdfPart(part.b64), { text: rules(kind, ctx.grade, ctx.subject, note, level, count, marks, format, theme) }]), kind === 'auto' ? 'worksheet' : kind)
+  const r = clean(await gemini([await pdfInput(part.b64), { text: rules(kind, ctx.grade, ctx.subject, note, level, count, marks, format, theme) }]), kind === 'auto' ? 'worksheet' : kind)
   r.level = level
   if (format) r.format = format
   if (theme) r.theme = theme
@@ -287,16 +325,18 @@ async function generate(db: DB, b: Record<string, unknown>) {
   return data
 }
 
-async function revise(db: DB, id: number, request: string) {
+async function revise(db: DB, id: number, request: string, b: Record<string, unknown> = {}) {
   if (!request.trim()) throw new UserError('اكتب التعديل المطلوب.')
   const { data: m } = await db.from('generated_materials').select('*').eq('id', id).single()
   if (!m) throw new UserError('المادة غير متاحة.')
   const parts: unknown[] = []
-  if (m.textbook_id && m.page_from) {
+  const c = clientPages(b)
+  if (c) parts.push(await pdfInput(c.b64))
+  else if (m.textbook_id && m.page_from) {
     try {
       const book = await getBook(db, m.textbook_id)
       const pdf = await loadPdf(db, book.storage_path)
-      parts.push(pdfPart((await slice(pdf, m.page_from + book.page_offset, m.page_to + book.page_offset)).b64))
+      parts.push(await pdfInput((await slice(pdf, m.page_from + book.page_offset, m.page_to + book.page_offset)).b64))
     } catch { /* نكمل بدون الصفحات */ }
   }
   parts.push({ text: `Here is classroom material (JSON) built from the attached textbook pages. Apply the teacher's requested change and return the FULL updated JSON in the same schema and the same kind "${m.kind}"${m.content?.format ? ` and format "${m.content.format}" (${FORMATS[m.content.format] ?? ''})` : ''}. Keep everything correct, in الفصحى, and based on the pages.
