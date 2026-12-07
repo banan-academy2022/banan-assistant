@@ -1,0 +1,87 @@
+/** طبقة بيانات «بنان للطلاب» من جهة الطاقم: الحسابات، إرسال المهام، والنتائج. */
+import { supabase } from '../../lib/supabase'
+
+const sb = () => {
+  if (!supabase) throw new Error('هذه الميزة تعمل في النسخة المتصلة بقاعدة البيانات فقط.')
+  return supabase
+}
+async function q<T>(p: PromiseLike<{ data: T | null; error: { message: string } | null }>): Promise<T> {
+  const { data, error } = await p
+  if (error) throw new Error(/row-level|permission/i.test(error.message) ? 'لا تملك صلاحية تنفيذ هذا الإجراء.' : error.message)
+  return data as T
+}
+async function fn<T>(name: string, body: Record<string, unknown>): Promise<T> {
+  const { data, error } = await sb().functions.invoke(name, { body })
+  if (error) {
+    let msg = 'تعذّر الاتصال بالخادم.'
+    try { const j = await (error as { context?: Response }).context?.json(); if (j?.error) msg = j.error } catch { /* */ }
+    throw new Error(msg)
+  }
+  if (data?.error) throw new Error(data.error)
+  return data as T
+}
+
+export interface Credential { studentId: number; name: string; username?: string; password?: string; error?: string }
+export interface Account { studentId: number; username: string; lastLogin: string | null }
+
+export const accountsApi = {
+  async list(): Promise<Account[]> {
+    const rows = await q<{ student_id: number; username: string; last_login: string | null }[]>(sb().from('student_accounts').select('student_id, username, last_login'))
+    return rows.map((r) => ({ studentId: r.student_id, username: r.username, lastLogin: r.last_login }))
+  },
+  create: (studentIds: number[]) => fn<Credential[]>('students-admin', { action: 'create', studentIds }),
+  reset: (studentIds: number[]) => fn<Credential[]>('students-admin', { action: 'reset', studentIds }),
+}
+
+export type Mode = 'live' | 'task'
+export interface Assignment {
+  id: number; materialId: number; title: string; mode: Mode; classId: number | null; subjectId: number | null
+  opensAt: string; closesAt: string | null; status: 'open' | 'closed'; showResults: boolean; createdBy: string | null; createdAt: string
+  kind?: string
+}
+export interface Submission {
+  studentId: number; startedAt: string; submittedAt: string | null; score: number | null; max: number | null
+  needsReview: boolean; detail: Record<string, { ok: boolean | null; got: number; of: number }> | null; answers: Record<string, unknown>
+}
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+const toA = (r: any): Assignment => ({
+  id: r.id, materialId: r.material_id, title: r.title, mode: r.mode, classId: r.class_id, subjectId: r.subject_id,
+  opensAt: r.opens_at, closesAt: r.closes_at, status: r.status, showResults: r.show_results, createdBy: r.created_by, createdAt: r.created_at,
+  kind: r.generated_materials?.kind,
+})
+/* eslint-enable @typescript-eslint/no-explicit-any */
+
+export const assignApi = {
+  async create(p: { materialId: number; title: string; mode: Mode; classId: number | null; subjectId: number | null; studentIds: number[]; opensAt: string; closesAt: string | null; showResults: boolean }) {
+    const { data: u } = await sb().auth.getUser()
+    const a = await q<{ id: number }>(sb().from('assignments').insert({
+      material_id: p.materialId, title: p.title, mode: p.mode, class_id: p.classId, subject_id: p.subjectId,
+      opens_at: p.opensAt, closes_at: p.closesAt, show_results: p.showResults, created_by: u.user?.id,
+    }).select('id').single())
+    try {
+      await q(sb().from('assignment_students').insert(p.studentIds.map((s) => ({ assignment_id: a.id, student_id: s }))).select('assignment_id'))
+    } catch (e) {
+      await sb().from('assignments').delete().eq('id', a.id)
+      throw e
+    }
+    return a.id
+  },
+  async list(): Promise<Assignment[]> {
+    return (await q<unknown[]>(sb().from('assignments').select('*, generated_materials(kind)').order('created_at', { ascending: false }).limit(100))).map(toA)
+  },
+  async targets(id: number): Promise<number[]> {
+    return (await q<{ student_id: number }[]>(sb().from('assignment_students').select('student_id').eq('assignment_id', id))).map((r) => r.student_id)
+  },
+  async submissions(id: number): Promise<Submission[]> {
+    const rows = await q<any[]>(sb().from('submissions').select('*').eq('assignment_id', id)) // eslint-disable-line @typescript-eslint/no-explicit-any
+    return rows.map((r) => ({ studentId: r.student_id, startedAt: r.started_at, submittedAt: r.submitted_at, score: r.score, max: r.max_score, needsReview: r.needs_review, detail: r.detail, answers: r.answers }))
+  },
+  async setStatus(id: number, status: 'open' | 'closed') {
+    await q(sb().from('assignments').update({ status, ...(status === 'closed' ? { closes_at: new Date().toISOString() } : { closes_at: null }) }).eq('id', id).select('id').single())
+  },
+  async remove(id: number) { await q(sb().from('assignments').delete().eq('id', id).select('id')) },
+  async material(id: number): Promise<Record<string, unknown>> {
+    return (await q<{ content: Record<string, unknown> }>(sb().from('generated_materials').select('content').eq('id', id).single())).content
+  },
+}

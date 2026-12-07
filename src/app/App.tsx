@@ -1,4 +1,6 @@
 import { LogOut, Wand2 } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { AccountsPage, AssignmentsPage } from '../features/students/StaffStudents'
 import { AuthProvider, useAuth } from '../auth/AuthContext'
 import { LoginPage } from '../pages/LoginPage'
 import { ForcedPasswordPage } from '../pages/ChangePasswordPage'
@@ -11,8 +13,16 @@ import logoMark from '../assets/logo-mark.webp'
 /** الأدوار المسموح لها باستخدام موقع الطاقم */
 const ALLOWED = new Set(['admin', 'assistant', 'teacher'])
 
+type Page = 'materials' | 'tasks' | 'accounts'
+const readPage = (): Page => (/^#tasks/.test(location.hash) ? 'tasks' : /^#accounts/.test(location.hash) ? 'accounts' : 'materials')
+
 function Shell() {
   const { user, signOut } = useAuth()
+  const [page, setPage] = useState<Page>(readPage)
+  useEffect(() => { const f = () => setPage(readPage()); window.addEventListener('hashchange', f); return () => window.removeEventListener('hashchange', f) }, [])
+  const go = (p: Page) => { location.hash = p === 'materials' ? '' : p; setPage(p) }
+  const manager = user?.role === 'admin' || user?.role === 'assistant'
+  const allowed = !!user && ALLOWED.has(user.role)
   return (
     <div className="st-app">
       <header className="st-top">
@@ -25,8 +35,15 @@ function Shell() {
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => signOut()}><LogOut size={16} /> خروج</button>
         </div>
       </header>
+      {allowed && (
+        <nav className="st-nav" role="tablist">
+          <button type="button" className="mg-cat" aria-selected={page === 'materials'} onClick={() => go('materials')}>مولّد المواد</button>
+          <button type="button" className="mg-cat" aria-selected={page === 'tasks'} onClick={() => go('tasks')}>مهام الطلاب ونتائجهم</button>
+          {manager && <button type="button" className="mg-cat" aria-selected={page === 'accounts'} onClick={() => go('accounts')}>حسابات الطلاب</button>}
+        </nav>
+      )}
       <main className="st-main">
-        {user && ALLOWED.has(user.role) ? <MaterialsPage /> : (
+        {allowed ? (page === 'tasks' ? <AssignmentsPage /> : page === 'accounts' && manager ? <AccountsPage /> : <MaterialsPage />) : (
           <EmptyState icon={Wand2} title="هذا الموقع للمعلمات والإدارة" text="حسابك لا يملك صلاحية استخدام مولّد المواد. تواصل مع الإدارة إن احتجت إليه." />
         )}
       </main>

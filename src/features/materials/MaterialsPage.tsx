@@ -2,7 +2,7 @@
  * مولّد المواد — المعلمة تختار الصف ← الكتاب ← الدرس ← نوع المادة، والنظام يبني المادة من صفحات الكتاب.
  * الإدارة ترفع كتب كل صف ومادة مرة واحدة من تبويب «مكتبة الكتب».
  */
-import { BookOpen, ChevronLeft, Download, ExternalLink, FileText, Library as LibraryIcon, School, Trash2, Upload, Users, User, Wand2 } from 'lucide-react'
+import { BookOpen, ChevronLeft, Download, Send, ExternalLink, FileText, Library as LibraryIcon, School, Trash2, Upload, Users, User, Wand2 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useAuth } from '../../auth/AuthContext'
 import { Checkbox, ConfirmDialog, Dialog, EmptyState, ErrorMessage, LoadingState, Notice, PageHeader, Panel, Row, SelectField, StatusBadge, Tabs } from '../../components/ui'
@@ -14,6 +14,7 @@ import type { BookKind, Difficulty, Lesson, Material, Textbook } from './api'
 import { EXAM_LABEL, KIND_LABEL, buildMaterialDoc } from './templates'
 import { CATALOG, CATS, CatalogThumb, itemOf } from './catalog'
 import { PagePicker } from './PagePicker'
+import { SENDABLE, SendToStudents } from '../students/StaffStudents'
 import type { ExamType, MaterialKind } from './templates'
 import './materials.css'
 
@@ -411,6 +412,7 @@ function Viewer({ m, onClose, onChange, canEdit }: { m: Material; onClose: () =>
   const printable = isSheet && !opts.interactive
   const [req, setReq] = useState('')
   const [busy, setBusy] = useState(false)
+  const [send, setSend] = useState(false)
   const doc = useMemo(() => buildMaterialDoc(m.content, { ...opts, preview: true }), [m, key, version, screen]) // eslint-disable-line react-hooks/exhaustive-deps
   const fullDoc = () => new Blob([buildMaterialDoc(m.content, { ...opts, preview: false })], { type: 'text/html;charset=utf-8' })
   const openFull = () => { const u = URL.createObjectURL(fullDoc()); window.open(u, '_blank'); setTimeout(() => URL.revokeObjectURL(u), 60000) }
@@ -437,6 +439,7 @@ function Viewer({ m, onClose, onChange, canEdit }: { m: Material; onClose: () =>
             {printable && <Checkbox checked={key} onChange={setKey} label="مع مفتاح الإجابة" />}
             <button type="button" className="btn btn-soft" onClick={openFull}><ExternalLink size={17} /> {printable ? 'فتح للطباعة' : 'فتح بشاشة كاملة'}</button>
             <button type="button" className="btn btn-ghost" onClick={download}><Download size={17} /> تنزيل</button>
+            {SENDABLE.has(m.kind) && <button type="button" className="btn btn-primary" onClick={() => setSend(true)}><Send size={17} /> أرسل للطلاب</button>}
           </div>
         </div>
         <iframe className="mg-frame" title={m.title} srcDoc={doc} sandbox="allow-scripts" />
@@ -446,6 +449,7 @@ function Viewer({ m, onClose, onChange, canEdit }: { m: Material; onClose: () =>
             <button type="button" className="btn btn-primary" disabled={busy || !req.trim()} onClick={revise}>{busy ? 'جارٍ التعديل…' : 'طبّق التعديل'}</button>
           </div>
         )}
+        {send && <SendToStudents material={{ id: m.id, title: m.title, kind: m.kind, classId: m.classId, subjectId: m.subjectId, content: m.content }} onClose={() => setSend(false)} />}
         <small className="muted">راجع المادة قبل استخدامها مع الطلاب. الملف المنزَّل يعمل وحده على أي جهاز أو شاشة صف.</small>
       </div>
       {toast.node}

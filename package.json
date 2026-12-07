@@ -5,8 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
-    "build:live": "tsc -b && vite build --mode live",
+    "build": "tsc -b && vite build && vite build -c vite.students.config.ts",
+    "build:live": "tsc -b && vite build --mode live && vite build -c vite.students.config.ts --mode live",
     "lint": "oxlint",
     "preview": "vite preview"
   },
