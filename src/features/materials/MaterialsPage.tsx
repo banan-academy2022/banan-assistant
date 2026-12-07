@@ -249,7 +249,7 @@ function Maker({ books, classId, subjectName, manager, onCreated }: { books: Tex
   const pagesOk = !!(range && range.a > 0 && range.b >= range.a)
   const needPages = !isReading || rd.src === 'book'
   const valid = !!book && (isReading ? (rd.src === 'book' ? pagesOk : rd.src === 'paste' ? hasText : rd.topic.trim().length >= 2) : pagesOk)
-  const tooMany = !!range && range.b - range.a + 1 > 40
+  const tooMany = !!range && range.b - range.a + 1 > 60
 
   const generate = async () => {
     if (!valid || !book) return
@@ -323,7 +323,7 @@ function Maker({ books, classId, subjectName, manager, onCreated }: { books: Tex
                   </details>
                 </div>
               )}
-              {tooMany && <small className="muted">الحد الأعلى ٤٠ صفحة في المرة الواحدة، وسيُؤخذ أول ٤٠.</small>}
+              {tooMany && <small className="muted">الحد الأعلى ٦٠ صفحة في المرة الواحدة، وسيُؤخذ أول ٦٠.</small>}
             </div>
           </div>
         </div>
@@ -386,7 +386,7 @@ function Maker({ books, classId, subjectName, manager, onCreated }: { books: Tex
                 {rd.src === 'book' && (
                   <div className="field"><label htmlFor="mg-rt">عن ماذا تبحث في الصفحات؟ (اختياري)</label>
                     <input id="mg-rt" className="input" value={rd.topic} maxLength={300} onChange={(e) => setR({ topic: e.target.value })} placeholder="مثال: فقرة وصفية عن الطبيعة، أو حوار بين شخصيتين" />
-                    <small className="muted">يأخذ النظام النص من صفحات الدرس المختارة كما هو مطبوع (حتى ٤٠ صفحة).</small></div>
+                    <small className="muted">يأخذ النظام النص من صفحات الدرس المختارة كما هو مطبوع (حتى ٦٠ صفحة).</small></div>
                 )}
                 {rd.src === 'ai' && (<>
                   <div className="field"><label htmlFor="mg-rt">موضوع النص والهدف منه</label>

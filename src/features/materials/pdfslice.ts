@@ -26,14 +26,14 @@ function loadDoc(path: string) {
   return cache.get(path)!
 }
 
-function toB64(bytes: Uint8Array) {
+export function toB64(bytes: Uint8Array) {
   let s = ''
   for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
   return btoa(s)
 }
 
-/** يقصّ الصفحات (بأرقام صفحات الملف، من 1) ويعيدها ملف PDF بصيغة base64، مع عدد صفحات الكتاب */
-export async function slicePdf(path: string, fromPdf: number, toPdf: number, max = 40) {
+/** يقصّ الصفحات (بأرقام صفحات الملف، من 1) ويعيدها ملف PDF، مع عدد صفحات الكتاب */
+export async function slicePdf(path: string, fromPdf: number, toPdf: number, max = 60) {
   const [m, src] = await Promise.all([lib(), loadDoc(path)])
   const n: number = src.getPageCount()
   const a = Math.max(1, Math.min(n, fromPdf)), b = Math.max(a, Math.min(n, toPdf, a + max - 1))
@@ -41,7 +41,7 @@ export async function slicePdf(path: string, fromPdf: number, toPdf: number, max
   const pages = await out.copyPages(src, Array.from({ length: b - a + 1 }, (_, i) => a - 1 + i))
   pages.forEach((p: any) => out.addPage(p))
   const bytes: Uint8Array = await out.save()
-  if (bytes.length > 40 * 1024 * 1024) throw new Error('صفحات الدرس كبيرة الحجم جدًا. اختر صفحات أقل.')
-  return { b64: toB64(bytes), from: a, to: b, total: n }
+  if (bytes.length > 45 * 1024 * 1024) throw new Error('صفحات الدرس كبيرة الحجم جدًا. اختر صفحات أقل.')
+  return { bytes, from: a, to: b, total: n }
 }
 /* eslint-enable @typescript-eslint/no-explicit-any */

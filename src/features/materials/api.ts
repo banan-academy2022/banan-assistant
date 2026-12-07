@@ -44,8 +44,16 @@ const toMaterial = (r: any): Material => ({
 })
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
-async function callAi<T>(body: Record<string, unknown>): Promise<T> {
-  const { data, error } = await sb().functions.invoke('materials-ai', { body })
+/** الصفحات (إن وُجدت) تُرسل ملفًا خامًا مع الطلب بدل نص base64 داخل JSON */
+async function callAi<T>(body: Record<string, unknown>, pdf?: Blob | null): Promise<T> {
+  let payload: Record<string, unknown> | FormData = body
+  if (pdf) {
+    const fd = new FormData()
+    fd.append('params', JSON.stringify(body))
+    fd.append('pdf', pdf, 'pages.pdf')
+    payload = fd
+  }
+  const { data, error } = await sb().functions.invoke('materials-ai', { body: payload })
   if (error) {
     let msg = 'تعذّر الاتصال بمحرك التوليد.'
     try {
@@ -95,8 +103,9 @@ export const booksApi = {
     try {
       const b = await q<{ storage_path: string }>(sb().from('textbooks').select('storage_path').eq('id', id).single())
       const { slicePdf } = await import('./pdfslice')
+      const { toB64 } = await import('./pdfslice')
       const s = await slicePdf(b.storage_path, 1, 14, 14)
-      pages = { pdfB64: s.b64, pdfTotal: s.total }
+      pages = { pdfB64: toB64(s.bytes), pdfTotal: s.total }
     } catch (e) { console.warn('client slice failed', e) }
     return callAi<{ count: number; pageCount: number; pageOffset: number }>({ action: 'lessons', textbookId: id, ...pages })
   },
@@ -126,7 +135,7 @@ async function pagesFor(textbookId: number, fromPrinted: number, toPrinted: numb
     const { slicePdf } = await import('./pdfslice')
     const off = b.page_offset || 0
     const s = await slicePdf(b.storage_path, fromPrinted + off, toPrinted + off)
-    return { pdfB64: s.b64, pdfFrom: s.from, pdfTo: s.to, pdfTotal: s.total }
+    return { pdf: new Blob([s.bytes as BlobPart], { type: 'application/pdf' }), meta: { pdfFrom: s.from, pdfTo: s.to, pdfTotal: s.total } }
   } catch (e) {
     if (e instanceof Error && /كبيرة الحجم/.test(e.message)) throw e
     console.warn('client slice failed', e)
@@ -141,11 +150,11 @@ export const materialsApi = {
   },
   async generate(p: { textbookId: number; lessonId?: number | null; classId: number; pageFrom: number; pageTo: number; kind: MaterialKind | 'auto'; note?: string; difficulty?: Difficulty; questionCount?: number; totalMarks?: number; format?: string; theme?: string; game?: string; qtypes?: string[]; passage?: string }): Promise<Material> {
     const pages = p.pageFrom > 0 ? await pagesFor(p.textbookId, p.pageFrom, p.pageTo) : null
-    return toMaterial(await callAi({ action: 'generate', ...p, ...(pages ?? {}) }))
+    return toMaterial(await callAi({ action: 'generate', ...p, ...(pages?.meta ?? {}) }, pages?.pdf))
   },
   async revise(m: Material, request: string): Promise<Material> {
     const pages = m.textbookId && m.pageFrom ? await pagesFor(m.textbookId, m.pageFrom, m.pageTo ?? m.pageFrom) : null
-    return toMaterial(await callAi({ action: 'revise', materialId: m.id, request, ...(pages ?? {}) }))
+    return toMaterial(await callAi({ action: 'revise', materialId: m.id, request, ...(pages?.meta ?? {}) }, pages?.pdf))
   },
   async remove(id: number) {
     await q(sb().from('generated_materials').delete().eq('id', id).select('id'))

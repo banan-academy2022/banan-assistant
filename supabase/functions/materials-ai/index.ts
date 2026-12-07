@@ -11,7 +11,7 @@ const CORS = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 }
-const MAX_PAGES = 40
+const MAX_PAGES = 60
 const KINDS = ['aid', 'game', 'worksheet', 'exam', 'quiz', 'print']
 const LEVELS: Record<string, string> = {
   easy: 'Level: SIMPLIFIED (مبسّط) for weaker students — very short clear sentences, direct recall questions, mostly mcq/tf/fill, few open questions, generous hints.',
@@ -26,6 +26,7 @@ const json = (body: unknown, status = 200) =>
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS })
+  const T0 = Date.now() // حد الدالة ١٥٠ ثانية؛ نُنهي قبله برسالة واضحة
   try {
     const auth = req.headers.get('Authorization')
     if (!auth) throw new UserError('يلزم تسجيل الدخول.')
@@ -34,8 +35,17 @@ Deno.serve(async (req) => {
     })
     const { data: u } = await db.auth.getUser()
     if (!u?.user) throw new UserError('انتهت الجلسة، سجّل الدخول من جديد.')
-    const body = await req.json()
+    // الصفحات تصل ملفًا خامًا (multipart) لا نصًا base64 داخل JSON: أخف على الخادم وأسرع، وتسمح بعدد صفحات أكبر
+    let body: Record<string, unknown>
+    if ((req.headers.get('content-type') ?? '').startsWith('multipart/form-data')) {
+      const fd = await req.formData()
+      body = JSON.parse(String(fd.get('params') ?? '{}'))
+      const f = fd.get('pdf')
+      if (f && typeof f !== 'string') body.pdfFile = f
+    } else body = await req.json()
+    body.deadline = T0 + 140_000
     if (body.action === 'lessons') return json(await extractLessons(db, Number(body.textbookId), body))
+    if (body.action === 'models') return json(await pickModels()) // للتشخيص
     if (body.action === 'generate') return json(await generate(db, body))
     if (body.action === 'revise') return json(await revise(db, Number(body.materialId), String(body.request ?? ''), body))
     throw new UserError('طلب غير معروف.')
@@ -70,35 +80,68 @@ async function slice(src: PDFDocument, from: number, to: number) {
   return { b64: encodeBase64(await out.save()), from: a, to: b }
 }
 
-// يجرّب النموذج الأساسي ثم نموذجًا أخف عند الازدحام، ضمن مهلة إجمالية أقل من حد الدالة
-async function gemini(parts: unknown[]) {
+/* اختيار النماذج: نسأل Google عن النماذج المتاحة لهذا المفتاح (مرة كل ٦ ساعات) بدل أسماء ثابتة قد تُلغى.
+   الترتيب: المحدد في الإعدادات ← أحدث Flash ← Flash الأحدث ← أحدث Flash-Lite. لكل نموذج حصة مجانية مستقلة. */
+let modelCache: { at: number; list: string[] } | null = null
+const ver = (n: string) => (n.match(/gemini-([\d.]+)/)?.[1] ?? '0').split('.').map(Number)
+const newer = (a: string, b: string) => { const x = ver(a), y = ver(b); for (let i = 0; i < 3; i++) if ((x[i] ?? 0) !== (y[i] ?? 0)) return (y[i] ?? 0) - (x[i] ?? 0); return 0 }
+async function pickModels(): Promise<string[]> {
+  const key = Deno.env.get('GEMINI_API_KEY') ?? ''
+  if (modelCache && Date.now() - modelCache.at < 6 * 3600_000) return modelCache.list
+  const pref = Deno.env.get('GEMINI_MODEL')
+  let list = [pref, 'gemini-flash-latest', 'gemini-3.5-flash', 'gemini-flash-lite-latest', 'gemini-3.5-flash-lite']
+  try {
+    const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=300', { headers: { 'x-goog-api-key': key }, signal: AbortSignal.timeout(6000) })
+    const j = await res.json()
+    const names: string[] = (j.models ?? []).filter((m: { supportedGenerationMethods?: string[] }) => m.supportedGenerationMethods?.includes('generateContent'))
+      .map((m: { name: string }) => m.name.replace(/^models\//, ''))
+    if (names.length) {
+      const flash = names.filter((n) => /^gemini-[\d.]+-flash$/.test(n)).sort(newer)
+      const lite = names.filter((n) => /^gemini-[\d.]+-flash-lite$/.test(n)).sort(newer)
+      const has = (n: string) => names.includes(n) ? n : undefined
+      list = [pref && has(pref), flash[0], has('gemini-flash-latest'), flash[1], lite[0], has('gemini-flash-lite-latest'), lite[1]] as string[]
+    }
+  } catch (e) { console.error('models list', String(e)) }
+  const out = [...new Set(list.filter(Boolean) as string[])].slice(0, 6)
+  modelCache = { at: Date.now(), list: out }
+  return out
+}
+
+// يجرّب النماذج بالترتيب: الازدحام (503) يُعاد مرة، والحصة (429) ننتقل فورًا للنموذج التالي أو ننتظر قليلًا إن كانت حصة الدقيقة
+async function gemini(parts: unknown[], deadline = Date.now() + 115_000) {
   const key = Deno.env.get('GEMINI_API_KEY')
   if (!key) throw new UserError('لم يُضبط مفتاح Gemini بعد في إعدادات النظام.')
-  const models = [...new Set([Deno.env.get('GEMINI_MODEL') || 'gemini-flash-latest', 'gemini-flash-lite-latest', 'gemini-2.5-flash'])]
-  const deadline = Date.now() + 115_000
+  const models = await pickModels()
   let last: 'busy' | 'quota' | 'timeout' | 'other' = 'other'
-  for (const [mi, model] of models.entries()) {
+  for (const model of models) {
     for (let attempt = 0; attempt < 2; attempt++) {
       const left = deadline - Date.now()
-      if (left < 12_000) break
+      if (left < 10_000) { if (last === 'other') last = 'timeout'; break }
       const ctl = new AbortController()
-      const timer = setTimeout(() => ctl.abort(), Math.min(left - 2_000, mi === 0 ? 45_000 : 70_000))
+      const timer = setTimeout(() => ctl.abort(), Math.min(left - 1_500, 90_000))
       try {
         const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
           method: 'POST', signal: ctl.signal,
           headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-          body: JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig: { responseMimeType: 'application/json', temperature: 0.6 } }),
+          body: JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig: { responseMimeType: 'application/json', temperature: 0.6, maxOutputTokens: 32768 } }),
         })
         if (res.ok) {
           const out = await res.json()
-          const text: string = out?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text ?? '').join('') ?? ''
+          const text: string = out?.candidates?.[0]?.content?.parts?.map((p: { text?: string; thought?: boolean }) => (p.thought ? '' : p.text ?? '')).join('') ?? ''
           const t = text.replace(/```(?:json)?/g, '')
-          try { return JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1)) } catch { last = 'other'; continue }
+          try { return JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1)) } catch { console.error('gemini bad json', model, out?.candidates?.[0]?.finishReason); last = 'other'; continue }
         }
-        console.error('gemini', model, res.status, (await res.text()).slice(0, 300))
-        if (res.status === 429) { last = 'quota'; break }
-        if (res.status >= 500) { last = 'busy'; await new Promise((r) => setTimeout(r, 2_000)); continue }
-        last = 'other'; break // 400/404: نموذج غير متاح، ننتقل للتالي
+        const errText = await res.text()
+        console.error('gemini', model, res.status, errText.slice(0, 300))
+        if (res.status === 429) {
+          last = 'quota'
+          const wait = Number(errText.match(/"retryDelay":\s*"(\d+)/)?.[1] ?? 0) * 1000
+          if (attempt === 0 && /PerMinute/i.test(errText) && wait && wait <= 25_000 && deadline - Date.now() > wait + 25_000) { await new Promise((r) => setTimeout(r, wait)); continue }
+          break
+        }
+        if (res.status >= 500) { last = 'busy'; await new Promise((r) => setTimeout(r, 1_500)); continue }
+        if (res.status === 404) modelCache = null // تغيّرت قائمة النماذج
+        last = 'other'; break // 400/404: ننتقل للنموذج التالي
       } catch (e) {
         console.error('gemini', model, String(e))
         last = 'timeout'; break
@@ -106,42 +149,47 @@ async function gemini(parts: unknown[]) {
     }
   }
   throw new UserError(
-    last === 'quota' ? 'تم الوصول للحد المجاني المؤقت. انتظر دقيقة، أو أعد المحاولة غدًا إن تكرر.'
+    last === 'quota' ? 'انتهت الحصة المجانية المتاحة لمحرك التوليد حاليًا. انتظر دقيقة وأعد المحاولة، وإن تكرر فالحصة اليومية انتهت وتتجدد غدًا.'
     : last === 'busy' ? 'محرك Gemini مزدحم حاليًا. أعد المحاولة بعد دقيقة.'
-    : last === 'timeout' ? 'استغرق التوليد وقتًا طويلًا. جرّب عددًا أقل من الصفحات.'
-    : 'لم تكتمل المادة. أعد المحاولة، ويفضَّل بعدد صفحات أقل.')
+    : last === 'timeout' ? 'استغرق التوليد وقتًا طويلًا. أعد المحاولة، أو اختر صفحات أقل.'
+    : 'لم تكتمل المادة. أعد المحاولة.')
 }
 
-/** صفحات قصّها المتصفح مسبقًا (لتجنّب فتح الكتاب كاملًا على الخادم) */
-function clientPages(b: Record<string, unknown>) {
+/** صفحات قصّها المتصفح مسبقًا (لتجنّب فتح الكتاب كاملًا على الخادم): ملف خام، أو base64 للطلبات القديمة */
+type Part = { file?: Blob; b64?: string; from: number; to: number }
+function clientPages(b: Record<string, unknown>): Part | null {
+  const rng = { from: Math.max(1, Math.round(Number(b.pdfFrom) || 1)), to: Math.max(1, Math.round(Number(b.pdfTo) || 1)) }
+  if (b.pdfFile instanceof Blob && b.pdfFile.size > 0) return { file: b.pdfFile, ...rng }
   const b64 = typeof b.pdfB64 === 'string' ? b.pdfB64 : ''
   if (!b64 || b64.length > 60_000_000 || !/^[A-Za-z0-9+/=]+$/.test(b64.slice(0, 200))) return null
-  return { b64, from: Math.max(1, Math.round(Number(b.pdfFrom) || 1)), to: Math.max(1, Math.round(Number(b.pdfTo) || 1)) }
+  return { b64, ...rng }
 }
 
 const pdfPart = (b64: string) => ({ inline_data: { mime_type: 'application/pdf', data: b64 } })
 
-/** الصفحات الصغيرة تُرسل مباشرة، والكبيرة (امتحان من عشرات الصفحات) تُرفع أولًا إلى Gemini Files */
-async function pdfInput(b64: string) {
-  if (b64.length <= 14_000_000) return pdfPart(b64)
+/** الصفحات الصغيرة تُرسل مباشرة، والكبيرة (امتحان من عشرات الصفحات) تُرفع أولًا إلى Gemini Files دون فكّها في الذاكرة */
+async function pdfInput(p: Part) {
+  const size = p.file ? p.file.size : Math.floor((p.b64!.length * 3) / 4)
+  if (size <= 7_000_000) return pdfPart(p.b64 ?? encodeBase64(new Uint8Array(await p.file!.arrayBuffer())))
   const key = Deno.env.get('GEMINI_API_KEY')
   if (!key) throw new UserError('لم يُضبط مفتاح Gemini بعد في إعدادات النظام.')
-  const bytes = decodeBase64(b64)
+  const body: Blob | Uint8Array = p.file ?? decodeBase64(p.b64!)
+  const len = body instanceof Blob ? body.size : body.length
   const start = await fetch('https://generativelanguage.googleapis.com/upload/v1beta/files', {
     method: 'POST',
     headers: {
       'x-goog-api-key': key, 'X-Goog-Upload-Protocol': 'resumable', 'X-Goog-Upload-Command': 'start',
-      'X-Goog-Upload-Header-Content-Length': String(bytes.length), 'X-Goog-Upload-Header-Content-Type': 'application/pdf', 'Content-Type': 'application/json',
+      'X-Goog-Upload-Header-Content-Length': String(len), 'X-Goog-Upload-Header-Content-Type': 'application/pdf', 'Content-Type': 'application/json',
     },
     body: JSON.stringify({ file: { display_name: 'lesson-pages' } }),
   })
   const url = start.headers.get('x-goog-upload-url')
   if (!url) { console.error('upload start', start.status, (await start.text()).slice(0, 200)); throw new UserError('تعذّر تجهيز صفحات الدرس. أعد المحاولة.') }
-  const up = await fetch(url, { method: 'POST', headers: { 'X-Goog-Upload-Offset': '0', 'X-Goog-Upload-Command': 'upload, finalize' }, body: bytes })
+  const up = await fetch(url, { method: 'POST', headers: { 'X-Goog-Upload-Offset': '0', 'X-Goog-Upload-Command': 'upload, finalize' }, body })
   let f = (await up.json())?.file
   if (!f?.uri) throw new UserError('تعذّر تجهيز صفحات الدرس. أعد المحاولة.')
-  for (let i = 0; i < 25 && f.state === 'PROCESSING'; i++) {
-    await new Promise((r) => setTimeout(r, 2000))
+  for (let i = 0; i < 40 && f.state === 'PROCESSING'; i++) {
+    await new Promise((r) => setTimeout(r, 1000))
     f = await (await fetch(`https://generativelanguage.googleapis.com/v1beta/${f.name}`, { headers: { 'x-goog-api-key': key } })).json()
   }
   if (f.state && f.state !== 'ACTIVE') throw new UserError('تعذّر تجهيز صفحات الدرس. أعد المحاولة.')
@@ -151,7 +199,7 @@ async function pdfInput(b64: string) {
 // ---------- استخراج الدروس من الفهرس ----------
 async function extractLessons(db: DB, id: number, b: Record<string, unknown> = {}) {
   const book = await getBook(db, id)
-  let total: number, head: { b64: string }
+  let total: number, head: Part
   const c = clientPages(b)
   if (c && Number(b.pdfTotal) > 0) { total = Number(b.pdfTotal); head = c }
   else {
@@ -160,7 +208,7 @@ async function extractLessons(db: DB, id: number, b: Record<string, unknown> = {
     head = await slice(pdf, 1, Math.min(14, total))
   }
   try {
-    const r = await gemini([pdfPart(head.b64), { text: `These are the first pages of an Arabic school textbook (PDF has ${total} pages).
+    const r = await gemini([await pdfInput(head), { text: `These are the first pages of an Arabic school textbook (PDF has ${total} pages).
 Find the table of contents (الفهرس / المحتويات) and return JSON only:
 {"page_offset": integer, "lessons":[{"unit":"اسم الوحدة","title":"اسم الدرس","page_from":printed start page,"page_to":printed end page}]}
 - Use the PRINTED page numbers from the table of contents.
@@ -368,7 +416,8 @@ async function generate(db: DB, b: Record<string, unknown>) {
   const startGame = kind === 'game' && /^[a-z]{3,12}$/.test(String(b.game ?? '')) ? String(b.game) : ''
   const qt = Array.isArray(b.qtypes) ? (b.qtypes as unknown[]).map(String).filter((x) => ['mcq', 'tf', 'fill', 'order'].includes(x)) : []
   const prompt = { text: rules(kind, ctx.grade, ctx.subject, note, level, count, marks, format, theme, qt.length ? qt : undefined, read) }
-  const r = clean(await gemini(part ? [await pdfInput(part.b64), prompt] : [prompt]), kind === 'auto' ? 'worksheet' : kind)
+  const pdf = part ? await pdfInput(part) : null
+  const r = clean(await gemini(pdf ? [pdf, prompt] : [prompt], Number(b.deadline) || undefined), kind === 'auto' ? 'worksheet' : kind)
   if (format === 'reading') {
     const ps = r.passage as { title?: unknown; text?: unknown } | undefined
     if (!ps || typeof ps.text !== 'string' || ps.text.trim().length < 40) throw new UserError('لم يكتمل نص القراءة. أعد المحاولة.')
@@ -395,12 +444,12 @@ async function revise(db: DB, id: number, request: string, b: Record<string, unk
   if (!m) throw new UserError('المادة غير متاحة.')
   const parts: unknown[] = []
   const c = clientPages(b)
-  if (c) parts.push(await pdfInput(c.b64))
+  if (c) parts.push(await pdfInput(c))
   else if (m.textbook_id && m.page_from) {
     try {
       const book = await getBook(db, m.textbook_id)
       const pdf = await loadPdf(db, book.storage_path)
-      parts.push(await pdfInput((await slice(pdf, m.page_from + book.page_offset, m.page_to + book.page_offset)).b64))
+      parts.push(await pdfInput(await slice(pdf, m.page_from + book.page_offset, m.page_to + book.page_offset)))
     } catch { /* نكمل بدون الصفحات */ }
   }
   parts.push({ text: `Here is classroom material (JSON) built from the attached textbook pages. Apply the teacher's requested change and return the FULL updated JSON in the same schema and the same kind "${m.kind}"${m.content?.format ? ` and format "${m.content.format}" (${FORMATS[m.content.format] ?? ''})` : ''}. Keep everything correct, in الفصحى, and based on the pages.
@@ -409,7 +458,7 @@ ${SCHEMA}
 
 CURRENT JSON:
 ${JSON.stringify(m.content)}` })
-  const r = clean(await gemini(parts), m.kind)
+  const r = clean(await gemini(parts, Number(b.deadline) || undefined), m.kind)
   r.kind = m.kind
   for (const k of ['format', 'theme', 'startGame', 'level']) if (m.content?.[k]) r[k] = m.content[k]
   const { data, error } = await db.from('generated_materials')

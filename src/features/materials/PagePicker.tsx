@@ -123,7 +123,7 @@ export function PagePicker({ book, from, to, onPick, onClose, canFix, onOffset }
         <div className="pp-actions">
           <span>
             {valid && hi != null ? <>من <b>{label(lo!)}</b> إلى <b>{label(hi)}</b> · {num(count)} {count === 1 ? 'صفحة' : 'صفحات'}</> : 'لم تُحدَّد صفحات بعد'}
-            {count > 40 && <small className="muted"> — الحد الأعلى ٤٠ صفحة</small>}
+            {count > 60 && <small className="muted"> — الحد الأعلى ٦٠ صفحة</small>}
           </span>
           <button type="button" className="btn btn-primary" disabled={!valid} onClick={() => { onPick(printed(lo!), printed(hi!)); onClose() }}>اعتماد الصفحات</button>
         </div>
