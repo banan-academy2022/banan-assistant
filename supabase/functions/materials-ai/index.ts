@@ -232,6 +232,15 @@ const FORMATS: Record<string, string> = {
   snakes: 'A printable snakes-and-ladders game: a "list" titled «تعليمات اللعب» (answer a card, then roll the die and move), then EXACTLY 6 "card" blocks with short questions (title = question, tag = «سؤال»). Put answers in "answers".',
   board: 'A path board game: a "list" titled «قواعد اللعب» (how to move, points, how to win), then 14–18 "card" blocks: tag = سؤال (varied questions), مفاجأة (a fun cooperative surprise), تعاون (a challenge for all players), تأكد (asks for reasoning or solving a problem), تلميح; and one final card with tag «تحدٍّ ختامي». Put answers in "answers".',
 }
+/* قراءة وفهم: فقرة يقرأها الطالب ثم يجيب عن أسئلة عليها */
+const READING = (passage: string) => `READING COMPREHENSION TASK. Add to the JSON: "passage":{"title":"…","text":"…"} (paragraphs separated by \\n).
+${passage ? `The passage is given by the teacher below. Copy it into "passage.text" EXACTLY as written (fix nothing), and give it a short title if it has none.
+TEACHER'S PASSAGE:
+"""
+${passage}
+"""` : 'Take ONE main reading passage from the attached pages and copy it EXACTLY as printed (same words, no summarising), at most ~350 words; if the pages are long choose the most important passage.'}
+ALL questions must be answerable from the passage only: about half literal (who/what/where), then inference and main idea, plus 1–2 vocabulary-in-context questions. Use mcq, tf and fill only. Do not repeat the passage inside the questions.`
+
 const THEMES: Record<string, string> = {
   steps: 'MATH THEME «حلّ المسائل خطوة بخطوة»: write 5 short word problems. For EACH problem add 4 mcq questions in order with "stage": «أفهم» (what is asked/given), «أخطّط» (choose the operation), «أحلّ» (the result with units), «أتحقّق» (check). Repeat the problem text at the start of each question. Put all 20 in one level named «المسائل». Give each a "hint" and an "explain".',
   shapes: 'MATH THEME «محقق الأشكال»: questions about the geometric shapes in the lesson: identify, classify, match with everyday objects, properties (sides, vertices). Each question has a "hint" and an "explain".',
@@ -241,9 +250,9 @@ const THEMES: Record<string, string> = {
   train: 'MATH THEME «قطار الأعداد»: missing numbers in a sequence of train carriages (show as «٣ ← ٤ ← ؟ ← ٦»), ordering numbers and comparing two numbers, within the lesson number range. Each has "hint" and "explain".',
 }
 
-function rules(kind: string, grade: string, subject: string, note: string, level: string, count: number, marks: number, format = '', theme = '', qtypes: string[] = ['mcq', 'tf', 'fill']) {
+function rules(kind: string, grade: string, subject: string, note: string, level: string, count: number, marks: number, format = '', theme = '', qtypes: string[] = ['mcq', 'tf', 'fill'], passage = '') {
   return `You are an expert Palestinian primary-school teacher and instructional designer at "أكاديمية بنان الإبداعية".
-Build classroom material strictly from the attached textbook pages. Do not add content that is not in these pages.
+${passage ? 'Build the material strictly from the reading passage given below.' : 'Build classroom material strictly from the attached textbook pages. Do not add content that is not in these pages.'}
 Write in clear Modern Standard Arabic (الفصحى) suited to the students' age. Keep the book's terms, examples and digit style.
 Every answer must be correct and unambiguous; mcq has exactly one correct option; vary answer positions.
 Subject: ${subject}. Grade: ${grade}.
@@ -251,6 +260,7 @@ ${kind === 'auto' ? 'Choose the most suitable kind (aid, game, worksheet, quiz o
 ${LEVELS[level] ?? LEVELS.normal}
 ${kind === 'exam' || kind === 'quiz' ? `Write EXACTLY ${count} questions in total (each item and each match pair counts as one question). The section "marks" must add up to EXACTLY ${marks}. Suggest a suitable "duration".` : ''}
 ${kind === 'print' ? `Format: "${format}". ${FORMATS[format] ?? ''}` : ''}
+${format === 'reading' ? READING(passage) : ''}
 ${kind === 'game' && theme ? `${THEMES[theme] ?? ''} Question objects may include "stage","hint","explain".` : ''}
 ${kind === 'game' && !theme ? `Question types to use (mix them across levels, use ONLY these): ${qtypes.join(', ')}.` : ''}
 ${note ? `Teacher's note (follow it): ${note}` : ''}
@@ -300,19 +310,28 @@ async function generate(db: DB, b: Record<string, unknown>) {
   const book = await getBook(db, Number(b.textbookId))
   const classId = b.classId ? Number(b.classId) : null
   const from = Number(b.pageFrom), to = Number(b.pageTo)
-  if (!from || !to || to < from) throw new UserError('حدّد الصفحات بشكل صحيح.')
-  const part = clientPages(b) ?? await slice(await loadPdf(db, book.storage_path), from + book.page_offset, to + book.page_offset)
+  const format0 = String(b.format ?? '')
+  const passage = kind === 'quiz' && format0 === 'reading' ? String(b.passage ?? '').trim().slice(0, 6000) : ''
+  const noPages = !!passage && (!from || !to)
+  if (!noPages && (!from || !to || to < from)) throw new UserError('حدّد الصفحات بشكل صحيح.')
+  const part = noPages ? null : clientPages(b) ?? await slice(await loadPdf(db, book.storage_path), from + book.page_offset, to + book.page_offset)
   const ctx = await context(db, book, classId)
   const note = String(b.note ?? '').slice(0, 500)
   const level = ['easy', 'normal', 'hard'].includes(String(b.difficulty)) ? String(b.difficulty) : 'normal'
   const count = Math.min(40, Math.max(3, Math.round(Number(b.questionCount) || (kind === 'quiz' ? 8 : 12))))
   const marks = Math.min(100, Math.max(1, Math.round(Number(b.totalMarks) || (kind === 'quiz' ? 10 : 20))))
-  const format = kind === 'print' && FORMATS[String(b.format)] ? String(b.format) : ''
+  const format = kind === 'print' && FORMATS[String(b.format)] ? String(b.format) : kind === 'quiz' && format0 === 'reading' ? 'reading' : ''
   if (kind === 'print' && !format) throw new UserError('نوع المطبوعة غير معروف.')
   const theme = kind === 'game' && THEMES[String(b.theme)] ? String(b.theme) : ''
   const startGame = kind === 'game' && /^[a-z]{3,12}$/.test(String(b.game ?? '')) ? String(b.game) : ''
   const qt = Array.isArray(b.qtypes) ? (b.qtypes as unknown[]).map(String).filter((x) => ['mcq', 'tf', 'fill', 'order'].includes(x)) : []
-  const r = clean(await gemini([await pdfInput(part.b64), { text: rules(kind, ctx.grade, ctx.subject, note, level, count, marks, format, theme, qt.length ? qt : undefined) }]), kind === 'auto' ? 'worksheet' : kind)
+  const prompt = { text: rules(kind, ctx.grade, ctx.subject, note, level, count, marks, format, theme, qt.length ? qt : undefined, passage) }
+  const r = clean(await gemini(part ? [await pdfInput(part.b64), prompt] : [prompt]), kind === 'auto' ? 'worksheet' : kind)
+  if (format === 'reading') {
+    const ps = r.passage as { title?: unknown; text?: unknown } | undefined
+    if (!ps || typeof ps.text !== 'string' || ps.text.trim().length < 40) throw new UserError('لم يكتمل نص القراءة. أعد المحاولة.')
+    if (passage) ps.text = passage // نص المعلمة كما هو حرفيًا
+  }
   r.level = level
   if (format) r.format = format
   if (theme) r.theme = theme
@@ -321,7 +340,7 @@ async function generate(db: DB, b: Record<string, unknown>) {
   const { data, error } = await db.from('generated_materials').insert({
     textbook_id: book.id, lesson_id: b.lessonId ? Number(b.lessonId) : null, class_id: classId,
     subject_id: book.subject_id, grade_level: book.grade_level, kind: r.kind, title: r.title,
-    page_from: part.from - book.page_offset, page_to: part.to - book.page_offset, content: r,
+    page_from: part ? part.from - book.page_offset : null, page_to: part ? part.to - book.page_offset : null, content: r,
   }).select('*').single()
   if (error) throw new UserError('أُنشئت المادة لكن تعذّر حفظها.')
   return data

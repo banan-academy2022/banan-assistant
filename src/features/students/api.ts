@@ -37,6 +37,7 @@ export type Mode = 'live' | 'task'
 export interface Assignment {
   id: number; materialId: number; title: string; mode: Mode; classId: number | null; subjectId: number | null
   opensAt: string; closesAt: string | null; status: 'open' | 'closed'; showResults: boolean; createdBy: string | null; createdAt: string
+  timeLimit: number | null
   kind?: string
 }
 export interface Submission {
@@ -48,16 +49,16 @@ export interface Submission {
 const toA = (r: any): Assignment => ({
   id: r.id, materialId: r.material_id, title: r.title, mode: r.mode, classId: r.class_id, subjectId: r.subject_id,
   opensAt: r.opens_at, closesAt: r.closes_at, status: r.status, showResults: r.show_results, createdBy: r.created_by, createdAt: r.created_at,
-  kind: r.generated_materials?.kind,
+  timeLimit: r.time_limit_min ?? null, kind: r.generated_materials?.kind,
 })
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
 export const assignApi = {
-  async create(p: { materialId: number; title: string; mode: Mode; classId: number | null; subjectId: number | null; studentIds: number[]; opensAt: string; closesAt: string | null; showResults: boolean }) {
+  async create(p: { materialId: number; title: string; mode: Mode; classId: number | null; subjectId: number | null; studentIds: number[]; opensAt: string; closesAt: string | null; showResults: boolean; timeLimit?: number | null }) {
     const { data: u } = await sb().auth.getUser()
     const a = await q<{ id: number }>(sb().from('assignments').insert({
       material_id: p.materialId, title: p.title, mode: p.mode, class_id: p.classId, subject_id: p.subjectId,
-      opens_at: p.opensAt, closes_at: p.closesAt, show_results: p.showResults, created_by: u.user?.id,
+      opens_at: p.opensAt, closes_at: p.closesAt, show_results: p.showResults, time_limit_min: p.timeLimit ?? null, created_by: u.user?.id,
     }).select('id').single())
     try {
       await q(sb().from('assignment_students').insert(p.studentIds.map((s) => ({ assignment_id: a.id, student_id: s }))).select('assignment_id'))
@@ -76,6 +77,10 @@ export const assignApi = {
   async submissions(id: number): Promise<Submission[]> {
     const rows = await q<any[]>(sb().from('submissions').select('*').eq('assignment_id', id)) // eslint-disable-line @typescript-eslint/no-explicit-any
     return rows.map((r) => ({ studentId: r.student_id, startedAt: r.started_at, submittedAt: r.submitted_at, score: r.score, max: r.max_score, needsReview: r.needs_review, detail: r.detail, answers: r.answers }))
+  },
+  /** تسليم تلقائي لطالب انتهت مدته الشخصية دون أن يسلّم: تُصحَّح إجاباته المحفوظة */
+  async finalize(assignmentId: number, studentId: number, row: { answers: Record<string, unknown>; score: number; max_score: number; needs_review: boolean; detail: unknown }) {
+    await sb().from('submissions').update({ ...row, submitted_at: new Date().toISOString() }).eq('assignment_id', assignmentId).eq('student_id', studentId).is('submitted_at', null)
   },
   async setStatus(id: number, status: 'open' | 'closed') {
     await q(sb().from('assignments').update({ status, ...(status === 'closed' ? { closes_at: new Date().toISOString() } : { closes_at: null }) }).eq('id', id).select('id').single())

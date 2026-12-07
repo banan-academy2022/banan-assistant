@@ -139,8 +139,8 @@ export const materialsApi = {
     return (await q<unknown[]>(sb().from('generated_materials').select('*').eq('grade_level', gradeLevel).eq('subject_id', subjectId)
       .order('created_at', { ascending: false }).limit(60))).map(toMaterial)
   },
-  async generate(p: { textbookId: number; lessonId?: number | null; classId: number; pageFrom: number; pageTo: number; kind: MaterialKind | 'auto'; note?: string; difficulty?: Difficulty; questionCount?: number; totalMarks?: number; format?: string; theme?: string; game?: string; qtypes?: string[] }): Promise<Material> {
-    const pages = await pagesFor(p.textbookId, p.pageFrom, p.pageTo)
+  async generate(p: { textbookId: number; lessonId?: number | null; classId: number; pageFrom: number; pageTo: number; kind: MaterialKind | 'auto'; note?: string; difficulty?: Difficulty; questionCount?: number; totalMarks?: number; format?: string; theme?: string; game?: string; qtypes?: string[]; passage?: string }): Promise<Material> {
+    const pages = p.pageFrom > 0 ? await pagesFor(p.textbookId, p.pageFrom, p.pageTo) : null
     return toMaterial(await callAi({ action: 'generate', ...p, ...(pages ?? {}) }))
   },
   async revise(m: Material, request: string): Promise<Material> {

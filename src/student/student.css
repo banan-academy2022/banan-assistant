@@ -75,3 +75,8 @@ button{cursor:pointer}
 .sp-review .ok{background:#eef7f1;border-color:#2f8f5b}.sp-review .no{background:#fbefec;border-color:#c0563f}.sp-review .rv{background:#fdf6e6;border-color:#b7791f}
 .sp-result{background:radial-gradient(circle at 30% 10%,#2f8f5b,#0e5a3a)}
 @media(max-width:560px){.sp-mcols{grid-template-columns:1fr}}
+/* نص القراءة */
+.sp-passage{background:#fff;border-radius:22px;padding:20px 22px;box-shadow:0 6px 18px rgba(0,0,0,.08);border-inline-start:6px solid var(--g2);margin-bottom:14px}
+.sp-passage h2{margin:0 0 10px;color:var(--g1);font-size:24px;text-align:center}
+.sp-passage p{margin:0 0 10px;font-size:22px;line-height:2.05;text-indent:1.4em}
+.sp-showtext{width:100%;margin-bottom:10px}

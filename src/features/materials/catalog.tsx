@@ -5,7 +5,7 @@ export type Thumb =
   | 'quiz' | 'million' | 'island' | 'password' | 'mission' | 'menu' | 'boxes' | 'snakes' | 'memory' | 'misc'
   | 'board' | 'rules' | 'stations' | 'cmap' | 'mind' | 'summary' | 'info' | 'cards' | 'news' | 'mag' | 'fold' | 'cube'
   | 'comic' | 'story' | 'lab' | 'analogy' | 'evidence' | 'inquiry' | 'aid' | 'sheet' | 'exam' | 'kwiz' | 'steps' | 'shapes'
-  | 'divide' | 'garden' | 'shop' | 'train' | 'auto'
+  | 'divide' | 'garden' | 'shop' | 'train' | 'auto' | 'read'
 
 export interface CatalogItem {
   id: string
@@ -61,6 +61,7 @@ export const CATALOG: CatalogItem[] = [
   { id: 'p-class', cat: 'class', title: 'لعبة صفية', desc: 'قواعد وأدوات ونقاط وزمن', kind: 'print', format: 'classgame', thumb: 'rules' },
   { id: 'p-stations', cat: 'class', title: 'محطات تعلم', desc: '٤–٦ محطات وجدول تنقّل الفرق', kind: 'print', format: 'stations', thumb: 'stations' },
 
+  { id: 'reading', cat: 'assess', title: 'قراءة وفهم', desc: 'فقرة يقرأها الطالب وأسئلة عليها — من الكتاب أو تلصقها أنت', kind: 'quiz', format: 'reading', thumb: 'read' },
   { id: 'quiz', cat: 'assess', title: 'كويز', desc: 'ورقي أو على الشاشة — نموذجان', kind: 'quiz', thumb: 'kwiz' },
   { id: 'worksheet', cat: 'assess', title: 'ورقة عمل', desc: 'أسئلة متنوعة ونموذج إجابة', kind: 'worksheet', thumb: 'sheet' },
   { id: 'exam', cat: 'assess', title: 'امتحان', desc: 'عدد الأسئلة والعلامة من اختيارك', kind: 'exam', thumb: 'exam' },
@@ -133,6 +134,7 @@ const THUMBS: Record<Thumb, React.ReactNode> = {
   inquiry: <><rect x={18} y={10} width={70} height={60} rx={4} fill="#f3e3c3" stroke="#b88a3c" /><rect x={18} y={10} width={30} height={8} rx={2} fill="#e4c98f" />{T(53, 46, '؟', 26, '#8a5a00')}<circle cx={92} cy={52} r={12} fill="none" stroke={G} strokeWidth={3} /><line x1={100} y1={60} x2={110} y2={70} stroke={G} strokeWidth={4} /></>,
   sheet: <><rect x={22} y={4} width={76} height={72} rx={3} fill={W} stroke={L} /><rect x={28} y={9} width={64} height={9} rx={2} fill={P} stroke={G} />{[0, 1, 2].map((i) => <g key={i}><rect x={28} y={23 + i * 17} width={36} height={3} rx={1} fill={G} />{lines(28, 29 + i * 17, 64, 2, 5)}</g>)}</>,
   exam: <><rect x={22} y={4} width={76} height={72} rx={3} fill={W} stroke={L} /><rect x={28} y={9} width={64} height={11} rx={2} fill={G} />{T(80, 17, '/٢٠', 7, W)}{[0, 1, 2, 3].map((i) => <g key={i}><circle cx={88} cy={28 + i * 12} r={2.5} fill={G} />{lines(30, 27 + i * 12, 52, 1)}</g>)}</>,
+  read: <><rect x={8} y={8} width={62} height={64} rx={5} fill={W} stroke={G} strokeWidth={1.5} />{lines(14, 16, 50, 7, 7)}<rect x={76} y={12} width={38} height={12} rx={4} fill={G} />{[0, 1, 2].map((i) => <rect key={i} x={76} y={30 + i * 14} width={38} height={10} rx={4} fill={i === 1 ? '#7fe0a6' : P} stroke={L} />)}</>,
   kwiz: <><rect x={8} y={10} width={50} height={60} rx={3} fill={W} stroke={L} />{lines(13, 18, 40, 6, 7)}<rect x={64} y={10} width={50} height={60} rx={6} fill={G} />{[0, 1, 2].map((i) => <rect key={i} x={70} y={24 + i * 14} width={38} height={10} rx={4} fill={W} />)}</>,
 }
 
@@ -142,6 +144,7 @@ export function CatalogThumb({ id }: { id: Thumb }) {
 
 /** اسم المادة المحفوظة حسب نوعها الدقيق (مطبوعة أو لعبة محددة) */
 export function itemOf(content: Record<string, unknown>): CatalogItem | undefined {
+  if (content.format === 'reading') return CATALOG.find((c) => c.id === 'reading')
   if (content.kind === 'print') return CATALOG.find((c) => c.kind === 'print' && c.format === content.format)
   if (content.kind === 'game' && content.theme) return CATALOG.find((c) => c.theme === content.theme)
   if (content.kind === 'game' && content.startGame) return CATALOG.find((c) => c.game === content.startGame)

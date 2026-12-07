@@ -13,7 +13,7 @@ import type { AcademicData } from '../../pages/admin/shared'
 import { num } from '../../lib/dates'
 import { accountsApi, assignApi } from './api'
 import type { Account, Assignment, Credential, Mode, Submission } from './api'
-import { toQuestions } from './grade'
+import { grade, toQuestions } from './grade'
 import './students.css'
 
 const STUDENT_SITE = `${window.location.origin}/students`
@@ -34,6 +34,7 @@ export function SendToStudents({ material, onClose }: { material: { id: number; 
   const [opens, setOpens] = useState(localInput(new Date()))
   const [closes, setCloses] = useState(localInput(new Date(Date.now() + 2 * 86400000)))
   const [show, setShow] = useState(true)
+  const [limit, setLimit] = useState(material.content.format === 'reading' ? '15' : '')
   const [busy, setBusy] = useState(false)
   const nQ = useMemo(() => toQuestions(material.content).length, [material.content])
   const students = (d?.students ?? []).filter((s) => s.status === 'active' && s.classId === classId)
@@ -48,7 +49,7 @@ export function SendToStudents({ material, onClose }: { material: { id: number; 
       const now = new Date()
       const opensAt = mode === 'live' ? now.toISOString() : new Date(opens).toISOString()
       const closesAt = mode === 'live' ? new Date(now.getTime() + (Number(minutes) || 15) * 60000).toISOString() : new Date(closes).toISOString()
-      await assignApi.create({ materialId: material.id, title: material.title, mode, classId, subjectId: material.subjectId, studentIds: targets, opensAt, closesAt, showResults: show })
+      await assignApi.create({ materialId: material.id, title: material.title, mode, classId, subjectId: material.subjectId, studentIds: targets, opensAt, closesAt, showResults: show, timeLimit: mode === 'task' && Number(limit) > 0 ? Math.min(300, Math.round(Number(limit))) : null })
       toast.ok(mode === 'live' ? 'بدأ النشاط — يظهر الآن على أجهزة الطلاب' : 'أُرسلت المهمة للطلاب')
       setTimeout(onClose, 900)
     } catch (e) { toast.fail(e) } finally { setBusy(false) }
@@ -88,6 +89,9 @@ export function SendToStudents({ material, onClose }: { material: { id: number; 
             <div className="mg-range">
               <div className="field" style={{ width: 220 }}><label htmlFor="ss-o">يُفتح</label><input id="ss-o" className="input" type="datetime-local" value={opens} onChange={(e) => setOpens(e.target.value)} /></div>
               <div className="field" style={{ width: 220 }}><label htmlFor="ss-c">يُغلق</label><input id="ss-c" className="input" type="datetime-local" value={closes} onChange={(e) => setCloses(e.target.value)} /></div>
+              <div className="field" style={{ width: 220 }}><label htmlFor="ss-l">مدة الحل لكل طالب (دقائق)</label>
+                <input id="ss-l" className="input" type="number" min={1} max={300} inputMode="numeric" placeholder="بدون حد" value={limit} onChange={(e) => setLimit(e.target.value)} />
+                <small className="muted">اختياري: يبدأ العدّاد لحظة ما يفتح الطالب المهمة.</small></div>
             </div>
           )}
           <Checkbox checked={show} onChange={setShow} label="يرى الطالب علامته بعد التسليم" />
@@ -151,6 +155,7 @@ function Results({ a, d, onBack }: { a: Assignment; d: AcademicData; onBack: () 
   const [view, setView] = useState<'students' | 'questions'>('students')
   const [focus, setFocus] = useState<number | null>(null)
   const st = stateOf(cur)
+  const canEdit = cur.createdBy === user?.id || user?.role === 'admin' || user?.role === 'assistant'
   const load = async () => { try { setSubs(await assignApi.submissions(a.id)) } catch (e) { toast.fail(e) } }
   useEffect(() => {
     assignApi.targets(a.id).then(setTargets).catch(() => {})
@@ -160,12 +165,23 @@ function Results({ a, d, onBack }: { a: Assignment; d: AcademicData; onBack: () 
     return () => clearInterval(t)
   }, [a.id, st.id]) // eslint-disable-line react-hooks/exhaustive-deps
   const qs = useMemo(() => (content ? toQuestions(content) : []), [content])
-  const canEdit = cur.createdBy === user?.id || user?.role === 'admin' || user?.role === 'assistant'
+  // من انتهت مدته الشخصية ولم يسلّم: نصحّح ما حفظه تلقائيًا حتى تكتمل النتائج دون انتظار عودته
+  useEffect(() => {
+    if (!subs || !qs.length || !canEdit || cur.timeLimit == null) return
+    const late = subs.filter((s) => !s.submittedAt && Date.now() > Date.parse(s.startedAt) + cur.timeLimit! * 60000 + 120000)
+    if (!late.length) return
+    Promise.all(late.map((s) => { const g = grade(qs, s.answers ?? {}); return assignApi.finalize(a.id, s.studentId, { answers: s.answers ?? {}, score: g.score, max_score: g.max, needs_review: g.review, detail: g.detail }) }))
+      .then(load).catch(() => {})
+  }, [subs, qs]) // eslint-disable-line react-hooks/exhaustive-deps
   const byStudent = new Map((subs ?? []).map((s) => [s.studentId, s]))
   const done = (subs ?? []).filter((s) => s.submittedAt)
   const avg = done.length ? done.reduce((x, s) => x + (Number(s.score) / (Number(s.max) || 1)), 0) / done.length : 0
   const pct = (s: Submission) => Math.round((Number(s.score) / (Number(s.max) || 1)) * 100)
   const name = (id: number) => d.students.find((s) => s.id === id)?.fullName ?? '—'
+  const took = (s: Submission) => s.submittedAt ? Math.max(0, (Date.parse(s.submittedAt) - Date.parse(s.startedAt)) / 60000) : null
+  const mins = (m: number) => (m < 1 ? 'أقل من دقيقة' : `${num(Math.round(m))} د`)
+  const timeUp = (s: Submission) => !s.submittedAt && cur.timeLimit != null && Date.now() > Date.parse(s.startedAt) + cur.timeLimit * 60000 + 120000
+  const avgTook = done.length ? done.reduce((x, s) => x + (took(s) ?? 0), 0) / done.length : 0
 
   return (
     <div className="ss-res">
@@ -174,7 +190,7 @@ function Results({ a, d, onBack }: { a: Assignment; d: AcademicData; onBack: () 
         <h2>{cur.title}</h2>
         <div className="chips" style={{ alignItems: 'center' }}>
           <StatusBadge tone={st.tone}>{st.label}</StatusBadge>
-          <span className="muted">{cur.mode === 'live' ? 'في الحصة' : 'مهمة'} · يُغلق {fmt(cur.closesAt)}</span>
+          <span className="muted">{cur.mode === 'live' ? 'في الحصة' : 'مهمة'} · يُغلق {fmt(cur.closesAt)}{cur.timeLimit ? ` · ${num(cur.timeLimit)} دقيقة لكل طالب` : ''}</span>
           {canEdit && (st.id === 'open'
             ? <button type="button" className="btn btn-soft btn-sm" onClick={async () => { await assignApi.setStatus(a.id, 'closed'); setCur({ ...cur, status: 'closed', closesAt: new Date().toISOString() }) }}><XCircle size={16} /> إنهاء الآن</button>
             : <button type="button" className="btn btn-soft btn-sm" onClick={async () => { await assignApi.setStatus(a.id, 'open'); setCur({ ...cur, status: 'open', closesAt: null }) }}><RefreshCw size={16} /> إعادة فتح</button>)}
@@ -183,9 +199,9 @@ function Results({ a, d, onBack }: { a: Assignment; d: AcademicData; onBack: () 
       </div>
       <div className="ss-stats">
         <div><b>{num(done.length)}/{num(targets.length)}</b><small>سلّموا</small></div>
-        <div><b>{num((subs ?? []).filter((s) => !s.submittedAt).length)}</b><small>يحلّون الآن</small></div>
+        <div><b>{num((subs ?? []).filter((s) => !s.submittedAt && !timeUp(s)).length)}</b><small>يحلّون الآن</small></div>
         <div><b>{done.length ? num(Math.round(avg * 100)) + '٪' : '—'}</b><small>متوسط الصف</small></div>
-        <div><b>{num(done.filter((s) => s.needsReview).length)}</b><small>تحتاج تصحيحًا يدويًا</small></div>
+        <div><b>{done.length ? mins(avgTook) : '—'}</b><small>متوسط وقت الحل</small></div>
       </div>
       <Tabs tabs={[{ id: 'students', label: 'الطلاب' }, { id: 'questions', label: 'الأسئلة' }]} value={view} onChange={setView} />
       {view === 'students' ? (
@@ -196,8 +212,10 @@ function Results({ a, d, onBack }: { a: Assignment; d: AcademicData; onBack: () 
               <button type="button" key={id} className="ss-trow" onClick={() => s?.submittedAt && setFocus(id)}>
                 <span className="ss-name">{name(id)}</span>
                 {!s ? <span className="ss-st muted"><Circle size={15} /> لم يبدأ</span>
-                  : !s.submittedAt ? <span className="ss-st live"><Clock size={15} /> يحلّ الآن · {num(Object.keys(s.answers ?? {}).length)}/{num(qs.length)}</span>
-                  : <span className="ss-st"><CheckCircle2 size={15} /> {num(Number(s.score))}/{num(Number(s.max))} <i className={pct(s) >= 80 ? 'hi' : pct(s) >= 50 ? 'mid' : 'lo'}>{num(pct(s))}٪</i>{s.needsReview && <small> · يحتاج تصحيحًا</small>}</span>}
+                  : !s.submittedAt ? (timeUp(s)
+                    ? <span className="ss-st muted"><Clock size={15} /> انتهى وقته · جارٍ تصحيح ما حفظه ({num(Object.keys(s.answers ?? {}).length)}/{num(qs.length)})</span>
+                    : <span className="ss-st live"><Clock size={15} /> يحلّ الآن · {num(Object.keys(s.answers ?? {}).length)}/{num(qs.length)}</span>)
+                  : <span className="ss-st"><CheckCircle2 size={15} /> {num(Number(s.score))}/{num(Number(s.max))} <i className={pct(s) >= 80 ? 'hi' : pct(s) >= 50 ? 'mid' : 'lo'}>{num(pct(s))}٪</i><small> · ⏱ {mins(took(s) ?? 0)}</small>{s.needsReview && <small> · يحتاج تصحيحًا</small>}</span>}
               </button>
             )
           })}

@@ -15,6 +15,7 @@ m.forEach(([a,b])=>meta.appendChild(h("span","",a+b)));
 put(hd,r1,h("h1","",D.title||""),meta);pg.appendChild(hd);
 if(D.wordBox&&D.wordBox.length){const b=h("div","box");b.appendChild(h("b","","صندوق الكلمات"));const w=h("div","ws");D.wordBox.forEach(x=>w.appendChild(h("span","","• "+x)));b.appendChild(w);pg.appendChild(b)}
 if(D.instructions){const b=h("div","box");b.textContent=D.instructions;pg.appendChild(b)}
+if(D.passage&&D.passage.text){const b=h("div","psg");if(D.passage.title)b.appendChild(h("h3","",D.passage.title));String(D.passage.text).split(/\n+/).filter(Boolean).forEach(x=>b.appendChild(h("p","",x)));pg.appendChild(b)}
 // النموذج (ب): نفس الأسئلة بترتيب مختلف وخيارات مبدّلة
 const prep=(s)=>{
   if(!isB)return s;

@@ -226,6 +226,7 @@ function Maker({ books, classId, subjectName, manager, onCreated }: { books: Tex
   const pick = CATALOG.find((c) => c.id === pickId)!
   const kind: MaterialKind | 'auto' = pick.kind
   const [note, setNote] = useState('')
+  const [passage, setPassage] = useState('')
   const [level, setLevel] = useState<Difficulty>('normal')
   const [qCount, setQCount] = useState('')
   const [marks, setMarks] = useState('')
@@ -241,14 +242,17 @@ function Maker({ books, classId, subjectName, manager, onCreated }: { books: Tex
   const defMarks = kind === 'quiz' ? 10 : 20
   const lesson = lessons.find((l) => l.id === lessonId)
   const range = byPages ? { a: Number(from), b: Number(to || from) } : lesson ? { a: lesson.pageFrom, b: lesson.pageTo } : null
-  const valid = !!(book && range && range.a > 0 && range.b >= range.a)
+  const isReading = pick.format === 'reading'
+  const hasText = isReading && passage.trim().length >= 40
+  const pagesOk = !!(range && range.a > 0 && range.b >= range.a)
+  const valid = !!book && (pagesOk || hasText)
   const tooMany = !!range && range.b - range.a + 1 > 40
 
   const generate = async () => {
-    if (!valid || !book || !range) return
+    if (!valid || !book) return
     setBusy(true)
     try {
-      onCreated(await materialsApi.generate({ textbookId: book.id, lessonId: byPages ? null : lessonId, classId, pageFrom: range.a, pageTo: range.b, kind, format: pick.format, theme: pick.theme, game: pick.game, ...(askTypes ? { qtypes } : {}), note: note.trim(), difficulty: level, ...(graded ? { questionCount: Number(qCount) || defCount, totalMarks: Number(marks) || defMarks } : {}) }))
+      onCreated(await materialsApi.generate({ textbookId: book.id, lessonId: byPages ? null : lessonId, classId, pageFrom: pagesOk ? range!.a : 0, pageTo: pagesOk ? range!.b : 0, kind, format: pick.format, ...(isReading && hasText ? { passage: passage.trim() } : {}), theme: pick.theme, game: pick.game, ...(askTypes ? { qtypes } : {}), note: note.trim(), difficulty: level, ...(graded ? { questionCount: Number(qCount) || defCount, totalMarks: Number(marks) || defMarks } : {}) }))
     } catch (e) { toast.fail(e) } finally { setBusy(false) }
   }
 
@@ -372,6 +376,13 @@ function Maker({ books, classId, subjectName, manager, onCreated }: { books: Tex
                 {pick.game === 'millionaire' && <small className="muted">من سيربح المليون تستخدم أسئلة الاختيار وأكمل الفراغ فقط.</small>}
               </div>
             )}
+            {isReading && (
+              <div className="field" style={{ marginBottom: 12 }}>
+                <label htmlFor="mg-psg">نص القراءة (اختياري)</label>
+                <textarea id="mg-psg" className="input" rows={6} maxLength={6000} placeholder="الصق الفقرة هنا كما تريدها أن تظهر للطالب. أو اتركه فارغًا ليأخذ النظام النص من صفحات الكتاب المختارة كما هو." value={passage} onChange={(e) => setPassage(e.target.value)} style={{ resize: 'vertical', lineHeight: 1.9 }} />
+                <small className="muted">{hasText ? 'سيُبنى الكويز على هذا النص (لا حاجة لاختيار صفحات).' : 'بعد إنشائه أرسله للطلاب كـ«مهمة بوقت محدد» وحدّد مدة الحل لكل طالب.'}</small>
+              </div>
+            )}
             <b style={{ fontSize: 15 }}>المستوى</b>
             <div style={{ marginTop: 6 }}><Tabs tabs={LEVELS} value={level} onChange={setLevel} /></div>
             <div className="field" style={{ marginTop: 12 }}>
@@ -384,7 +395,7 @@ function Maker({ books, classId, subjectName, manager, onCreated }: { books: Tex
       <div className="mg-go" style={{ marginTop: 18 }}>
         <button type="button" className="btn btn-primary" disabled={!valid || busy} onClick={generate}><Wand2 size={18} /> {busy ? 'جارٍ الإنشاء…' : 'أنشئ المادة'}</button>
         {busy ? <span className="mg-wait"><span className="mg-spin" /> يقرأ النظام صفحات الدرس ويبني المادة… عادةً أقل من دقيقة.</span>
-          : !valid && <small className="muted">{byPages ? 'اكتب أرقام الصفحات.' : 'اختر الدرس.'}</small>}
+          : !valid && <small className="muted">{isReading ? 'اختر الدرس أو الصفحات، أو الصق نص القراءة.' : byPages ? 'اكتب أرقام الصفحات.' : 'اختر الدرس.'}</small>}
       </div>
       {picker && book && (
         <PagePicker book={book} from={range?.a || undefined} to={range?.b || undefined} onClose={() => setPicker(false)}

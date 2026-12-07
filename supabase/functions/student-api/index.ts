@@ -38,16 +38,17 @@ Deno.serve(async (req) => {
       const ids = (links ?? []).map((l) => l.assignment_id)
       if (!ids.length) return json([])
       const [{ data: as }, { data: subs }] = await Promise.all([
-        db.from('assignments').select('id, title, mode, opens_at, closes_at, status, show_results, subject_id, subjects(name), material_id, generated_materials(kind)').in('id', ids).order('created_at', { ascending: false }).limit(60),
-        db.from('submissions').select('assignment_id, submitted_at, score, max_score, needs_review').eq('student_id', sid).in('assignment_id', ids),
+        db.from('assignments').select('id, title, mode, opens_at, closes_at, status, show_results, time_limit_min, subject_id, subjects(name), material_id, generated_materials(kind)').in('id', ids).order('created_at', { ascending: false }).limit(60),
+        db.from('submissions').select('assignment_id, started_at, submitted_at, score, max_score, needs_review').eq('student_id', sid).in('assignment_id', ids),
       ])
       const now = Date.now()
       // deno-lint-ignore no-explicit-any
       return json((as ?? []).map((a: any) => {
         const s = (subs ?? []).find((x) => x.assignment_id === a.id)
-        const state = a.status === 'closed' || (a.closes_at && Date.parse(a.closes_at) + GRACE < now) ? 'closed' : Date.parse(a.opens_at) > now ? 'upcoming' : 'open'
+        const timeUp = !!(s && !s.submitted_at && a.time_limit_min && Date.parse(s.started_at) + a.time_limit_min * 60_000 + GRACE < now)
+        const state = a.status === 'closed' || timeUp || (a.closes_at && Date.parse(a.closes_at) + GRACE < now) ? 'closed' : Date.parse(a.opens_at) > now ? 'upcoming' : 'open'
         return {
-          id: a.id, title: a.title, mode: a.mode, opensAt: a.opens_at, closesAt: a.closes_at, state, subject: a.subjects?.name ?? '', kind: a.generated_materials?.kind,
+          id: a.id, title: a.title, mode: a.mode, opensAt: a.opens_at, closesAt: a.closes_at, timeLimit: a.time_limit_min ?? null, state, subject: a.subjects?.name ?? '', kind: a.generated_materials?.kind,
           submitted: !!s?.submitted_at, started: !!s, ...(s?.submitted_at && a.show_results ? { score: s.score, max: s.max_score, review: s.needs_review } : {}),
         }
       }))
@@ -59,33 +60,61 @@ Deno.serve(async (req) => {
     const { data: a } = await db.from('assignments').select('*, generated_materials(kind, content)').eq('id', aid).single()
     if (!a) throw new UserError('المهمة غير موجودة.')
     const now = Date.now()
-    const isOpen = a.status === 'open' && Date.parse(a.opens_at) <= now && (!a.closes_at || Date.parse(a.closes_at) + GRACE >= now)
     const content = a.generated_materials?.content ?? {}
     const qs = toQuestions(content)
-    const { data: sub } = await db.from('submissions').select('*').eq('assignment_id', aid).eq('student_id', sid).maybeSingle()
+    let { data: sub } = await db.from('submissions').select('*').eq('assignment_id', aid).eq('student_id', sid).maybeSingle()
+    // الموعد الشخصي: من لحظة فتح الطالب للمهمة + المدة، دون تجاوز موعد إغلاق المهمة
+    const personal = sub && a.time_limit_min ? Date.parse(sub.started_at) + a.time_limit_min * 60_000 : null
+    const deadline = [a.closes_at ? Date.parse(a.closes_at) : null, personal].filter((x): x is number => x != null)
+    const endsAt = deadline.length ? Math.min(...deadline) : null
+    const isOpen = a.status === 'open' && Date.parse(a.opens_at) <= now && (endsAt == null || endsAt + GRACE >= now)
+    // كشف الأسئلة وإجابات الطالب بعد إغلاق المهمة للجميع فقط (لا بعد انتهاء وقته الشخصي، حتى لا يطّلع عليها زملاؤه)
+    const allClosed = a.status === 'closed' || (!!a.closes_at && Date.parse(a.closes_at) + GRACE < now)
+    const finalize = async (answers: Record<string, unknown>) => {
+      const g = grade(qs, answers)
+      const row = { answers, score: g.score, max_score: g.max, needs_review: g.review, detail: g.detail, submitted_at: new Date().toISOString() }
+      const { data: saved, error } = sub
+        ? await db.from('submissions').update(row).eq('id', sub.id).is('submitted_at', null).select('*').maybeSingle()
+        : await db.from('submissions').insert({ assignment_id: aid, student_id: sid, ...row }).select('*').single()
+      if (error) throw new UserError('تعذّر حفظ التسليم، أعد المحاولة.')
+      if (!saved) { // سُلّمت للتو من جهاز آخر
+        const { data: again } = await db.from('submissions').select('*').eq('id', sub!.id).single()
+        return again
+      }
+      return saved
+    }
+    // انتهى وقته الشخصي ولم يسلّم: نصحّح ما حفظه تلقائيًا
+    if (sub && !sub.submitted_at && personal && personal + GRACE < now) sub = await finalize(sub.answers ?? {})
 
     const result = (s: Record<string, unknown>) => ({
       done: true, title: a.title, showResults: a.show_results,
       ...(a.show_results ? { score: s.score, max: s.max_score, review: s.needs_review, detail: s.detail } : {}),
       // بعد إغلاق المهمة يرى الطالب أسئلته مع ما أجابه وصحّته
-      ...(a.show_results && !isOpen ? { questions: publicQuestions(qs).map((q) => ({ ...q, items: undefined, right: undefined })), answers: s.answers } : {}),
+      ...(a.show_results && allClosed ? { questions: publicQuestions(qs).map((q) => ({ ...q, items: undefined, right: undefined })), answers: s.answers } : {}),
     })
 
     if (b.action === 'start') {
       if (sub?.submitted_at) return json(result(sub))
       if (!isOpen) throw new UserError(Date.parse(a.opens_at) > now ? 'لم تبدأ هذه المهمة بعد.' : 'انتهى وقت هذه المهمة.')
       if (!qs.length) throw new UserError('هذه المادة لا تحتوي أسئلة تُحل على الجهاز.')
-      if (!sub) await db.from('submissions').insert({ assignment_id: aid, student_id: sid })
+      let startedAt = sub?.started_at
+      if (!sub) {
+        const { data: ins } = await db.from('submissions').insert({ assignment_id: aid, student_id: sid }).select('started_at').single()
+        startedAt = ins?.started_at ?? new Date().toISOString()
+      }
+      const ends = [a.closes_at ? Date.parse(a.closes_at) : null, a.time_limit_min ? Date.parse(startedAt) + a.time_limit_min * 60_000 : null].filter((x): x is number => x != null)
+      const ps = content.passage && typeof content.passage === 'object' ? content.passage : null
       return json({
-        done: false, title: a.title, mode: a.mode, closesAt: a.closes_at, kind: a.generated_materials?.kind,
+        done: false, title: a.title, mode: a.mode, closesAt: ends.length ? new Date(Math.min(...ends)).toISOString() : null, kind: a.generated_materials?.kind,
         theme: content.theme ?? null, questions: publicQuestions(qs), saved: sub?.answers ?? {},
+        passage: ps ? { title: String(ps.title ?? ''), text: String(ps.text ?? '') } : null, fresh: !sub,
       })
     }
 
     if (b.action === 'save') { // حفظ مؤقت أثناء الحل حتى لا تضيع الإجابات
       if (!isOpen || sub?.submitted_at) return json({ ok: false })
       const answers = typeof b.answers === 'object' && b.answers ? b.answers : {}
-      await db.from('submissions').update({ answers }).eq('assignment_id', aid).eq('student_id', sid)
+      await db.from('submissions').update({ answers }).eq('assignment_id', aid).eq('student_id', sid).is('submitted_at', null)
       return json({ ok: true })
     }
 
@@ -93,13 +122,7 @@ Deno.serve(async (req) => {
       if (sub?.submitted_at) return json(result(sub))
       if (!isOpen) throw new UserError('انتهى وقت هذه المهمة.')
       const answers = typeof b.answers === 'object' && b.answers ? b.answers : {}
-      const g = grade(qs, answers)
-      const row = { answers, score: g.score, max_score: g.max, needs_review: g.review, detail: g.detail, submitted_at: new Date().toISOString() }
-      const { data: saved, error } = sub
-        ? await db.from('submissions').update(row).eq('id', sub.id).select('*').single()
-        : await db.from('submissions').insert({ assignment_id: aid, student_id: sid, ...row }).select('*').single()
-      if (error) throw new UserError('تعذّر حفظ التسليم، أعد المحاولة.')
-      return json(result(saved))
+      return json(result(await finalize(answers)))
     }
 
     if (b.action === 'result') {

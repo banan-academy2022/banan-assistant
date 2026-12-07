@@ -40,9 +40,9 @@ function tone(f: number, d: number, delay = 0, type: OscillatorType = 'triangle'
 const SND = { tap: () => tone(880, 0.06, 0, 'sine'), win: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.3, i * 0.12)) }
 
 interface Me { id: number; name: string; className: string; username: string }
-interface Item { id: number; title: string; mode: 'live' | 'task'; opensAt: string; closesAt: string | null; state: 'open' | 'upcoming' | 'closed'; subject: string; kind: string; submitted: boolean; started: boolean; score?: number; max?: number; review?: boolean }
+interface Item { id: number; title: string; mode: 'live' | 'task'; opensAt: string; closesAt: string | null; timeLimit: number | null; state: 'open' | 'upcoming' | 'closed'; subject: string; kind: string; submitted: boolean; started: boolean; score?: number; max?: number; review?: boolean }
 interface PQ { id: string; type: 'mcq' | 'tf' | 'fill' | 'text' | 'order' | 'match' | 'short'; q: string; options?: string[]; items?: string[]; left?: string[]; right?: string[]; points: number; section?: string; stage?: string }
-interface Started { done: false; title: string; mode: 'live' | 'task'; closesAt: string | null; questions: PQ[]; saved: Record<string, unknown> }
+interface Started { done: false; title: string; mode: 'live' | 'task'; closesAt: string | null; questions: PQ[]; saved: Record<string, unknown>; passage: { title: string; text: string } | null; fresh: boolean }
 interface Result { done: true; title: string; showResults: boolean; score?: number; max?: number; review?: boolean; detail?: Record<string, { ok: boolean | null }>; questions?: PQ[]; answers?: Record<string, unknown> }
 
 export default function StudentApp() {
@@ -90,6 +90,9 @@ function Home() {
   const [items, setItems] = useState<Item[] | null>(null)
   const [err, setErr] = useState('')
   const [open, setOpen] = useState<Item | null>(null)
+  const [ask, setAsk] = useState<Item | null>(null)
+  // مهمة بمدة شخصية: ننبّه الطالب قبل أول فتح لأن العدّاد يبدأ فورًا
+  const go = (i: Item) => { SND.tap(); if (i.timeLimit && !i.started && !i.submitted) setAsk(i); else setOpen(i) }
   const load = useCallback(async () => {
     try { const l = await api<Item[]>({ action: 'list' }); setItems(l); setErr('') } catch (e) { setErr(e instanceof Error ? e.message : String(e)) }
   }, [])
@@ -100,6 +103,16 @@ function Home() {
     return () => clearInterval(t)
   }, [load])
   if (open) return <Player item={open} onExit={() => { setOpen(null); load() }} />
+  if (ask) return (
+    <div className="sp-app sp-result"><main className="sp-main"><div className="sp-card center">
+      <div className="sp-big">⏱️</div>
+      <h1>{ask.title}</h1>
+      <p>عندك <b>{N(ask.timeLimit!)} دقيقة</b> للحل، والوقت يبدأ <b>لحظة ما تضغط «ابدأ»</b> ولا يتوقف حتى لو خرجت.</p>
+      <p>تأكد أنك جاهز ومعك وقت كافٍ.</p>
+      <div className="sp-nav"><button type="button" className="sp-btn ghost" onClick={() => setAsk(null)}>ليس الآن</button>
+        <button type="button" className="sp-btn gold" onClick={() => { const i = ask; setAsk(null); setOpen(i) }}>ابدأ</button></div>
+    </div></main></div>
+  )
   const live = (items ?? []).filter((i) => i.state === 'open' && i.mode === 'live' && !i.submitted)
   const todo = (items ?? []).filter((i) => i.state !== 'closed' && !i.submitted && !(i.mode === 'live' && i.state === 'open'))
   const done = (items ?? []).filter((i) => i.submitted || i.state === 'closed')
@@ -118,7 +131,7 @@ function Home() {
               <section>
                 <h2>🔴 الآن في الحصة</h2>
                 {live.map((i) => (
-                  <button key={i.id} type="button" className="sp-live" onClick={() => { SND.tap(); setOpen(i) }}>
+                  <button key={i.id} type="button" className="sp-live" onClick={() => go(i)}>
                     <span className="sp-pulse" /><b>{i.title}</b><small>{i.subject} — اضغط لتبدأ</small>
                   </button>
                 ))}
@@ -127,9 +140,9 @@ function Home() {
             <section>
               <h2>📚 مهامي</h2>
               {!todo.length ? <p className="sp-empty">لا توجد مهام الآن. أحسنت! 🌟</p> : todo.map((i) => (
-                <button key={i.id} type="button" className="sp-task" disabled={i.state === 'upcoming'} onClick={() => { SND.tap(); setOpen(i) }}>
+                <button key={i.id} type="button" className="sp-task" disabled={i.state === 'upcoming'} onClick={() => go(i)}>
                   <span className="sp-ic">{i.kind === 'game' ? '🎮' : i.kind === 'exam' ? '📝' : i.kind === 'quiz' ? '⚡' : '📄'}</span>
-                  <span className="sp-tx"><b>{i.title}</b><small>{i.subject}{i.state === 'upcoming' ? ` · تبدأ ${when(i.opensAt)}` : i.closesAt ? ` · آخر موعد ${when(i.closesAt)}` : ''}</small></span>
+                  <span className="sp-tx"><b>{i.title}</b><small>{i.subject}{i.state === 'upcoming' ? ` · تبدأ ${when(i.opensAt)}` : i.closesAt ? ` · آخر موعد ${when(i.closesAt)}` : ''}{i.timeLimit ? ` · ⏱ ${N(i.timeLimit)} دقيقة من لحظة الفتح` : ''}</small></span>
                   <span className="sp-go">{i.state === 'upcoming' ? '⏳' : i.started ? 'أكمل' : 'ابدأ'}</span>
                 </button>
               ))}
@@ -138,7 +151,7 @@ function Home() {
               <section>
                 <h2>⭐ نتائجي</h2>
                 {done.map((i) => (
-                  <button key={i.id} type="button" className="sp-task done" onClick={() => i.submitted && setOpen(i)} disabled={!i.submitted}>
+                  <button key={i.id} type="button" className="sp-task done" onClick={() => (i.submitted || i.started) && setOpen(i)} disabled={!i.submitted && !i.started}>
                     <span className="sp-ic">{i.submitted ? '✅' : '⌛'}</span>
                     <span className="sp-tx"><b>{i.title}</b><small>{i.subject}{!i.submitted ? ' · لم تُسلَّم' : ''}</small></span>
                     {i.score != null && <span className="sp-score">{N(i.score)}/{N(i.max ?? 0)}{i.review ? '*' : ''}</span>}
@@ -161,10 +174,12 @@ function Player({ item, onExit }: { item: Item; onExit: () => void }) {
   const [i, setI] = useState(0)
   const [busy, setBusy] = useState(false)
   const [left, setLeft] = useState<number | null>(null)
+  const [reading, setReading] = useState(false)
+  const [showText, setShowText] = useState(false)
   const saveT = useRef<number | undefined>(undefined)
   useEffect(() => {
     api<Started | Result>({ action: item.submitted ? 'result' : 'start', assignmentId: item.id })
-      .then((d) => { setData(d); if (!d.done) setAns(d.saved ?? {}) }).catch((e) => setErr(e.message))
+      .then((d) => { setData(d); if (!d.done) { setAns(d.saved ?? {}); if (d.passage && d.fresh) setReading(true) } }).catch((e) => setErr(e.message))
   }, [item])
   const submit = useCallback(async (auto = false) => {
     if (busy) return
@@ -191,16 +206,38 @@ function Player({ item, onExit }: { item: Item; onExit: () => void }) {
   if (data.done) return <ResultView r={data} onExit={onExit} />
   const qs = data.questions
   const q = qs[i]
+  const clock = left != null && <span className={'sp-time' + (left < 60 ? ' low' : '')}>⏱ {N(Math.floor(left / 60))}:{String(left % 60).padStart(2, '0').replace(/\d/g, (d) => '٠١٢٣٤٥٦٧٨٩'[+d])}</span>
+  const passage = data.passage && (
+    <article className="sp-passage">
+      {data.passage.title && <h2>{data.passage.title}</h2>}
+      {data.passage.text.split(/\n+/).filter(Boolean).map((p, k) => <p key={k}>{p}</p>)}
+    </article>
+  )
+  if (reading) return (
+    <div className="sp-app sp-play">
+      <header className="sp-top">
+        <button type="button" className="sp-out" onClick={onExit}>→ خروج</button>
+        <div><b>{data.title}</b><small>اقرأ النص جيدًا</small></div>
+        {clock}
+      </header>
+      <main className="sp-main">
+        {passage}
+        <button type="button" className="sp-btn gold" onClick={() => { SND.tap(); setReading(false) }}>قرأت النص — ابدأ الأسئلة</button>
+      </main>
+    </div>
+  )
   const answered = qs.filter((x) => isAnswered(x, ans[x.id])).length
   return (
     <div className="sp-app sp-play">
       <header className="sp-top">
         <button type="button" className="sp-out" onClick={onExit}>→ خروج</button>
         <div><b>{data.title}</b><small>{data.mode === 'live' ? 'نشاط الحصة' : 'مهمة'} · سؤال {N(i + 1)} من {N(qs.length)}</small></div>
-        {left != null && <span className={'sp-time' + (left < 60 ? ' low' : '')}>⏱ {N(Math.floor(left / 60))}:{String(left % 60).padStart(2, '0').replace(/\d/g, (d) => '٠١٢٣٤٥٦٧٨٩'[+d])}</span>}
+        {clock}
       </header>
       <div className="sp-prog"><i style={{ width: `${(answered / qs.length) * 100}%` }} /></div>
       <main className="sp-main">
+        {data.passage && <button type="button" className="sp-btn ghost sp-showtext" onClick={() => setShowText((v) => !v)}>{showText ? 'أخفِ النص ▲' : '📖 ارجع للنص ▼'}</button>}
+        {showText && passage}
         <div className="sp-q">
           {q.stage && <span className="sp-stage">{q.stage}</span>}
           {q.section && <small>{q.section}</small>}
