@@ -79,7 +79,7 @@
 .pp-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
 .pp-hint { font-weight: 700; color: var(--green-800); }
 .pp-jump .input { width: 140px; }
-.pp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; max-height: min(62vh, 640px); overflow: auto; padding: 4px; background: var(--ivory-deep, #f4f1e8); border-radius: var(--r); }
+.pp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; max-height: min(calc(100dvh - 280px), 640px); min-height: 220px; overflow: auto; padding: 4px; background: var(--ivory-deep, #f4f1e8); border-radius: var(--r); }
 .dialog:has(.pp) { width: min(1100px, 96vw); max-width: none; }
 .pp-page { background: var(--white); border: 2px solid var(--line); border-radius: 10px; overflow: hidden; transition: border-color .15s; align-self: start; }
 .pp-page.in { border-color: var(--green-600); background: var(--green-50); }
@@ -98,3 +98,8 @@
 .pp-zoom-in .pp-canvas canvas { position: static; height: auto; }
 .pp-zoom-bar { display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; }
 @media (max-width: 520px) { .pp-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+.pp-load { position: absolute; inset: 0; display: grid; place-items: center; color: var(--ink-3); font-weight: 700; background: repeating-linear-gradient(135deg, #f7f9f7, #f7f9f7 10px, #eef3ef 10px, #eef3ef 20px); }
+.pp-fix { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; justify-content: center; font-size: 14px; background: var(--ivory-deep, #f4f1e8); border-radius: 10px; padding: 8px; }
+.pp-fix .input { width: 90px; }
+.dialog:has(.pp) .dialog-body { padding-bottom: 12px; }

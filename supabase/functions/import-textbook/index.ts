@@ -1,15 +1,12 @@
 // أداة مؤقتة: استيراد كتب مجلد Drive إلى مكتبة الكتب برمز لمرة واحدة (جدول import_tokens)، ثم استخراج الدروس.
 // تُحذف بعد انتهاء الاستيراد.
 import { createClient } from 'npm:@supabase/supabase-js@2'
-import { PDFDocument } from 'npm:pdf-lib@1.17.1'
-import { encodeBase64 } from 'jsr:@std/encoding@1/base64'
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 }
-const MAX_PAGES = 14
 class UserError extends Error {}
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } })
@@ -68,34 +65,19 @@ async function getBook(db: DB, id: number) {
   if (error || !data) throw new UserError('الكتاب غير موجود')
   return data
 }
-async function loadPdf(db: DB, path: string) {
-  const { data, error } = await db.storage.from('textbooks').download(path)
-  if (error || !data) throw new UserError('تعذّر فتح ملف الكتاب.')
-  return await PDFDocument.load(await data.arrayBuffer(), { ignoreEncryption: true })
-}
-
-async function slice(src: PDFDocument, from: number, to: number) {
-  const n = src.getPageCount()
-  const a = Math.max(1, Math.min(n, from)), b = Math.max(a, Math.min(n, to, a + MAX_PAGES - 1))
-  const out = await PDFDocument.create()
-  const pages = await out.copyPages(src, Array.from({ length: b - a + 1 }, (_, i) => a - 1 + i))
-  pages.forEach((p) => out.addPage(p))
-  return { b64: encodeBase64(await out.save()), from: a, to: b }
-}
-
 // يجرّب النموذج الأساسي ثم نموذجًا أخف عند الازدحام، ضمن مهلة إجمالية أقل من حد الدالة
 async function gemini(parts: unknown[]) {
   const key = Deno.env.get('GEMINI_API_KEY')
   if (!key) throw new UserError('لم يُضبط مفتاح Gemini بعد في إعدادات النظام.')
   const models = [...new Set([Deno.env.get('GEMINI_MODEL') || 'gemini-flash-latest', 'gemini-flash-lite-latest', 'gemini-2.5-flash'])]
-  const deadline = Date.now() + 115_000
+  const deadline = Date.now() + 140_000
   let last: 'busy' | 'quota' | 'timeout' | 'other' = 'other'
   for (const [mi, model] of models.entries()) {
     for (let attempt = 0; attempt < 2; attempt++) {
       const left = deadline - Date.now()
       if (left < 12_000) break
       const ctl = new AbortController()
-      const timer = setTimeout(() => ctl.abort(), Math.min(left - 2_000, mi === 0 ? 45_000 : 70_000))
+      const timer = setTimeout(() => ctl.abort(), Math.min(left - 2_000, mi === 0 ? 95_000 : 70_000))
       try {
         const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
           method: 'POST', signal: ctl.signal,
@@ -125,22 +107,50 @@ async function gemini(parts: unknown[]) {
     : 'لم تكتمل المادة. أعد المحاولة، ويفضَّل بعدد صفحات أقل.')
 }
 
-const pdfPart = (b64: string) => ({ inline_data: { mime_type: 'application/pdf', data: b64 } })
 
 // ---------- استخراج الدروس من الفهرس ----------
+// يُرفع الكتاب كاملًا إلى Gemini Files بالبث (دون تحليل الملف داخل الدالة) ثم يُقرأ الفهرس وفرق الترقيم.
+async function uploadBook(db: DB, path: string) {
+  const key = Deno.env.get('GEMINI_API_KEY')!
+  const { data: s, error } = await db.storage.from('textbooks').createSignedUrl(path, 600)
+  if (error || !s) throw new UserError('signed url')
+  const src = await fetch(s.signedUrl)
+  if (!src.ok || !src.body) throw new UserError('storage ' + src.status)
+  const size = Number(src.headers.get('content-length'))
+  const start = await fetch('https://generativelanguage.googleapis.com/upload/v1beta/files', {
+    method: 'POST',
+    headers: { 'x-goog-api-key': key, 'X-Goog-Upload-Protocol': 'resumable', 'X-Goog-Upload-Command': 'start',
+      'X-Goog-Upload-Header-Content-Length': String(size), 'X-Goog-Upload-Header-Content-Type': 'application/pdf', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ file: { display_name: 'book' } }),
+  })
+  const url = start.headers.get('x-goog-upload-url')
+  if (!url) throw new UserError('upload start ' + start.status)
+  // @ts-ignore: البث مدعوم في Deno
+  const up = await fetch(url, { method: 'POST', headers: { 'Content-Length': String(size), 'X-Goog-Upload-Offset': '0', 'X-Goog-Upload-Command': 'upload, finalize' }, body: src.body, duplex: 'half' })
+  let f = (await up.json())?.file
+  if (!f?.uri) throw new UserError('upload ' + up.status)
+  for (let i = 0; i < 30 && f.state === 'PROCESSING'; i++) {
+    await new Promise((r) => setTimeout(r, 2000))
+    f = await (await fetch(`https://generativelanguage.googleapis.com/v1beta/${f.name}`, { headers: { 'x-goog-api-key': key } })).json()
+  }
+  if (f.state && f.state !== 'ACTIVE') throw new UserError('file ' + f.state)
+  return f.uri as string
+}
+
 async function extractLessons(db: DB, id: number) {
   const book = await getBook(db, id)
-  const pdf = await loadPdf(db, book.storage_path)
-  const total = pdf.getPageCount()
-  const head = await slice(pdf, 1, Math.min(14, total))
+  const uri = await uploadBook(db, book.storage_path)
   try {
-    const r = await gemini([pdfPart(head.b64), { text: `These are the first pages of an Arabic school textbook (PDF has ${total} pages).
-Find the table of contents (الفهرس / المحتويات) and return JSON only:
-{"page_offset": integer, "lessons":[{"unit":"اسم الوحدة","title":"اسم الدرس","page_from":printed start page,"page_to":printed end page}]}
-- Use the PRINTED page numbers from the table of contents.
-- page_to of a lesson = (start page of the next lesson) - 1; for the last lesson use the last printed page you can infer.
-- page_offset = (PDF page index, 1-based) - (printed page number), estimated from any of these pages that shows a printed page number. Use 0 if unknown.
-- Keep Arabic titles exactly as written. If there is no table of contents, return {"page_offset":0,"lessons":[]}.` }])
+    const r = await gemini([{ file_data: { mime_type: 'application/pdf', file_uri: uri } }, { text: `This PDF is a complete Arabic school textbook.
+Return JSON only:
+{"page_count": total number of pages in this PDF file,
+ "page_offset": integer,
+ "lessons":[{"unit":"اسم الوحدة","title":"اسم الدرس","page_from":printed start page,"page_to":printed end page}]}
+- page_offset = (position of a page inside this PDF file, counting the first PDF page as 1) minus (the page number printed on that page).
+  Determine it carefully from at least three different pages that show a printed page number (one near the start, one in the middle, one near the end) and make sure they agree. If the printed numbering uses Arabic-Indic digits, read them correctly.
+- lessons come from the table of contents (الفهرس / المحتويات), using the PRINTED page numbers. page_to = (start page of the next lesson) - 1; for the last lesson use the last printed page.
+- Keep Arabic titles exactly as written. If there is no table of contents, return an empty lessons list but still give page_count and page_offset.` }])
+    const total = Math.max(0, Math.round(Number(r.page_count) || 0)) || null
     const lessons = (Array.isArray(r.lessons) ? r.lessons : [])
       .map((l: Record<string, unknown>, i: number) => ({
         textbook_id: id, unit: l.unit ? String(l.unit).slice(0, 200) : null, title: String(l.title ?? '').slice(0, 300),
@@ -154,13 +164,14 @@ Find the table of contents (الفهرس / المحتويات) and return JSON o
     }
     const offset = Number.isFinite(Number(r.page_offset)) ? Math.round(Number(r.page_offset)) : 0
     await db.from('textbooks').update({ page_count: total, page_offset: offset, lessons_status: lessons.length ? 'ready' : 'failed' }).eq('id', id)
+    await db.from('import_log').insert({ ref: 'lessons', textbook_id: id, info: { count: lessons.length, total, offset } })
     return { count: lessons.length, pageCount: total, pageOffset: offset }
   } catch (e) {
-    await db.from('textbooks').update({ page_count: total, lessons_status: 'failed' }).eq('id', id)
+    await db.from('textbooks').update({ lessons_status: 'failed' }).eq('id', id)
+    await db.from('import_log').insert({ ref: 'lessons-error', textbook_id: id, info: { error: e instanceof Error ? e.message : String(e) } })
     throw e
   }
 }
-
 
 // ---------- Drive والملفات المضغوطة ----------
 const dl = (id: string) => `https://drive.usercontent.google.com/download?id=${id}&export=download&confirm=t`

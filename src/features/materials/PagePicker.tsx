@@ -26,10 +26,11 @@ function openDoc(path: string) {
   return docs.get(path)!
 }
 
-function PageThumb({ doc, index, width, onReady }: { doc: any; index: number; width: number; onReady?: () => void }) {
+function PageThumb({ doc, index, width, onReady, label }: { doc: any; index: number; width: number; onReady?: () => void; label?: string }) {
   const ref = useRef<HTMLCanvasElement>(null)
   const box = useRef<HTMLDivElement>(null)
   const [seen, setSeen] = useState(false)
+  const [done, setDone] = useState(false)
   useEffect(() => {
     const el = box.current
     if (!el) return
@@ -48,18 +49,21 @@ function PageThumb({ doc, index, width, onReady }: { doc: any; index: number; wi
       const c = ref.current
       c.width = vp.width; c.height = vp.height
       task = p.render({ canvasContext: c.getContext('2d'), viewport: vp })
-      task.promise.then(() => onReady?.()).catch(() => {})
+      task.promise.then(() => { if (!dead) setDone(true); onReady?.() }).catch(() => {})
     })
     return () => { dead = true; task?.cancel?.() }
   }, [seen, doc, index, width]) // eslint-disable-line react-hooks/exhaustive-deps
-  return <div ref={box} className="pp-canvas"><canvas ref={ref} /></div>
+  return <div ref={box} className={'pp-canvas' + (done ? ' done' : '')}><canvas ref={ref} />{!done && <span className="pp-load">{label}</span>}</div>
 }
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
-export function PagePicker({ book, from, to, onPick, onClose }: {
+export function PagePicker({ book, from, to, onPick, onClose, canFix, onOffset }: {
   book: Textbook; from?: number; to?: number; onPick: (from: number, to: number) => void; onClose: () => void
+  canFix?: boolean; onOffset?: (offset: number) => void
 }) {
-  const off = book.pageOffset || 0
+  const [off, setOff] = useState(book.pageOffset || 0)
+  const [fixVal, setFixVal] = useState('')
+  const [fixMsg, setFixMsg] = useState('')
   // نعمل داخليًا بأرقام صفحات الملف
   const [a, setA] = useState<number | null>(from ? from + off : null)
   const [b, setB] = useState<number | null>(to ? to + off : null)
@@ -102,7 +106,7 @@ export function PagePicker({ book, from, to, onPick, onClose }: {
               return (
                 <div key={i} data-p={i} className={'pp-page' + (inR ? ' in' : '') + (i === lo ? ' start' : '') + (i === hi && b != null ? ' end' : '')}>
                   <button type="button" className="pp-hit" onClick={() => tap(i)} aria-label={label(i)}>
-                    <PageThumb doc={doc} index={i} width={150} />
+                    <PageThumb doc={doc} index={i} width={150} label={label(i)} />
                     {i === lo && <span className="pp-tag">البداية</span>}
                     {i === hi && b != null && i !== lo && <span className="pp-tag end">النهاية</span>}
                   </button>
@@ -133,6 +137,20 @@ export function PagePicker({ book, from, to, onPick, onClose }: {
               <button type="button" className="icon-btn" aria-label="إغلاق" onClick={() => setZoom(null)}><X size={18} /></button>
             </div>
             <PageThumb key={zoom} doc={doc} index={zoom} width={Math.max(260, Math.min(760, window.innerWidth - 40, (window.innerHeight - 170) / 1.41))} />
+            {canFix && (
+              <form className="pp-fix" onSubmit={async (e) => {
+                e.preventDefault()
+                const n = Number(fixVal)
+                if (!n) return
+                const o = zoom - n
+                try { await booksApi.update(book.id, { pageOffset: o }); setOff(o); onOffset?.(o); setFixMsg('تم تصحيح ترقيم الكتاب كله.'); setFixVal('') } catch { setFixMsg('تعذّر الحفظ.') }
+              }}>
+                <label htmlFor="pp-fix">الرقم المطبوع على هذه الصفحة:</label>
+                <input id="pp-fix" className="input" type="number" inputMode="numeric" min={1} value={fixVal} onChange={(e) => setFixVal(e.target.value)} />
+                <button type="submit" className="btn btn-soft" disabled={!fixVal}>صحّح الترقيم</button>
+                {fixMsg && <small className="muted">{fixMsg}</small>}
+              </form>
+            )}
             <div className="pp-zoom-bar">
               <button type="button" className="btn btn-primary" onClick={() => { tap(zoom); setZoom(null) }}>{a == null || b != null ? 'اجعلها صفحة البداية' : 'اجعلها صفحة النهاية'}</button>
             </div>

@@ -175,7 +175,7 @@ function Workspace({ d, classId, subjectId, manager, reload }: { d: MgData; clas
         : !books.length ? <EmptyState icon={LibraryIcon} title="لم تُرفع كتب لهذه المادة بعد"
             text={manager ? 'ارفع كتاب المادة أولًا من تبويب «الكتب والدروس».' : 'تُرفع الكتب من الإدارة. تواصلي معها لإضافة كتاب المادة.'}
             action={manager ? <button type="button" className="btn btn-primary" onClick={() => setTab('books')}><Upload size={18} /> رفع الكتاب</button> : undefined} />
-        : <Maker books={books} classId={classId} subjectName={sub.name} onCreated={(m) => { setHistory((h) => [m, ...h]); setOpen(m) }} />)}
+        : <Maker books={books} classId={classId} subjectName={sub.name} manager={manager} onCreated={(m) => { setHistory((h) => [m, ...h]); setOpen(m) }} />)}
 
       {tab === 'saved' && (!history.length ? <EmptyState icon={FileText} title="لا توجد مواد محفوظة بعد" text="كل مادة تُنشأ لهذه المادة تظهر هنا لكِ ولزميلاتك." /> : (
         <Panel title={`مواد ${cls.name} — ${sub.name}`}>
@@ -208,7 +208,7 @@ function Workspace({ d, classId, subjectId, manager, reload }: { d: MgData; clas
 }
 
 /* ================= إنشاء مادة ================= */
-function Maker({ books, classId, subjectName, onCreated }: { books: Textbook[]; classId: number; subjectName: string; onCreated: (m: Material) => void }) {
+function Maker({ books, classId, subjectName, manager, onCreated }: { books: Textbook[]; classId: number; subjectName: string; manager: boolean; onCreated: (m: Material) => void }) {
   const toast = useToast()
   const [bookId, setBookId] = useState<number | null>(null)
   const book = books.find((b) => b.id === bookId) ?? books[0]
@@ -372,6 +372,7 @@ function Maker({ books, classId, subjectName, onCreated }: { books: Textbook[]; 
       </div>
       {picker && book && (
         <PagePicker book={book} from={range?.a || undefined} to={range?.b || undefined} onClose={() => setPicker(false)}
+          canFix={manager} onOffset={(o) => { book.pageOffset = o }}
           onPick={(a, b) => {
             // إن طابقت صفحات الدرس المختار نبقيه، وإلا ننتقل لوضع الصفحات بالأرقام المختارة
             if (!(lesson && !byPages && lesson.pageFrom === a && lesson.pageTo === b)) { setByPages(true); setLessonId(null) }
