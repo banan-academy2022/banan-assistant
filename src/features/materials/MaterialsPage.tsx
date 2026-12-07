@@ -240,15 +240,16 @@ function Maker({ books, classId, subjectName, manager, onCreated }: { books: Tex
   useEffect(() => { setLessonId(null); setLessons([]); if (book) lessonsApi.list([book.id]).then((l) => { setLessons(l); setByPages(!l.length) }).catch(() => setByPages(true)) }, [book?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const graded = kind === 'exam' || kind === 'quiz'
-  const defCount = kind === 'quiz' ? 8 : 12
+  const defCount = pick.format === 'dictation' ? 6 : kind === 'quiz' ? 8 : 12
   const defMarks = kind === 'quiz' ? 10 : 20
   const lesson = lessons.find((l) => l.id === lessonId)
   const range = byPages ? { a: Number(from), b: Number(to || from) } : lesson ? { a: lesson.pageFrom, b: lesson.pageTo } : null
   const isReading = pick.format === 'reading'
+  const isLang = pick.format === 'dictation' || pick.format === 'wordorder'
   const hasText = isReading && rd.src === 'paste' && passage.trim().length >= 40
   const pagesOk = !!(range && range.a > 0 && range.b >= range.a)
-  const needPages = !isReading || rd.src === 'book'
-  const valid = !!book && (isReading ? (rd.src === 'book' ? pagesOk : rd.src === 'paste' ? hasText : rd.topic.trim().length >= 2) : pagesOk)
+  const needPages = isLang ? rd.src !== 'ai' : !isReading || rd.src === 'book'
+  const valid = !!book && (isLang ? (rd.src === 'ai' ? rd.topic.trim().length >= 2 : pagesOk) : isReading ? (rd.src === 'book' ? pagesOk : rd.src === 'paste' ? hasText : rd.topic.trim().length >= 2) : pagesOk)
   const tooMany = !!range && range.b - range.a + 1 > 60
 
   const generate = async () => {
@@ -256,6 +257,7 @@ function Maker({ books, classId, subjectName, manager, onCreated }: { books: Tex
     setBusy(true)
     try {
       onCreated(await materialsApi.generate({ textbookId: book.id, lessonId: byPages ? null : lessonId, classId, pageFrom: needPages && pagesOk ? range!.a : 0, pageTo: needPages && pagesOk ? range!.b : 0, kind, format: pick.format,
+        ...(isLang ? { passageSrc: rd.src === 'ai' ? 'ai' : 'book', topic: rd.topic.trim() } : {}),
         ...(isReading ? { passageSrc: rd.src, passage: rd.src === 'paste' ? passage.trim() : '', topic: rd.topic.trim(), textType: rd.textType, lines: Number(rd.lines) || 8, goals: rd.goals, extract: rd.extract.trim() } : {}), theme: pick.theme, game: pick.game, ...(askTypes ? { qtypes } : {}), note: note.trim(), difficulty: level, ...(graded ? { questionCount: Number(qCount) || defCount, totalMarks: Number(marks) || defMarks } : {}) }))
     } catch (e) { toast.fail(e) } finally { setBusy(false) }
   }
@@ -380,6 +382,15 @@ function Maker({ books, classId, subjectName, manager, onCreated }: { books: Tex
                 {pick.game === 'millionaire' && <small className="muted">من سيربح المليون تستخدم أسئلة الاختيار وأكمل الفراغ فقط.</small>}
               </div>
             )}
+            {isLang && (
+              <div className="mg-read">
+                <Tabs tabs={[{ id: 'book', label: 'من صفحات الدرس' }, { id: 'ai', label: 'حسب مهارة أحدّدها' }]} value={rd.src === 'ai' ? 'ai' : 'book'} onChange={(v) => setR({ src: v as typeof rd.src })} />
+                <div className="field"><label htmlFor="mg-sk">{rd.src === 'ai' ? 'المهارة أو الموضوع' : 'المهارة المطلوبة (اختياري)'}</label>
+                  <input id="mg-sk" className="input" value={rd.topic} maxLength={200} onChange={(e) => setR({ topic: e.target.value })}
+                    placeholder={pick.format === 'dictation' ? 'مثال: الهمزة المتوسطة، التاء المربوطة والمفتوحة، اللام الشمسية والقمرية' : 'مثال: جمل فيها حروف جر، الجملة الاسمية'} />
+                  <small className="muted">{pick.format === 'dictation' ? 'يسمع الطالب كل جملة بصوت جهازه (زر «استمع» و«ببطء») ويكتبها، وتُحسب العلامة بعدد الكلمات الصحيحة. في النسخة المطبوعة تقرأ المعلّمة الجمل من مفتاح الإجابة.' : 'تظهر الكلمات مبعثرة ويلمسها الطالب بالترتيب الصحيح.'}</small></div>
+              </div>
+            )}
             {isReading && (
               <div className="mg-read">
                 <Tabs tabs={[{ id: 'book', label: 'من الكتاب' }, { id: 'ai', label: 'اكتب لي نصًا' }, { id: 'paste', label: 'ألصق نصًا' }]} value={rd.src} onChange={(v) => setR({ src: v as typeof rd.src })} />
@@ -423,7 +434,7 @@ function Maker({ books, classId, subjectName, manager, onCreated }: { books: Tex
       <div className="mg-go" style={{ marginTop: 18 }}>
         <button type="button" className="btn btn-primary" disabled={!valid || busy} onClick={generate}><Wand2 size={18} /> {busy ? 'جارٍ الإنشاء…' : 'أنشئ المادة'}</button>
         {busy ? <span className="mg-wait"><span className="mg-spin" /> يقرأ النظام صفحات الدرس ويبني المادة… عادةً أقل من دقيقة.</span>
-          : !valid && <small className="muted">{isReading ? (rd.src === 'book' ? 'اختر الدرس أو الصفحات.' : rd.src === 'ai' ? 'اكتب موضوع النص.' : 'الصق النص (سطرين على الأقل).') : byPages ? 'اكتب أرقام الصفحات.' : 'اختر الدرس.'}</small>}
+          : !valid && <small className="muted">{isLang ? (rd.src !== 'ai' ? 'اختر الدرس أو الصفحات.' : 'اكتب المهارة المطلوبة.') : isReading ? (rd.src === 'book' ? 'اختر الدرس أو الصفحات.' : rd.src === 'ai' ? 'اكتب موضوع النص.' : 'الصق النص (سطرين على الأقل).') : byPages ? 'اكتب أرقام الصفحات.' : 'اختر الدرس.'}</small>}
       </div>
       {picker && book && (
         <PagePicker book={book} from={range?.a || undefined} to={range?.b || undefined} onClose={() => setPicker(false)}

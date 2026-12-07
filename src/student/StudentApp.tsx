@@ -41,7 +41,7 @@ const SND = { tap: () => tone(880, 0.06, 0, 'sine'), win: () => [523, 659, 784, 
 
 interface Me { id: number; name: string; className: string; username: string }
 interface Item { id: number; title: string; mode: 'live' | 'task'; opensAt: string; closesAt: string | null; timeLimit: number | null; state: 'open' | 'upcoming' | 'closed'; subject: string; kind: string; submitted: boolean; started: boolean; score?: number; max?: number; review?: boolean }
-interface PQ { id: string; type: 'mcq' | 'tf' | 'fill' | 'text' | 'order' | 'match' | 'short' | 'pick'; q: string; options?: string[]; items?: string[]; left?: string[]; right?: string[]; points: number; section?: string; stage?: string }
+interface PQ { id: string; type: 'mcq' | 'tf' | 'fill' | 'text' | 'order' | 'match' | 'short' | 'pick' | 'dict'; say?: string; q: string; options?: string[]; items?: string[]; left?: string[]; right?: string[]; points: number; section?: string; stage?: string }
 interface Started { done: false; title: string; mode: 'live' | 'task'; closesAt: string | null; questions: PQ[]; saved: Record<string, unknown>; passage: { title: string; text: string } | null; fresh: boolean }
 interface Result { done: true; title: string; showResults: boolean; score?: number; max?: number; review?: boolean; detail?: Record<string, { ok: boolean | null }>; questions?: PQ[]; answers?: Record<string, unknown> }
 
@@ -206,7 +206,7 @@ function Player({ item, onExit }: { item: Item; onExit: () => void }) {
   if (data.done) return <ResultView r={data} onExit={onExit} />
   const qs = data.questions
   const q = qs[i]
-  const clock = left != null && <span className={'sp-time' + (left < 60 ? ' low' : '')}>⏱ {N(Math.floor(left / 60))}:{String(left % 60).padStart(2, '0').replace(/\d/g, (d) => '٠١٢٣٤٥٦٧٨٩'[+d])}</span>
+  const clock = left != null && left < 3 * 3600 && <span className={'sp-time' + (left < 60 ? ' low' : '')}>⏱ {N(Math.floor(left / 60))}:{String(left % 60).padStart(2, '0').replace(/\d/g, (d) => '٠١٢٣٤٥٦٧٨٩'[+d])}</span>
   const passage = data.passage && (
     <article className="sp-passage">
       {data.passage.title && <h2>{data.passage.title}</h2>}
@@ -267,6 +267,7 @@ function isAnswered(q: PQ, v: unknown) {
 
 function Answer({ q, v, set, text }: { q: PQ; v: unknown; set: (v: unknown) => void; text: string }) {
   if (q.type === 'pick') return <Pick text={text} v={typeof v === 'string' ? v : ''} set={set} />
+  if (q.type === 'dict') return <Dict key={q.id} say={q.say ?? ''} v={typeof v === 'string' ? v : ''} set={set} />
   if (q.type === 'mcq' || q.type === 'fill') return (
     <div className="sp-opts">{q.options!.map((o, k) => <button key={k} type="button" className={v === k ? 'sel' : ''} onClick={() => set(k)}>{o}</button>)}</div>
   )
@@ -278,6 +279,46 @@ function Answer({ q, v, set, text }: { q: PQ; v: unknown; set: (v: unknown) => v
   if (q.type === 'order') return <Order items={q.items!} v={Array.isArray(v) ? (v as string[]) : []} set={set} />
   if (q.type === 'match') return <Match left={q.left!} right={q.right!} v={Array.isArray(v) ? (v as string[]) : []} set={set} />
   return null
+}
+
+/** الإملاء: يسمع الطالب الجملة بصوت الجهاز ويكتبها */
+function arVoice() { try { return window.speechSynthesis?.getVoices().find((x) => x.lang?.toLowerCase().startsWith('ar')) ?? null } catch { return null } }
+function Dict({ say, v, set }: { say: string; v: string; set: (v: unknown) => void }) {
+  const [ok, setOk] = useState<boolean | null>(() => (window.speechSynthesis ? (arVoice() ? true : null) : false))
+  const [times, setTimes] = useState(0)
+  useEffect(() => {
+    const ss = window.speechSynthesis
+    if (!ss) return
+    const check = () => setOk(!!arVoice())
+    ss.addEventListener?.('voiceschanged', check)
+    const t = setTimeout(check, 1500) // بعض الأجهزة تحمّل الأصوات متأخرة
+    return () => { ss.removeEventListener?.('voiceschanged', check); clearTimeout(t); ss.cancel() }
+  }, [])
+  const speak = (rate: number) => {
+    const ss = window.speechSynthesis
+    if (!ss) return
+    ss.cancel()
+    const u = new SpeechSynthesisUtterance(say)
+    u.lang = 'ar-SA'
+    const voice = arVoice()
+    if (voice) u.voice = voice
+    u.rate = rate
+    ss.speak(u)
+    setTimes((n) => n + 1)
+  }
+  return (
+    <div className="sp-dict">
+      {ok === false
+        ? <p className="sp-hint">جهازك لا يدعم النطق بالعربية. اطلب من المعلّمة أن تقرأ الجملة لك، ثم اكتبها.</p>
+        : <div className="sp-listen">
+            <button type="button" className="sp-btn gold" onClick={() => speak(0.85)}>🔊 استمع</button>
+            <button type="button" className="sp-btn ghost" onClick={() => speak(0.55)}>🐢 ببطء</button>
+            {times > 0 && <small>استمعت {N(times)} {times === 1 ? 'مرة' : 'مرات'}</small>}
+          </div>}
+      <textarea className="sp-in sp-dict-in" rows={2} dir="rtl" lang="ar" autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false}
+        value={v} onChange={(e) => set(e.target.value)} placeholder="اكتب الجملة هنا" />
+    </div>
+  )
 }
 
 /** «اضغط على الكلمة في النص»: كل كلمة في النص زر */

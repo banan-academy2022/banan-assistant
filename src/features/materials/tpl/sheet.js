@@ -45,6 +45,8 @@ const keys=[];
       if(s.type==="mcq"){li.appendChild(h("div","",it.q));const o=h("div","ops");(it.options||[]).forEach((x,k)=>{const sp=h("span","",x);sp.dataset.l=LET[k];o.appendChild(sp)});li.appendChild(o);kl.push((ii+1)+") "+LET[it.answer]+" — "+(it.options||[])[it.answer])}
       else if(s.type==="tf"){li.appendChild(h("span","",it.q));li.appendChild(h("span","tf","(      )"));kl.push((ii+1)+") "+(it.answer?"صح":"خطأ")+(it.fix?" — "+it.fix:""))}
       else if(s.type==="fill"){li.appendChild(h("span","",it.q));kl.push((ii+1)+") "+it.answer)}
+      else if(s.type==="dict"){li.appendChild(h("div","ln"));kl.push((ii+1)+") "+(it.answer||""))}
+      else if(s.type==="order"){const w=[].concat(it.items||[]);const sh=w.slice().reverse();if(sh.length>2)sh.push(sh.shift());li.appendChild(h("span","",(it.q||"رتّب الكلمات")+":  "+sh.join("  /  ")));li.appendChild(h("div","ln"));kl.push((ii+1)+") "+w.join(" "))}
       else if(s.type==="pick"){li.appendChild(h("span","",it.q.replace(/^اضغط (في النص )?على/,"استخرج من النص")+" "));li.appendChild(h("span","",".................."));kl.push((ii+1)+") "+[].concat(it.answer||[]).join(" أو "))}
       else{li.appendChild(h("div","",it.q));for(let k=0;k<(it.lines||2);k++)li.appendChild(h("div","ln"));kl.push((ii+1)+") "+(it.answer||""))}
       ol.appendChild(li)});

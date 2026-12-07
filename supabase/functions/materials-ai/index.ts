@@ -241,7 +241,7 @@ COMMON: {"kind":"aid|game|worksheet|exam|quiz|print","title":"…","subject":"�
 worksheet: + {"instructions":"short note to the student (optional)","wordBox":["new words from the lesson"],"sections":[SECTION…]} (4–6 sections, varied types)
 exam: + {"duration":"…","sections":[SECTION with integer "marks"…]} (varied section types, graded from easy to hard)
 quiz: + {"duration":"10 دقائق","sections":[SECTION with integer "marks"…]} (a quick quiz: 2–3 sections of mcq/tf/fill only, short questions)
-SECTION: {"type":"mcq|tf|fill|match|short|pick","title":"…","instructions":"…","marks":0,"items":[…]}
+SECTION: {"type":"mcq|tf|fill|match|short|pick|dict|order","title":"…","instructions":"…","marks":0,"items":[…]}
   mcq item {"q":"…","options":["4 options"],"answer":indexFrom0}; tf item {"q":"…","answer":true|false,"fix":"correction if false"};
   fill item {"q":"sentence with ________ blank","answer":"…"}; short item {"q":"…","answer":"model answer","lines":2};
   a match section uses "pairs":[{"a":"…","b":"…"}] (4–6 pairs) instead of items.
@@ -300,6 +300,19 @@ Use section types mcq, tf, fill and "pick". A "pick" section asks the student to
 ${r.extract ? `The teacher wants these extraction tasks (use "pick" items for them): ${r.extract}.` : 'Include one pick section with 2–4 items suited to the grade (vocabulary or simple grammar from the passage).'}
 Do not repeat the whole passage inside the questions.`
 
+/* إملاء وترتيب كلمات: من مفردات الصفحات أو حسب مهارة يحددها المعلم */
+type LangSpec = { src: 'book' | 'ai'; skill: string }
+const DICTATION = (l: LangSpec, count: number) => `DICTATION TASK (إملاء). Use ONE section of type "dict" with EXACTLY ${count} items:
+  dict item {"say":"the sentence WITH FULL diacritics (تشكيل كامل) so a text-to-speech voice reads it correctly","answer":"the SAME sentence without diacritics, in perfect spelling, with its punctuation"}
+Sentences of 4–9 words suited to the grade, clear and meaningful, graded from easy to harder.${l.skill ? ` Focus on this spelling skill: ${l.skill} (each sentence must contain at least one word that tests it).` : ''}
+${l.src === 'book' ? 'Use the vocabulary and topics of the attached pages.' : 'Write original sentences (no textbook attached).'}
+Do not add other sections. Set "title" to a short dictation title.`
+const WORDORDER = (l: LangSpec, count: number) => `WORD-ORDER TASK (رتّب الكلمات). Use ONE section of type "order" with EXACTLY ${count} items:
+  order item {"q":"رتّب الكلمات لتكوّن جملة مفيدة","items":["the words of ONE correct sentence, in the CORRECT order, one word per entry, no punctuation"]}
+Each sentence 4–8 words, suited to the grade, and with ONLY ONE natural correct order (avoid sentences whose words can be validly rearranged).${l.skill ? ` Focus: ${l.skill}.` : ''}
+${l.src === 'book' ? 'Use sentences built from the attached pages.' : 'Write original sentences (no textbook attached).'}
+Do not add other sections.`
+
 const THEMES: Record<string, string> = {
   steps: 'MATH THEME «حلّ المسائل خطوة بخطوة»: write 5 short word problems. For EACH problem add 4 mcq questions in order with "stage": «أفهم» (what is asked/given), «أخطّط» (choose the operation), «أحلّ» (the result with units), «أتحقّق» (check). Repeat the problem text at the start of each question. Put all 20 in one level named «المسائل». Give each a "hint" and an "explain".',
   shapes: 'MATH THEME «محقق الأشكال»: questions about the geometric shapes in the lesson: identify, classify, match with everyday objects, properties (sides, vertices). Each question has a "hint" and an "explain".',
@@ -309,9 +322,9 @@ const THEMES: Record<string, string> = {
   train: 'MATH THEME «قطار الأعداد»: missing numbers in a sequence of train carriages (show as «٣ ← ٤ ← ؟ ← ٦»), ordering numbers and comparing two numbers, within the lesson number range. Each has "hint" and "explain".',
 }
 
-function rules(kind: string, grade: string, subject: string, note: string, level: string, count: number, marks: number, format = '', theme = '', qtypes: string[] = ['mcq', 'tf', 'fill'], read: ReadSpec | null = null) {
+function rules(kind: string, grade: string, subject: string, note: string, level: string, count: number, marks: number, format = '', theme = '', qtypes: string[] = ['mcq', 'tf', 'fill'], read: ReadSpec | null = null, lang: LangSpec | null = null) {
   return `You are an expert Palestinian primary-school teacher and instructional designer at "أكاديمية بنان الإبداعية".
-${read && read.src !== 'book' ? 'Build the material strictly from the reading passage (see READING COMPREHENSION TASK).' : 'Build classroom material strictly from the attached textbook pages. Do not add content that is not in these pages.'}
+${read && read.src !== 'book' ? 'Build the material strictly from the reading passage (see READING COMPREHENSION TASK).' : lang?.src === 'ai' ? 'No textbook pages are attached; write original content as described below.' : 'Build classroom material strictly from the attached textbook pages. Do not add content that is not in these pages.'}
 Write in clear Modern Standard Arabic (الفصحى) suited to the students' age. Keep the book's terms, examples and digit style.
 Every answer must be correct and unambiguous; mcq has exactly one correct option; vary answer positions.
 Subject: ${subject}. Grade: ${grade}.
@@ -320,6 +333,7 @@ ${LEVELS[level] ?? LEVELS.normal}
 ${kind === 'exam' || kind === 'quiz' ? `Write EXACTLY ${count} questions in total (each item and each match pair counts as one question). The section "marks" must add up to EXACTLY ${marks}. Suggest a suitable "duration".` : ''}
 ${kind === 'print' ? `Format: "${format}". ${FORMATS[format] ?? ''}` : ''}
 ${read ? READING(read, grade) : ''}
+${lang && format === 'dictation' ? DICTATION(lang, count) : lang && format === 'wordorder' ? WORDORDER(lang, count) : ''}
 ${kind === 'game' && theme ? `${THEMES[theme] ?? ''} Question objects may include "stage","hint","explain".` : ''}
 ${kind === 'game' && !theme ? `Question types to use (mix them across levels, use ONLY these): ${qtypes.join(', ')}.` : ''}
 ${note ? `Teacher's note (follow it): ${note}` : ''}
@@ -402,7 +416,10 @@ async function generate(db: DB, b: Record<string, unknown>) {
   const from = Number(b.pageFrom), to = Number(b.pageTo)
   const format0 = String(b.format ?? '')
   const read = kind === 'quiz' && format0 === 'reading' ? readSpec(b) : null
-  const noPages = !!read && read.src !== 'book'
+  const isLang = kind === 'quiz' && (format0 === 'dictation' || format0 === 'wordorder')
+  const lang: LangSpec | null = isLang ? { src: b.passageSrc === 'ai' ? 'ai' : 'book', skill: String(b.topic ?? '').replace(/\s+/g, ' ').trim().slice(0, 200) } : null
+  if (lang?.src === 'ai' && lang.skill.length < 2) throw new UserError('اكتب المهارة أو الموضوع المطلوب.')
+  const noPages = (!!read && read.src !== 'book') || lang?.src === 'ai'
   if (!noPages && (!from || !to || to < from)) throw new UserError('حدّد الصفحات بشكل صحيح.')
   const part = noPages ? null : clientPages(b) ?? await slice(await loadPdf(db, book.storage_path), from + book.page_offset, to + book.page_offset)
   const ctx = await context(db, book, classId)
@@ -410,12 +427,12 @@ async function generate(db: DB, b: Record<string, unknown>) {
   const level = ['easy', 'normal', 'hard'].includes(String(b.difficulty)) ? String(b.difficulty) : 'normal'
   const count = Math.min(40, Math.max(3, Math.round(Number(b.questionCount) || (kind === 'quiz' ? 8 : 12))))
   const marks = Math.min(100, Math.max(1, Math.round(Number(b.totalMarks) || (kind === 'quiz' ? 10 : 20))))
-  const format = kind === 'print' && FORMATS[String(b.format)] ? String(b.format) : kind === 'quiz' && format0 === 'reading' ? 'reading' : ''
+  const format = kind === 'print' && FORMATS[String(b.format)] ? String(b.format) : kind === 'quiz' && ['reading', 'dictation', 'wordorder'].includes(format0) ? format0 : ''
   if (kind === 'print' && !format) throw new UserError('نوع المطبوعة غير معروف.')
   const theme = kind === 'game' && THEMES[String(b.theme)] ? String(b.theme) : ''
   const startGame = kind === 'game' && /^[a-z]{3,12}$/.test(String(b.game ?? '')) ? String(b.game) : ''
   const qt = Array.isArray(b.qtypes) ? (b.qtypes as unknown[]).map(String).filter((x) => ['mcq', 'tf', 'fill', 'order'].includes(x)) : []
-  const prompt = { text: rules(kind, ctx.grade, ctx.subject, note, level, count, marks, format, theme, qt.length ? qt : undefined, read) }
+  const prompt = { text: rules(kind, ctx.grade, ctx.subject, note, level, count, marks, format, theme, qt.length ? qt : undefined, read, lang) }
   const pdf = part ? await pdfInput(part) : null
   const r = clean(await gemini(pdf ? [pdf, prompt] : [prompt], Number(b.deadline) || undefined), kind === 'auto' ? 'worksheet' : kind)
   if (format === 'reading') {
@@ -423,6 +440,16 @@ async function generate(db: DB, b: Record<string, unknown>) {
     if (!ps || typeof ps.text !== 'string' || ps.text.trim().length < 40) throw new UserError('لم يكتمل نص القراءة. أعد المحاولة.')
     if (read?.src === 'paste') ps.text = read.passage // نص المعلمة كما هو حرفيًا
     checkPicks(r.sections as Record<string, unknown>[], String(ps.text))
+  }
+  if (lang) { // نُبقي القسم المطلوب فقط ونتأكد من صلاحية كل بند
+    const want = format === 'dictation' ? 'dict' : 'order'
+    const secs = (Array.isArray(r.sections) ? r.sections : []) as Record<string, unknown>[]
+    const items = secs.filter((x) => x.type === want).flatMap((x) => (Array.isArray(x.items) ? x.items : []) as Record<string, unknown>[])
+      .filter((it) => want === 'dict' ? typeof it.say === 'string' && typeof it.answer === 'string' && String(it.answer).trim().split(/\s+/).length >= 2
+        : Array.isArray(it.items) && (it.items as unknown[]).length >= 3)
+      .map((it) => want === 'order' ? { ...it, items: (it.items as unknown[]).map((w) => String(w).replace(/[.،,؟?!:؛]/g, '').trim()).filter(Boolean) } : it)
+    if (!items.length) throw new UserError('جاءت المادة ناقصة. أعد المحاولة.')
+    r.sections = [{ type: want, title: format === 'dictation' ? 'اكتب ما تسمعه' : 'رتّب الكلمات', marks, items }]
   }
   r.level = level
   if (format) r.format = format

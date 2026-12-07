@@ -7,7 +7,8 @@
 // deno-lint-ignore no-explicit-any
 type Any = any
 export interface Q {
-  id: string; type: 'mcq' | 'tf' | 'fill' | 'text' | 'order' | 'match' | 'short' | 'pick'
+  id: string; type: 'mcq' | 'tf' | 'fill' | 'text' | 'order' | 'match' | 'short' | 'pick' | 'dict'
+  say?: string
   q: string; options?: string[]; items?: string[]; left?: string[]; right?: string[]
   answer?: unknown; points: number; section?: string; stage?: string
 }
@@ -36,6 +37,8 @@ export function toQuestions(c: Any): Q[] {
         else if (s.type === 'tf') out.push({ id, type: 'tf', q: it.q, answer: !!it.answer, points: each, section: sec })
         else if (s.type === 'fill') out.push({ id, type: 'text', q: it.q, answer: String(it.answer ?? ''), points: each, section: sec })
         else if (s.type === 'pick') out.push({ id, type: 'pick', q: it.q, answer: (Array.isArray(it.answer) ? it.answer : [it.answer]).map(String), points: each, section: sec })
+        else if (s.type === 'dict' && it.answer) out.push({ id, type: 'dict', q: 'اكتب ما تسمعه', say: String(it.say ?? it.answer), answer: String(it.answer), points: each, section: sec })
+        else if (s.type === 'order' && Array.isArray(it.items) && it.items.length >= 2) out.push({ id, type: 'order', q: it.q || 'رتّب الكلمات لتكوّن جملة مفيدة', items: it.items.map(String), answer: it.items.map(String), points: each, section: sec })
         else if (s.type === 'short') out.push({ id, type: 'short', q: it.q, answer: String(it.answer ?? ''), points: each, section: sec })
       })
     })
@@ -59,6 +62,7 @@ export function publicQuestions(qs: Q[]) {
     id: q.id, type: q.type, q: q.q, points: q.points, section: q.section, stage: q.stage,
     ...(q.options ? { options: q.options } : {}),
     ...(q.type === 'order' ? { items: shuffle(q.items!) } : {}),
+    ...(q.type === 'dict' ? { say: q.say } : {}),
     ...(q.type === 'match' ? { left: q.left, right: shuffle(q.right!) } : {}),
   }))
 }
@@ -77,6 +81,15 @@ export function grade(qs: Q[], answers: Record<string, unknown>) {
       const g = norm(a).replace(/\s+/g, '')
       ok = !!g && (q.answer as string[]).some((x) => { const n = norm(x).replace(/\s+/g, ''); return n === g || (core(x).length >= 2 && core(x) === core(a)) })
     }
+    else if (q.type === 'dict') { // الإملاء: علامة جزئية بعدد الكلمات المكتوبة صحيحة وبترتيبها (الهمزات والتاء والألف تُحسب)
+      const words = (x: unknown) => String(x ?? '').normalize('NFKC').replace(/[\u064B-\u0652\u0670\u0640]/g, '').replace(/[^\p{L}\p{N}\s]/gu, ' ').trim().split(/\s+/).filter(Boolean)
+      const e = words(q.answer), g = words(a)
+      const L = Array.from({ length: e.length + 1 }, () => new Array(g.length + 1).fill(0))
+      for (let i = 1; i <= e.length; i++) for (let j = 1; j <= g.length; j++) L[i][j] = e[i - 1] === g[j - 1] ? L[i - 1][j - 1] + 1 : Math.max(L[i - 1][j], L[i][j - 1])
+      const frac = e.length ? L[e.length][g.length] / Math.max(e.length, g.length) : 0
+      got = frac * q.points
+      ok = frac === 1
+    }
     else if (q.type === 'order') ok = Array.isArray(a) && a.length === q.items!.length && a.every((x, i) => String(x) === q.items![i])
     else if (q.type === 'match') {
       const right = q.answer as string[]
@@ -84,7 +97,7 @@ export function grade(qs: Q[], answers: Record<string, unknown>) {
       got = (hits / right.length) * q.points
       ok = hits === right.length
     } else if (q.type === 'short') { ok = null; review = true }
-    if (q.type !== 'match') got = ok ? q.points : 0
+    if (q.type !== 'match' && q.type !== 'dict') got = ok ? q.points : 0
     if (q.type !== 'short') { score += got; max += q.points } else max += q.points
     detail[q.id] = { ok, got: Math.round(got * 100) / 100, of: q.points }
   }
