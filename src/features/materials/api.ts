@@ -117,7 +117,7 @@ export const materialsApi = {
     return (await q<unknown[]>(sb().from('generated_materials').select('*').eq('grade_level', gradeLevel).eq('subject_id', subjectId)
       .order('created_at', { ascending: false }).limit(60))).map(toMaterial)
   },
-  async generate(p: { textbookId: number; lessonId?: number | null; classId: number; pageFrom: number; pageTo: number; kind: MaterialKind | 'auto'; note?: string; difficulty?: Difficulty; questionCount?: number; totalMarks?: number }): Promise<Material> {
+  async generate(p: { textbookId: number; lessonId?: number | null; classId: number; pageFrom: number; pageTo: number; kind: MaterialKind | 'auto'; note?: string; difficulty?: Difficulty; questionCount?: number; totalMarks?: number; format?: string; theme?: string; game?: string }): Promise<Material> {
     return toMaterial(await callAi({ action: 'generate', ...p }))
   },
   async revise(id: number, request: string): Promise<Material> {

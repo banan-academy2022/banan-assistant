@@ -2,8 +2,7 @@
  * مولّد المواد — المعلمة تختار الصف ← الكتاب ← الدرس ← نوع المادة، والنظام يبني المادة من صفحات الكتاب.
  * الإدارة ترفع كتب كل صف ومادة مرة واحدة من تبويب «مكتبة الكتب».
  */
-import { BookOpen, ChevronLeft, ClipboardCheck, Download, ExternalLink, FileText, Gamepad2, Library as LibraryIcon, Presentation, School, Sparkles, Trash2, Upload, Wand2, Zap } from 'lucide-react'
-import type { LucideIcon } from 'lucide-react'
+import { BookOpen, ChevronLeft, Download, ExternalLink, FileText, Library as LibraryIcon, School, Trash2, Upload, Users, User, Wand2 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useAuth } from '../../auth/AuthContext'
 import { Checkbox, ConfirmDialog, Dialog, EmptyState, ErrorMessage, LoadingState, Notice, PageHeader, Panel, Row, SelectField, StatusBadge, Tabs } from '../../components/ui'
@@ -13,17 +12,10 @@ import { formatLongDate, num } from '../../lib/dates'
 import { BOOK_KIND_LABEL, booksApi, lessonsApi, materialsApi } from './api'
 import type { BookKind, Difficulty, Lesson, Material, Textbook } from './api'
 import { EXAM_LABEL, KIND_LABEL, buildMaterialDoc } from './templates'
+import { CATALOG, CATS, CatalogThumb, itemOf } from './catalog'
 import type { ExamType, MaterialKind } from './templates'
 import './materials.css'
 
-const KINDS: { id: MaterialKind | 'auto'; label: string; hint: string; icon: LucideIcon }[] = [
-  { id: 'auto', label: 'اقتراح تلقائي', hint: 'النظام يختار الأنسب للدرس', icon: Sparkles },
-  { id: 'aid', label: 'عرض تفاعلي', hint: 'شرائح شرح لشاشة الصف', icon: Presentation },
-  { id: 'game', label: 'لعبة تفاعلية', hint: 'مستويات، سباق فريقين، بطاقات ذاكرة', icon: Gamepad2 },
-  { id: 'quiz', label: 'كويز', hint: 'أسئلة سريعة: ورقي أو على الشاشة', icon: Zap },
-  { id: 'worksheet', label: 'ورقة عمل', hint: 'جاهزة للطباعة', icon: FileText },
-  { id: 'exam', label: 'امتحان', hint: 'تحدّد عدد الأسئلة والعلامة — نموذجان', icon: ClipboardCheck },
-]
 const LEVELS: { id: Difficulty; label: string }[] = [{ id: 'easy', label: 'مبسّط' }, { id: 'normal', label: 'عادي' }, { id: 'hard', label: 'متقدّم' }]
 const MARK_PRESETS = [10, 20, 30, 40]
 
@@ -182,7 +174,7 @@ function Workspace({ d, classId, subjectId, manager, reload }: { d: MgData; clas
         : !books.length ? <EmptyState icon={LibraryIcon} title="لم تُرفع كتب لهذه المادة بعد"
             text={manager ? 'ارفع كتاب المادة أولًا من تبويب «الكتب والدروس».' : 'تُرفع الكتب من الإدارة. تواصلي معها لإضافة كتاب المادة.'}
             action={manager ? <button type="button" className="btn btn-primary" onClick={() => setTab('books')}><Upload size={18} /> رفع الكتاب</button> : undefined} />
-        : <Maker books={books} classId={classId} onCreated={(m) => { setHistory((h) => [m, ...h]); setOpen(m) }} />)}
+        : <Maker books={books} classId={classId} subjectName={sub.name} onCreated={(m) => { setHistory((h) => [m, ...h]); setOpen(m) }} />)}
 
       {tab === 'saved' && (!history.length ? <EmptyState icon={FileText} title="لا توجد مواد محفوظة بعد" text="كل مادة تُنشأ لهذه المادة تظهر هنا لكِ ولزميلاتك." /> : (
         <Panel title={`مواد ${cls.name} — ${sub.name}`}>
@@ -190,7 +182,7 @@ function Workspace({ d, classId, subjectId, manager, reload }: { d: MgData; clas
             <Row key={m.id} title={m.title} onClick={() => setOpen(m)}
               sub={`${nameOf(d.staff, m.createdBy)} · ${formatLongDate(new Date(m.createdAt))}${m.pageFrom ? ` · ص ${num(m.pageFrom)}–${num(m.pageTo ?? m.pageFrom)}` : ''}`}
               trailing={<>
-                <StatusBadge tone="info">{KIND_LABEL[m.kind]}</StatusBadge>
+                <StatusBadge tone="info">{itemOf(m.content)?.title ?? KIND_LABEL[m.kind]}</StatusBadge>
                 {(m.createdBy === user?.id || manager) && (
                   <span role="button" tabIndex={0} aria-label="حذف" className="icon-btn" onClick={(e) => { e.stopPropagation(); setDel(m) }}
                     onKeyDown={(e) => { if (e.key === 'Enter') { e.stopPropagation(); setDel(m) } }}><Trash2 size={17} /></span>
@@ -215,7 +207,7 @@ function Workspace({ d, classId, subjectId, manager, reload }: { d: MgData; clas
 }
 
 /* ================= إنشاء مادة ================= */
-function Maker({ books, classId, onCreated }: { books: Textbook[]; classId: number; onCreated: (m: Material) => void }) {
+function Maker({ books, classId, subjectName, onCreated }: { books: Textbook[]; classId: number; subjectName: string; onCreated: (m: Material) => void }) {
   const toast = useToast()
   const [bookId, setBookId] = useState<number | null>(null)
   const book = books.find((b) => b.id === bookId) ?? books[0]
@@ -224,7 +216,12 @@ function Maker({ books, classId, onCreated }: { books: Textbook[]; classId: numb
   const [byPages, setByPages] = useState(false)
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
-  const [kind, setKind] = useState<MaterialKind | 'auto'>('auto')
+  const isMath = /رياض/.test(subjectName)
+  const cats = [{ id: 'top', title: 'مقترح', hint: 'اقتراح تلقائي أو عرض شرح' }, ...CATS.filter((c) => c.id !== 'math' || isMath)]
+  const [cat, setCat] = useState(isMath ? 'math' : 'games')
+  const [pickId, setPickId] = useState('auto')
+  const pick = CATALOG.find((c) => c.id === pickId)!
+  const kind: MaterialKind | 'auto' = pick.kind
   const [note, setNote] = useState('')
   const [level, setLevel] = useState<Difficulty>('normal')
   const [qCount, setQCount] = useState('')
@@ -245,7 +242,7 @@ function Maker({ books, classId, onCreated }: { books: Textbook[]; classId: numb
     if (!valid || !book || !range) return
     setBusy(true)
     try {
-      onCreated(await materialsApi.generate({ textbookId: book.id, lessonId: byPages ? null : lessonId, classId, pageFrom: range.a, pageTo: range.b, kind, note: note.trim(), difficulty: level, ...(graded ? { questionCount: Number(qCount) || defCount, totalMarks: Number(marks) || defMarks } : {}) }))
+      onCreated(await materialsApi.generate({ textbookId: book.id, lessonId: byPages ? null : lessonId, classId, pageFrom: range.a, pageTo: range.b, kind, format: pick.format, theme: pick.theme, game: pick.game, note: note.trim(), difficulty: level, ...(graded ? { questionCount: Number(qCount) || defCount, totalMarks: Number(marks) || defMarks } : {}) }))
     } catch (e) { toast.fail(e) } finally { setBusy(false) }
   }
 
@@ -304,11 +301,20 @@ function Maker({ books, classId, onCreated }: { books: Textbook[]; classId: numb
         <div className="mg-step">
           <span className="mg-num">٢</span>
           <div>
-            <h3>نوع المادة</h3>
-            <div className="mg-kinds">
-              {KINDS.map((k) => (
-                <button key={k.id} type="button" className="mg-pick" aria-pressed={kind === k.id} onClick={() => setKind(k.id)}>
-                  <k.icon size={24} /><b>{k.label}</b><small>{k.hint}</small>
+            <h3>نوع المادة <small className="muted" style={{ fontWeight: 400, fontSize: 14 }}>— المختار: {pick.title}</small></h3>
+            <div className="mg-cats" role="tablist">
+              {cats.map((c) => (
+                <button key={c.id} type="button" role="tab" className="mg-cat" aria-selected={cat === c.id} onClick={() => setCat(c.id)}>{c.title}</button>
+              ))}
+            </div>
+            <small className="muted" style={{ display: 'block', margin: '6px 2px 10px' }}>{cats.find((c) => c.id === cat)?.hint}</small>
+            <div className="mg-gallery">
+              {CATALOG.filter((c) => c.cat === cat).map((c) => (
+                <button key={c.id} type="button" className="mg-item" aria-pressed={pickId === c.id} onClick={() => setPickId(c.id)}>
+                  <CatalogThumb id={c.thumb} />
+                  <span className="mg-item-t"><b>{c.title}</b><small>{c.desc}</small>
+                    {c.modes && <span className="mg-modes">{c.modes.includes('solo') && <span><User size={13} /> فردي</span>}{c.modes.includes('teams') && <span><Users size={13} /> مجموعات</span>}</span>}
+                  </span>
                 </button>
               ))}
             </div>
@@ -354,7 +360,7 @@ function Maker({ books, classId, onCreated }: { books: Textbook[]; classId: numb
 /* ================= عرض المادة ================= */
 function Viewer({ m, onClose, onChange, canEdit }: { m: Material; onClose: () => void; onChange: (m: Material) => void; canEdit: boolean }) {
   const toast = useToast()
-  const isSheet = m.kind === 'worksheet' || m.kind === 'exam' || m.kind === 'quiz'
+  const isSheet = m.kind === 'worksheet' || m.kind === 'exam' || m.kind === 'quiz' || m.kind === 'print'
   const hasVersions = m.kind === 'exam' || m.kind === 'quiz'
   const [key, setKey] = useState(false)
   const [version, setVersion] = useState<'A' | 'B'>('A')
@@ -369,7 +375,7 @@ function Viewer({ m, onClose, onChange, canEdit }: { m: Material; onClose: () =>
   const download = () => {
     const a = document.createElement('a')
     a.href = URL.createObjectURL(fullDoc())
-    a.download = `${KIND_LABEL[m.kind]}${hasVersions && !opts.interactive ? (version === 'B' ? ' نموذج ب' : ' نموذج أ') : ''} - ${m.title}`.replace(/[^\p{L}\p{N} ._-]/gu, '').slice(0, 80) + '.html'
+    a.download = `${itemOf(m.content)?.title ?? KIND_LABEL[m.kind]}${hasVersions && !opts.interactive ? (version === 'B' ? ' نموذج ب' : ' نموذج أ') : ''} - ${m.title}`.replace(/[^\p{L}\p{N} ._-]/gu, '').slice(0, 80) + '.html'
     a.click()
     setTimeout(() => URL.revokeObjectURL(a.href), 10000)
   }
@@ -382,7 +388,7 @@ function Viewer({ m, onClose, onChange, canEdit }: { m: Material; onClose: () =>
     <Dialog open title={m.title} onClose={onClose}>
       <div className="mg-viewer">
         <div className="mg-vhead">
-          <StatusBadge tone="info">{m.kind === 'exam' && typeof m.content.examType === 'string' ? EXAM_LABEL[m.content.examType as ExamType] ?? KIND_LABEL[m.kind] : KIND_LABEL[m.kind]}</StatusBadge>
+          <StatusBadge tone="info">{m.kind === 'exam' && typeof m.content.examType === 'string' ? EXAM_LABEL[m.content.examType as ExamType] ?? KIND_LABEL[m.kind] : itemOf(m.content)?.title ?? KIND_LABEL[m.kind]}</StatusBadge>
           <div className="chips" style={{ alignItems: 'center' }}>
             {m.kind === 'quiz' && <Tabs tabs={[{ id: 'paper', label: 'ورقي' }, { id: 'screen', label: 'على الشاشة' }]} value={screen ? 'screen' : 'paper'} onChange={(v) => setScreen(v === 'screen')} />}
             {hasVersions && !opts.interactive && <Tabs tabs={[{ id: 'A', label: 'نموذج أ' }, { id: 'B', label: 'نموذج ب' }]} value={version} onChange={setVersion} />}

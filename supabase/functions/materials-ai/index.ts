@@ -12,7 +12,7 @@ const CORS = {
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 }
 const MAX_PAGES = 8
-const KINDS = ['aid', 'game', 'worksheet', 'exam', 'quiz']
+const KINDS = ['aid', 'game', 'worksheet', 'exam', 'quiz', 'print']
 const LEVELS: Record<string, string> = {
   easy: 'Level: SIMPLIFIED (مبسّط) for weaker students — very short clear sentences, direct recall questions, mostly mcq/tf/fill, few open questions, generous hints.',
   normal: 'Level: normal, suited to the grade.',
@@ -150,7 +150,7 @@ Find the table of contents (الفهرس / المحتويات) and return JSON o
 
 // ---------- بناء المادة ----------
 const SCHEMA = `Return ONE JSON object only. Shapes:
-COMMON: {"kind":"aid|game|worksheet|exam|quiz","title":"…","subject":"…","grade":"…"}
+COMMON: {"kind":"aid|game|worksheet|exam|quiz|print","title":"…","subject":"…","grade":"…"}
 worksheet: + {"instructions":"short note to the student (optional)","wordBox":["new words from the lesson"],"sections":[SECTION…]} (4–6 sections, varied types)
 exam: + {"duration":"…","sections":[SECTION with integer "marks"…]} (varied section types, graded from easy to hard)
 quiz: + {"duration":"10 دقائق","sections":[SECTION with integer "marks"…]} (a quick quiz: 2–3 sections of mcq/tf/fill only, short questions)
@@ -160,10 +160,49 @@ SECTION: {"type":"mcq|tf|fill|match|short","title":"…","instructions":"…","m
   a match section uses "pairs":[{"a":"…","b":"…"}] (4–6 pairs) instead of items.
 aid: + {"slides":[{"kind":"title|concept|words|fusha|example|check|summary","heading":"…","body":"…","points":["…"],"words":[{"w":"word","m":"simple meaning"}],"options":["…"],"answer":index}]}
   (8–12 slides: title first, a words slide (صندوق الكلمات), concept and example slides, 2–3 check slides with options+answer, summary last)
-game: + {"intro":"one short motivating line","pairs":[{"a":"term","b":"its short meaning or match"}],"levels":[{"name":"المستوى السهل","questions":[{"type":"mcq","q":"…","options":["3–4 short options"],"answer":index},{"type":"tf","q":"…","answer":true}]}]}
-  (exactly 3 levels: سهل، متوسط، صعب — 6 questions each, short text; plus 6–8 pairs for memory cards, each side at most 5 words)`
+game: + {"intro":"one short motivating line","pairs":[{"a":"term","b":"its short meaning or match"}],"levels":[{"name":"المستوى السهل","questions":[{"type":"mcq","q":"…","options":["4 short options"],"answer":index},{"type":"tf","q":"…","answer":true}]}],"password":{"word":"one key term from the lesson, 4–7 Arabic letters, no spaces","meaning":"one sentence explaining it"},"misconceptions":[{"s":"a short statement students might believe","correct":false,"fix":"the correct idea in one sentence"}]}
+  (exactly 3 levels: سهل، متوسط، صعب — 7 questions each, mostly mcq with 4 options, short text, the hard level needs thinking not recall; 6–8 pairs for memory cards, each side at most 5 words; 6 misconceptions, about half correct:true and half common mistakes with correct:false)
+print: + {"format":"<given>","subtitle":"short line","center":"central concept (maps only)","blocks":[BLOCK…],"answers":[{"q":"question or task","a":"model answer"}]}
+BLOCK: {"t":"h|p|list|box|know|q|table|step|quote|panel|node|card","title":"…","text":"…","items":["…"],"rows":[["header",…],[…]],"icon":"one emoji","tag":"…","link":"…"}
+  h = section heading (text); p = paragraph (text); list = titled bullet list; box = highlighted idea; know = «هل تعلم؟» fact; q = questions for students (items);
+  table = rows with a header row; step = numbered step (title+text); quote = a short quoted line; panel/node/card are explained in the format guide.
+  Text must be short and child-friendly. Put the answers of every question/task in "answers".`
 
-function rules(kind: string, grade: string, subject: string, note: string, level: string, count: number, marks: number) {
+/* إرشادات كل شكل مطبوع — مأخوذة من برومبتات الأكاديمية */
+const FORMATS: Record<string, string> = {
+  news: 'A one-page class newspaper. Start with one "h" as the exciting main headline, then 6–9 blocks: news-style paragraphs explaining the key ideas, a short example, one "know" (هل تعلم؟), and one "q" with 3 thinking questions.',
+  bulletin: 'A school news bulletin: "h" headline, a main news story, a simple report on the concept, an imaginary interview written as "list" of Q/A lines (title says it is imaginary), one "know", and one "q" with a closing question.',
+  coop: 'A cooperative learning newspaper for teams: main news, a sub-news, an analytic article, a "table" linked to the concept, a "know", 3 graded questions ("q"), a "box" with a cooperative writing task, and a "table" of team roles (role | task).',
+  mag: 'A learning magazine of 4–5 pages. Each page starts with an "h" (page title) followed by 2–4 blocks: explanation, examples, an activity, a riddle or challenge, and a self-check "q". Last page: answers are in "answers".',
+  fold: 'A tri-fold brochure: EXACTLY 6 "panel" blocks in this order: 1 cover (title, icon, short text), 2 definition, 3 main ideas (items), 4 examples (items), 5 simple safe activity or experiment (items as steps), 6 review question + summary. Each panel short.',
+  cube: 'A printable cube: EXACTLY 6 "panel" blocks (faces): definition, then the main sub-ideas, an example, and a short challenge. Each face: title + icon + at most 15 words of text or 3 tiny items.',
+  cmap: 'A concept map: "center" = the main concept. 5–8 "node" blocks: each sub-concept as title with 1–3 short items, and "link" = 1–3 linking words from the center (e.g. «يتكوّن من»). Optionally one "box" summary.',
+  mind: 'A colourful mind map: "center" = lesson topic. 5–7 "node" branches with an icon and 2–4 keyword items each. No long sentences.',
+  summary: 'A one-page visual summary: "h" sections with short "box"/"list" blocks, key words, small examples, a "table" if useful, and a final "box" titled «الخلاصة».',
+  info: 'An infographic: 6–9 short blocks in logical order, each with an "icon"; mostly "box" and "list" with very short text; include one "know" and end with one "q" with a short question.',
+  cards: 'Learning flashcards: 12–15 "card" blocks, ONE idea each. "tag" is one of: مفهوم، سؤال وجواب، مثال، معلومة، مقارنة، سؤال للتفكير. title = front, text = back/explanation. Order them as in the lesson.',
+  comic: 'A comic strip: 6–8 "panel" blocks in order. text = a short visual scene description for the drawer; items = 1–3 speech-bubble lines formatted «الاسم: الكلام»; title = an optional caption. Age-appropriate characters, the last panel gives the learning conclusion. Add one "q" with 3 comprehension questions.',
+  story: 'A short story: "h" title line, then 5–8 "p" paragraphs with characters, simple dialogue and a clear ending that summarises the lesson, then one "q" with exactly 3 questions.',
+  lab: 'A safe classroom experiment: "box" objective, "list" materials (simple, safe), "step" blocks for procedure, "box" «ماذا تتوقع أن تلاحظ؟», "table" for recording observations (with empty cells), "box" scientific explanation, "q" with thinking questions. If no real experiment fits, design a simulation or inquiry activity instead.',
+  analogy: 'Explain the hardest concept in the pages with a simple everyday analogy: "box" the concept, "p" its precise meaning, "box" the analogy, a "table" with columns «المفهوم | التشبيه» showing the similarities, "box" titled «حدود التشبيه» so students do not misunderstand, "box" a short applied example, "q" with one check question.',
+  misc: 'A «اكتشف المفاهيم الخاطئة» sheet: a short "p" instruction, then a "table" with header «العبارة | صح أم خطأ؟ | التصحيح» and 8 statements (about half wrong, common mistakes) with the last two cells left empty, then one "box" encouraging discussion. Put the correct judgement, correction and explanation for each statement in "answers".',
+  evidence: 'An evidence-based reasoning file «مختبر الأدلة»: a short story "box" presenting a phenomenon, 4 evidence "card"-like "box" blocks (picture description, observation, experiment, data "table", short text), 3 «ماذا يخبرنا الدليل؟» questions ("q"), a "table" «ادعاء | دليل | تعليل» with empty rows, a cooperative task "box" with roles, and a reflection "box". Include safety notes if needed.',
+  inquiry: 'An inquiry task file: an exciting real-life "box" hook, a main task "box", 3 evidence boxes (content clue, phenomenon/problem, picture/table/data), a verification card "box", an applied challenge "box", a "box" with the final product description and a success-criteria "list".',
+  stations: 'Learning stations: a "p" intro, then 4–6 "panel" blocks (one per station): title = attractive station name, text = the task, items = materials and steps and time. Varied types (explore, experiment, read, analyse, play, build). Then a "table" rotation schedule (team | station per round) and a closing "q".',
+  classgame: 'A classroom game: "box" game name and idea, "list" titled «القواعد», "list" titled «الأدوات», "step" blocks for how to play, "table" points system, "box" how the winner is decided and the duration, "q" with the game questions/tasks linked to the lesson, and a "box" with a quick way to assess understanding after the game.',
+  snakes: 'A printable snakes-and-ladders game: a "list" titled «تعليمات اللعب» (answer a card, then roll the die and move), then EXACTLY 6 "card" blocks with short questions (title = question, tag = «سؤال»). Put answers in "answers".',
+  board: 'A path board game: a "list" titled «قواعد اللعب» (how to move, points, how to win), then 14–18 "card" blocks: tag = سؤال (varied questions), مفاجأة (a fun cooperative surprise), تعاون (a challenge for all players), تأكد (asks for reasoning or solving a problem), تلميح; and one final card with tag «تحدٍّ ختامي». Put answers in "answers".',
+}
+const THEMES: Record<string, string> = {
+  steps: 'MATH THEME «حلّ المسائل خطوة بخطوة»: write 5 short word problems. For EACH problem add 4 mcq questions in order with "stage": «أفهم» (what is asked/given), «أخطّط» (choose the operation), «أحلّ» (the result with units), «أتحقّق» (check). Repeat the problem text at the start of each question. Put all 20 in one level named «المسائل». Give each a "hint" and an "explain".',
+  shapes: 'MATH THEME «محقق الأشكال»: questions about the geometric shapes in the lesson: identify, classify, match with everyday objects, properties (sides, vertices). Each question has a "hint" and an "explain".',
+  divide: 'MATH THEME «قسّم بالتساوي»: equal-sharing division problems with no remainder, using emojis to show items (e.g. «🍪🍪🍪🍪🍪🍪 على ٣ أطفال»), linking each to a division sentence; one question links division to multiplication. Each has "hint" and "explain".',
+  garden: 'MATH THEME «حديقة الضرب»: flowers arranged in equal rows (show with 🌷 emojis), linking repeated addition to multiplication from the lesson tables. Each question has "hint" and "explain".',
+  shop: 'MATH THEME «متجر الجمع والطرح»: shop items with prices in the currency of the lesson (default شيكل), asking for totals and change, within the lesson number range. Each question has "hint" and "explain".',
+  train: 'MATH THEME «قطار الأعداد»: missing numbers in a sequence of train carriages (show as «٣ ← ٤ ← ؟ ← ٦»), ordering numbers and comparing two numbers, within the lesson number range. Each has "hint" and "explain".',
+}
+
+function rules(kind: string, grade: string, subject: string, note: string, level: string, count: number, marks: number, format = '', theme = '') {
   return `You are an expert Palestinian primary-school teacher and instructional designer at "أكاديمية بنان الإبداعية".
 Build classroom material strictly from the attached textbook pages. Do not add content that is not in these pages.
 Write in clear Modern Standard Arabic (الفصحى) suited to the students' age. Keep the book's terms, examples and digit style.
@@ -172,6 +211,8 @@ Subject: ${subject}. Grade: ${grade}.
 ${kind === 'auto' ? 'Choose the most suitable kind (aid, game, worksheet, quiz or exam) for these pages and set "kind".' : `Required kind: ${kind}.`}
 ${LEVELS[level] ?? LEVELS.normal}
 ${kind === 'exam' || kind === 'quiz' ? `Write EXACTLY ${count} questions in total (each item and each match pair counts as one question). The section "marks" must add up to EXACTLY ${marks}. Suggest a suitable "duration".` : ''}
+${kind === 'print' ? `Format: "${format}". ${FORMATS[format] ?? ''}` : ''}
+${kind === 'game' && theme ? `${THEMES[theme] ?? ''} Question objects may include "stage","hint","explain".` : ''}
 ${note ? `Teacher's note (follow it): ${note}` : ''}
 ${SCHEMA}`
 }
@@ -180,6 +221,7 @@ function clean(r: Record<string, unknown>, fallbackKind: string) {
   const kind = KINDS.includes(String(r.kind)) ? String(r.kind) : fallbackKind
   const ok = kind === 'aid' ? Array.isArray(r.slides) && r.slides.length
     : kind === 'game' ? Array.isArray(r.levels) && r.levels.length
+    : kind === 'print' ? Array.isArray(r.blocks) && r.blocks.length
     : Array.isArray(r.sections) && r.sections.length // worksheet, exam, quiz
   if (!ok) throw new UserError('جاءت المادة ناقصة. أعد المحاولة.')
   return { ...r, kind, title: String(r.title || 'مادة تعليمية').slice(0, 200) }
@@ -226,8 +268,15 @@ async function generate(db: DB, b: Record<string, unknown>) {
   const level = ['easy', 'normal', 'hard'].includes(String(b.difficulty)) ? String(b.difficulty) : 'normal'
   const count = Math.min(40, Math.max(3, Math.round(Number(b.questionCount) || (kind === 'quiz' ? 8 : 12))))
   const marks = Math.min(100, Math.max(1, Math.round(Number(b.totalMarks) || (kind === 'quiz' ? 10 : 20))))
-  const r = clean(await gemini([pdfPart(part.b64), { text: rules(kind, ctx.grade, ctx.subject, note, level, count, marks) }]), kind === 'auto' ? 'worksheet' : kind)
+  const format = kind === 'print' && FORMATS[String(b.format)] ? String(b.format) : ''
+  if (kind === 'print' && !format) throw new UserError('نوع المطبوعة غير معروف.')
+  const theme = kind === 'game' && THEMES[String(b.theme)] ? String(b.theme) : ''
+  const startGame = kind === 'game' && /^[a-z]{3,12}$/.test(String(b.game ?? '')) ? String(b.game) : ''
+  const r = clean(await gemini([pdfPart(part.b64), { text: rules(kind, ctx.grade, ctx.subject, note, level, count, marks, format, theme) }]), kind === 'auto' ? 'worksheet' : kind)
   r.level = level
+  if (format) r.format = format
+  if (theme) r.theme = theme
+  if (startGame) r.startGame = startGame
   if ((r.kind === 'exam' || r.kind === 'quiz') && (kind === 'exam' || kind === 'quiz')) fixMarks(r.sections as Section[], marks)
   const { data, error } = await db.from('generated_materials').insert({
     textbook_id: book.id, lesson_id: b.lessonId ? Number(b.lessonId) : null, class_id: classId,
@@ -250,7 +299,7 @@ async function revise(db: DB, id: number, request: string) {
       parts.push(pdfPart((await slice(pdf, m.page_from + book.page_offset, m.page_to + book.page_offset)).b64))
     } catch { /* نكمل بدون الصفحات */ }
   }
-  parts.push({ text: `Here is classroom material (JSON) built from the attached textbook pages. Apply the teacher's requested change and return the FULL updated JSON in the same schema and the same kind "${m.kind}". Keep everything correct, in الفصحى, and based on the pages.
+  parts.push({ text: `Here is classroom material (JSON) built from the attached textbook pages. Apply the teacher's requested change and return the FULL updated JSON in the same schema and the same kind "${m.kind}"${m.content?.format ? ` and format "${m.content.format}" (${FORMATS[m.content.format] ?? ''})` : ''}. Keep everything correct, in الفصحى, and based on the pages.
 Teacher's request: ${request.slice(0, 500)}
 ${SCHEMA}
 
@@ -258,6 +307,7 @@ CURRENT JSON:
 ${JSON.stringify(m.content)}` })
   const r = clean(await gemini(parts), m.kind)
   r.kind = m.kind
+  for (const k of ['format', 'theme', 'startGame', 'level']) if (m.content?.[k]) r[k] = m.content[k]
   const { data, error } = await db.from('generated_materials')
     .update({ content: r, title: r.title, updated_at: new Date().toISOString() }).eq('id', id).select('*').single()
   if (error) throw new UserError('تعذّر حفظ التعديل.')

@@ -9,14 +9,16 @@ import commonJs from './tpl/common.js?raw'
 import sheetJs from './tpl/sheet.js?raw'
 import aidJs from './tpl/aid.js?raw'
 import gameJs from './tpl/game.js?raw'
+import printCss from './tpl/print.css?raw'
+import printJs from './tpl/print.js?raw'
 import { LOGO_DATA_URI } from './logo'
 
-export type MaterialKind = 'aid' | 'game' | 'worksheet' | 'exam' | 'quiz'
+export type MaterialKind = 'aid' | 'game' | 'worksheet' | 'exam' | 'quiz' | 'print'
 export type GameMode = 'levels' | 'race' | 'memory'
 export type ExamType = 'daily' | 'twoMonth' | 'final'
 
 export const KIND_LABEL: Record<MaterialKind, string> = {
-  aid: 'عرض تفاعلي', game: 'لعبة تفاعلية', worksheet: 'ورقة عمل', exam: 'امتحان', quiz: 'كويز',
+  aid: 'عرض تفاعلي', game: 'لعبة تفاعلية', worksheet: 'ورقة عمل', exam: 'امتحان', quiz: 'كويز', print: 'مطبوعة',
 }
 export const EXAM_LABEL: Record<ExamType, string> = { daily: 'امتحان يومي', twoMonth: 'امتحان الشهرين', final: 'الامتحان النهائي' }
 export const GAME_MODE_LABEL: Record<GameMode, string> = { levels: 'مستويات متدرجة', race: 'سباق الفريقين', memory: 'بطاقات الذاكرة' }
@@ -38,13 +40,13 @@ export interface DocOptions {
 export function buildMaterialDoc(content: Record<string, unknown> & { kind: MaterialKind; title?: string }, opt: DocOptions = {}): string {
   const sheetKinds = ['exam', 'worksheet', 'quiz']
   const asGame = content.kind === 'game' || (content.kind === 'quiz' && opt.interactive)
-  const k = asGame ? 'game' : sheetKinds.includes(content.kind) ? 'sheet' : 'aid'
-  const css = baseCss + (k === 'sheet' ? sheetCss : k === 'aid' ? aidCss : gameCss)
-  const js = commonJs + (k === 'sheet' ? sheetJs : k === 'aid' ? aidJs : gameJs)
+  const k = asGame ? 'game' : content.kind === 'print' ? 'print' : sheetKinds.includes(content.kind) ? 'sheet' : 'aid'
+  const css = baseCss + ({ sheet: sheetCss, aid: aidCss, game: gameCss, print: printCss })[k]
+  const js = commonJs + ({ sheet: sheetJs, aid: aidJs, game: gameJs, print: printJs })[k]
   const data = JSON.stringify(content).replace(/</g, '\\u003c').replace(/[\u2028\u2029]/g, ' ')
   const o = JSON.stringify({
     kind: content.kind, key: !!opt.key, preview: !!opt.preview,
-    logo: k === 'sheet' ? LOGO_DATA_URI : undefined,
+    logo: k === 'sheet' || k === 'print' ? LOGO_DATA_URI : undefined,
     version: k === 'sheet' && (content.kind === 'exam' || content.kind === 'quiz') ? (opt.version ?? 'A') : undefined,
     seed: opt.version === 'B' ? 7919 : 0,
     mode: asGame ? (content.kind === 'quiz' ? 'levels' : opt.mode ?? 'levels') : undefined,
