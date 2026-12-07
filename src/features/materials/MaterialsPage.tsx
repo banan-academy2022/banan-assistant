@@ -227,6 +227,8 @@ function Maker({ books, classId, subjectName, manager, onCreated }: { books: Tex
   const kind: MaterialKind | 'auto' = pick.kind
   const [note, setNote] = useState('')
   const [passage, setPassage] = useState('')
+  const [rd, setRd] = useState({ src: 'book' as 'book' | 'paste' | 'ai', topic: '', textType: 'قصة', lines: '8', goals: [] as string[], extract: '' })
+  const setR = (p: Partial<typeof rd>) => setRd((x) => ({ ...x, ...p }))
   const [level, setLevel] = useState<Difficulty>('normal')
   const [qCount, setQCount] = useState('')
   const [marks, setMarks] = useState('')
@@ -243,16 +245,18 @@ function Maker({ books, classId, subjectName, manager, onCreated }: { books: Tex
   const lesson = lessons.find((l) => l.id === lessonId)
   const range = byPages ? { a: Number(from), b: Number(to || from) } : lesson ? { a: lesson.pageFrom, b: lesson.pageTo } : null
   const isReading = pick.format === 'reading'
-  const hasText = isReading && passage.trim().length >= 40
+  const hasText = isReading && rd.src === 'paste' && passage.trim().length >= 40
   const pagesOk = !!(range && range.a > 0 && range.b >= range.a)
-  const valid = !!book && (pagesOk || hasText)
+  const needPages = !isReading || rd.src === 'book'
+  const valid = !!book && (isReading ? (rd.src === 'book' ? pagesOk : rd.src === 'paste' ? hasText : rd.topic.trim().length >= 2) : pagesOk)
   const tooMany = !!range && range.b - range.a + 1 > 40
 
   const generate = async () => {
     if (!valid || !book) return
     setBusy(true)
     try {
-      onCreated(await materialsApi.generate({ textbookId: book.id, lessonId: byPages ? null : lessonId, classId, pageFrom: pagesOk ? range!.a : 0, pageTo: pagesOk ? range!.b : 0, kind, format: pick.format, ...(isReading && hasText ? { passage: passage.trim() } : {}), theme: pick.theme, game: pick.game, ...(askTypes ? { qtypes } : {}), note: note.trim(), difficulty: level, ...(graded ? { questionCount: Number(qCount) || defCount, totalMarks: Number(marks) || defMarks } : {}) }))
+      onCreated(await materialsApi.generate({ textbookId: book.id, lessonId: byPages ? null : lessonId, classId, pageFrom: needPages && pagesOk ? range!.a : 0, pageTo: needPages && pagesOk ? range!.b : 0, kind, format: pick.format,
+        ...(isReading ? { passageSrc: rd.src, passage: rd.src === 'paste' ? passage.trim() : '', topic: rd.topic.trim(), textType: rd.textType, lines: Number(rd.lines) || 8, goals: rd.goals, extract: rd.extract.trim() } : {}), theme: pick.theme, game: pick.game, ...(askTypes ? { qtypes } : {}), note: note.trim(), difficulty: level, ...(graded ? { questionCount: Number(qCount) || defCount, totalMarks: Number(marks) || defMarks } : {}) }))
     } catch (e) { toast.fail(e) } finally { setBusy(false) }
   }
 
@@ -377,10 +381,34 @@ function Maker({ books, classId, subjectName, manager, onCreated }: { books: Tex
               </div>
             )}
             {isReading && (
-              <div className="field" style={{ marginBottom: 12 }}>
-                <label htmlFor="mg-psg">نص القراءة (اختياري)</label>
-                <textarea id="mg-psg" className="input" rows={6} maxLength={6000} placeholder="الصق الفقرة هنا كما تريدها أن تظهر للطالب. أو اتركه فارغًا ليأخذ النظام النص من صفحات الكتاب المختارة كما هو." value={passage} onChange={(e) => setPassage(e.target.value)} style={{ resize: 'vertical', lineHeight: 1.9 }} />
-                <small className="muted">{hasText ? 'سيُبنى الكويز على هذا النص (لا حاجة لاختيار صفحات).' : 'بعد إنشائه أرسله للطلاب كـ«مهمة بوقت محدد» وحدّد مدة الحل لكل طالب.'}</small>
+              <div className="mg-read">
+                <Tabs tabs={[{ id: 'book', label: 'من الكتاب' }, { id: 'ai', label: 'اكتب لي نصًا' }, { id: 'paste', label: 'ألصق نصًا' }]} value={rd.src} onChange={(v) => setR({ src: v as typeof rd.src })} />
+                {rd.src === 'book' && (
+                  <div className="field"><label htmlFor="mg-rt">عن ماذا تبحث في الصفحات؟ (اختياري)</label>
+                    <input id="mg-rt" className="input" value={rd.topic} maxLength={300} onChange={(e) => setR({ topic: e.target.value })} placeholder="مثال: فقرة وصفية عن الطبيعة، أو حوار بين شخصيتين" />
+                    <small className="muted">يأخذ النظام النص من صفحات الدرس المختارة كما هو مطبوع (حتى ٤٠ صفحة).</small></div>
+                )}
+                {rd.src === 'ai' && (<>
+                  <div className="field"><label htmlFor="mg-rt">موضوع النص والهدف منه</label>
+                    <input id="mg-rt" className="input" value={rd.topic} maxLength={300} onChange={(e) => setR({ topic: e.target.value })} placeholder="مثال: قصة عن الأمانة في السوق، تُبرز قيمة الصدق" /></div>
+                  <div className="mg-read-row">
+                    <div className="field"><label>نوع النص</label>
+                      <div className="chips">{['قصة', 'نص معلوماتي', 'وصف', 'رسالة', 'حوار'].map((t) => <button key={t} type="button" className="mg-pick mg-chip" aria-pressed={rd.textType === t} onClick={() => setR({ textType: t })}>{t}</button>)}</div></div>
+                    <div className="field" style={{ width: 130 }}><label htmlFor="mg-rl">عدد الأسطر</label>
+                      <input id="mg-rl" className="input" type="number" min={3} max={30} inputMode="numeric" value={rd.lines} onChange={(e) => setR({ lines: e.target.value })} /></div>
+                  </div>
+                  <small className="muted">يُكتب النص بالفصحى بمستوى الصف المختار، ويتبع اختيارك للمستوى (مبسّط / عادي / متقدّم) في الأسفل.</small>
+                </>)}
+                {rd.src === 'paste' && (
+                  <div className="field"><label htmlFor="mg-psg">النص</label>
+                    <textarea id="mg-psg" className="input" rows={6} maxLength={6000} placeholder="الصق الفقرة كما تريدها أن تظهر للطالب." value={passage} onChange={(e) => setPassage(e.target.value)} style={{ resize: 'vertical', lineHeight: 1.9 }} /></div>
+                )}
+                <div className="field"><label>المهارات المطلوبة (اختياري)</label>
+                  <div className="chips">{['الفكرة الرئيسة', 'التفاصيل', 'الاستنتاج', 'المفردات ومعانيها', 'القيم والعبر', 'ترتيب الأحداث'].map((g) => (
+                    <button key={g} type="button" className="mg-pick mg-chip" aria-pressed={rd.goals.includes(g)} onClick={() => setR({ goals: rd.goals.includes(g) ? rd.goals.filter((x) => x !== g) : [...rd.goals, g] })}>{g}</button>))}</div></div>
+                <div className="field"><label htmlFor="mg-rx">الاستخراجات من النص (اختياري)</label>
+                  <input id="mg-rx" className="input" value={rd.extract} maxLength={400} onChange={(e) => setR({ extract: e.target.value })} placeholder="مثال: فعلًا ماضيًا، جمع تكسير، ضد كلمة «قريب»، اسمًا مجرورًا" />
+                  <small className="muted">يحلّها الطالب بأن يضغط على الكلمة في النص، وتُصحَّح تلقائيًا. بعد الإنشاء أرسلها كـ«مهمة بوقت محدد» مع مدة حل لكل طالب.</small></div>
               </div>
             )}
             <b style={{ fontSize: 15 }}>المستوى</b>
@@ -395,7 +423,7 @@ function Maker({ books, classId, subjectName, manager, onCreated }: { books: Tex
       <div className="mg-go" style={{ marginTop: 18 }}>
         <button type="button" className="btn btn-primary" disabled={!valid || busy} onClick={generate}><Wand2 size={18} /> {busy ? 'جارٍ الإنشاء…' : 'أنشئ المادة'}</button>
         {busy ? <span className="mg-wait"><span className="mg-spin" /> يقرأ النظام صفحات الدرس ويبني المادة… عادةً أقل من دقيقة.</span>
-          : !valid && <small className="muted">{isReading ? 'اختر الدرس أو الصفحات، أو الصق نص القراءة.' : byPages ? 'اكتب أرقام الصفحات.' : 'اختر الدرس.'}</small>}
+          : !valid && <small className="muted">{isReading ? (rd.src === 'book' ? 'اختر الدرس أو الصفحات.' : rd.src === 'ai' ? 'اكتب موضوع النص.' : 'الصق النص (سطرين على الأقل).') : byPages ? 'اكتب أرقام الصفحات.' : 'اختر الدرس.'}</small>}
       </div>
       {picker && book && (
         <PagePicker book={book} from={range?.a || undefined} to={range?.b || undefined} onClose={() => setPicker(false)}

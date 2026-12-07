@@ -80,3 +80,9 @@ button{cursor:pointer}
 .sp-passage h2{margin:0 0 10px;color:var(--g1);font-size:24px;text-align:center}
 .sp-passage p{margin:0 0 10px;font-size:22px;line-height:2.05;text-indent:1.4em}
 .sp-showtext{width:100%;margin-bottom:10px}
+
+/* اضغط على الكلمة في النص */
+.sp-pick p{text-indent:0}
+.sp-pick button{all:unset;cursor:pointer;padding:2px 5px;margin:0 1px;border-radius:9px;line-height:2.2}
+.sp-pick button:active{background:#e8f5ec}
+.sp-pick button.sel{background:var(--g2);color:#fff;box-shadow:0 2px 0 var(--g1)}

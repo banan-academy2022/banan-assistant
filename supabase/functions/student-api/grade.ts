@@ -6,7 +6,7 @@
 // deno-lint-ignore no-explicit-any
 type Any = any
 export interface Q {
-  id: string; type: 'mcq' | 'tf' | 'fill' | 'text' | 'order' | 'match' | 'short'
+  id: string; type: 'mcq' | 'tf' | 'fill' | 'text' | 'order' | 'match' | 'short' | 'pick'
   q: string; options?: string[]; items?: string[]; left?: string[]; right?: string[]
   answer?: unknown; points: number; section?: string; stage?: string
 }
@@ -34,6 +34,7 @@ export function toQuestions(c: Any): Q[] {
         if (s.type === 'mcq' && Array.isArray(it.options)) out.push({ id, type: 'mcq', q: it.q, options: it.options.map(String), answer: Number(it.answer), points: each, section: sec })
         else if (s.type === 'tf') out.push({ id, type: 'tf', q: it.q, answer: !!it.answer, points: each, section: sec })
         else if (s.type === 'fill') out.push({ id, type: 'text', q: it.q, answer: String(it.answer ?? ''), points: each, section: sec })
+        else if (s.type === 'pick') out.push({ id, type: 'pick', q: it.q, answer: (Array.isArray(it.answer) ? it.answer : [it.answer]).map(String), points: each, section: sec })
         else if (s.type === 'short') out.push({ id, type: 'short', q: it.q, answer: String(it.answer ?? ''), points: each, section: sec })
       })
     })
@@ -70,6 +71,11 @@ export function grade(qs: Q[], answers: Record<string, unknown>) {
     if (q.type === 'mcq' || q.type === 'fill') ok = Number(a) === q.answer
     else if (q.type === 'tf') ok = a === q.answer
     else if (q.type === 'text') ok = !!norm(a) && norm(a) === norm(q.answer)
+    else if (q.type === 'pick') { // كلمة يضغطها الطالب في النص؛ نتسامح مع حروف العطف والجر و«ال» الملتصقة
+      const core = (x: unknown) => norm(x).replace(/\s+/g, '').replace(/^(و|ف)?(ب|ل|ك)?(ال)?/, '')
+      const g = norm(a).replace(/\s+/g, '')
+      ok = !!g && (q.answer as string[]).some((x) => { const n = norm(x).replace(/\s+/g, ''); return n === g || (core(x).length >= 2 && core(x) === core(a)) })
+    }
     else if (q.type === 'order') ok = Array.isArray(a) && a.length === q.items!.length && a.every((x, i) => String(x) === q.items![i])
     else if (q.type === 'match') {
       const right = q.answer as string[]

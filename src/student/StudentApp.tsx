@@ -41,7 +41,7 @@ const SND = { tap: () => tone(880, 0.06, 0, 'sine'), win: () => [523, 659, 784, 
 
 interface Me { id: number; name: string; className: string; username: string }
 interface Item { id: number; title: string; mode: 'live' | 'task'; opensAt: string; closesAt: string | null; timeLimit: number | null; state: 'open' | 'upcoming' | 'closed'; subject: string; kind: string; submitted: boolean; started: boolean; score?: number; max?: number; review?: boolean }
-interface PQ { id: string; type: 'mcq' | 'tf' | 'fill' | 'text' | 'order' | 'match' | 'short'; q: string; options?: string[]; items?: string[]; left?: string[]; right?: string[]; points: number; section?: string; stage?: string }
+interface PQ { id: string; type: 'mcq' | 'tf' | 'fill' | 'text' | 'order' | 'match' | 'short' | 'pick'; q: string; options?: string[]; items?: string[]; left?: string[]; right?: string[]; points: number; section?: string; stage?: string }
 interface Started { done: false; title: string; mode: 'live' | 'task'; closesAt: string | null; questions: PQ[]; saved: Record<string, unknown>; passage: { title: string; text: string } | null; fresh: boolean }
 interface Result { done: true; title: string; showResults: boolean; score?: number; max?: number; review?: boolean; detail?: Record<string, { ok: boolean | null }>; questions?: PQ[]; answers?: Record<string, unknown> }
 
@@ -236,13 +236,13 @@ function Player({ item, onExit }: { item: Item; onExit: () => void }) {
       </header>
       <div className="sp-prog"><i style={{ width: `${(answered / qs.length) * 100}%` }} /></div>
       <main className="sp-main">
-        {data.passage && <button type="button" className="sp-btn ghost sp-showtext" onClick={() => setShowText((v) => !v)}>{showText ? 'أخفِ النص ▲' : '📖 ارجع للنص ▼'}</button>}
-        {showText && passage}
+        {data.passage && q.type !== 'pick' && <button type="button" className="sp-btn ghost sp-showtext" onClick={() => setShowText((v) => !v)}>{showText ? 'أخفِ النص ▲' : '📖 ارجع للنص ▼'}</button>}
+        {showText && q.type !== 'pick' && passage}
         <div className="sp-q">
           {q.stage && <span className="sp-stage">{q.stage}</span>}
           {q.section && <small>{q.section}</small>}
           <h2>{q.type === 'fill' ? q.q.replace(/_{2,}|\.{3,}|…/g, ' ____ ') : q.q}</h2>
-          <Answer q={q} v={ans[q.id]} set={(v) => { SND.tap(); set(q.id, v) }} />
+          <Answer q={q} v={ans[q.id]} text={data.passage?.text ?? ''} set={(v) => { SND.tap(); set(q.id, v) }} />
         </div>
         <div className="sp-dots">
           {qs.map((x, k) => <button key={x.id} type="button" className={(k === i ? 'cur ' : '') + (isAnswered(x, ans[x.id]) ? 'on' : '')} onClick={() => setI(k)} aria-label={`سؤال ${k + 1}`}>{N(k + 1)}</button>)}
@@ -265,7 +265,8 @@ function isAnswered(q: PQ, v: unknown) {
   return true
 }
 
-function Answer({ q, v, set }: { q: PQ; v: unknown; set: (v: unknown) => void }) {
+function Answer({ q, v, set, text }: { q: PQ; v: unknown; set: (v: unknown) => void; text: string }) {
+  if (q.type === 'pick') return <Pick text={text} v={typeof v === 'string' ? v : ''} set={set} />
   if (q.type === 'mcq' || q.type === 'fill') return (
     <div className="sp-opts">{q.options!.map((o, k) => <button key={k} type="button" className={v === k ? 'sel' : ''} onClick={() => set(k)}>{o}</button>)}</div>
   )
@@ -277,6 +278,24 @@ function Answer({ q, v, set }: { q: PQ; v: unknown; set: (v: unknown) => void })
   if (q.type === 'order') return <Order items={q.items!} v={Array.isArray(v) ? (v as string[]) : []} set={set} />
   if (q.type === 'match') return <Match left={q.left!} right={q.right!} v={Array.isArray(v) ? (v as string[]) : []} set={set} />
   return null
+}
+
+/** «اضغط على الكلمة في النص»: كل كلمة في النص زر */
+function Pick({ text, v, set }: { text: string; v: string; set: (v: unknown) => void }) {
+  const clean = (w: string) => w.replace(/[^\p{L}\p{M}\p{N}]/gu, '')
+  return (
+    <div>
+      <p className="sp-hint">{v ? <>اخترت: <b>{v}</b> — المس كلمة أخرى للتغيير.</> : 'المس الكلمة المطلوبة في النص.'}</p>
+      <div className="sp-passage sp-pick">
+        {text.split(/\n+/).filter(Boolean).map((p, k) => (
+          <p key={k}>{p.split(/\s+/).filter(Boolean).map((w, j) => {
+            const c = clean(w)
+            return c ? <button key={j} type="button" className={c === v ? 'sel' : ''} onClick={() => set(c === v ? '' : c)}>{w}</button> : <span key={j}>{w} </span>
+          })}</p>
+        ))}
+      </div>
+    </div>
+  )
 }
 
 function Order({ items, v, set }: { items: string[]; v: string[]; set: (v: unknown) => void }) {

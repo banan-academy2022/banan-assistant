@@ -193,7 +193,7 @@ COMMON: {"kind":"aid|game|worksheet|exam|quiz|print","title":"…","subject":"�
 worksheet: + {"instructions":"short note to the student (optional)","wordBox":["new words from the lesson"],"sections":[SECTION…]} (4–6 sections, varied types)
 exam: + {"duration":"…","sections":[SECTION with integer "marks"…]} (varied section types, graded from easy to hard)
 quiz: + {"duration":"10 دقائق","sections":[SECTION with integer "marks"…]} (a quick quiz: 2–3 sections of mcq/tf/fill only, short questions)
-SECTION: {"type":"mcq|tf|fill|match|short","title":"…","instructions":"…","marks":0,"items":[…]}
+SECTION: {"type":"mcq|tf|fill|match|short|pick","title":"…","instructions":"…","marks":0,"items":[…]}
   mcq item {"q":"…","options":["4 options"],"answer":indexFrom0}; tf item {"q":"…","answer":true|false,"fix":"correction if false"};
   fill item {"q":"sentence with ________ blank","answer":"…"}; short item {"q":"…","answer":"model answer","lines":2};
   a match section uses "pairs":[{"a":"…","b":"…"}] (4–6 pairs) instead of items.
@@ -232,14 +232,25 @@ const FORMATS: Record<string, string> = {
   snakes: 'A printable snakes-and-ladders game: a "list" titled «تعليمات اللعب» (answer a card, then roll the die and move), then EXACTLY 6 "card" blocks with short questions (title = question, tag = «سؤال»). Put answers in "answers".',
   board: 'A path board game: a "list" titled «قواعد اللعب» (how to move, points, how to win), then 14–18 "card" blocks: tag = سؤال (varied questions), مفاجأة (a fun cooperative surprise), تعاون (a challenge for all players), تأكد (asks for reasoning or solving a problem), تلميح; and one final card with tag «تحدٍّ ختامي». Put answers in "answers".',
 }
-/* قراءة وفهم: فقرة يقرأها الطالب ثم يجيب عن أسئلة عليها */
-const READING = (passage: string) => `READING COMPREHENSION TASK. Add to the JSON: "passage":{"title":"…","text":"…"} (paragraphs separated by \\n).
-${passage ? `The passage is given by the teacher below. Copy it into "passage.text" EXACTLY as written (fix nothing), and give it a short title if it has none.
+/* قراءة وفهم: فقرة يقرأها الطالب ثم يجيب عن أسئلة عليها.
+   مصدر النص: الصفحات المختارة (book) أو نص تلصقه المعلمة (paste) أو نص يكتبه النظام حسب المواصفات (ai) */
+type ReadSpec = { src: 'book' | 'paste' | 'ai'; passage: string; topic: string; type: string; lines: number; goals: string[]; extract: string }
+const READING = (r: ReadSpec, grade: string) => `READING COMPREHENSION TASK. Add to the JSON: "passage":{"title":"…","text":"…"} (paragraphs separated by \\n).
+${r.src === 'paste' ? `The passage is given by the teacher below. Copy it into "passage.text" EXACTLY as written (fix nothing), and give it a short title if it has none.
 TEACHER'S PASSAGE:
 """
-${passage}
-"""` : 'Take ONE main reading passage from the attached pages and copy it EXACTLY as printed (same words, no summarising), at most ~350 words; if the pages are long choose the most important passage.'}
-ALL questions must be answerable from the passage only: about half literal (who/what/where), then inference and main idea, plus 1–2 vocabulary-in-context questions. Use mcq, tf and fill only. Do not repeat the passage inside the questions.`
+${r.passage}
+"""`
+  : r.src === 'ai' ? `WRITE an ORIGINAL passage in correct, vivid الفصحى, fully suited in vocabulary and sentence length to students of ${grade}.
+Topic: ${r.topic}. Text type: ${r.type || 'قصة قصيرة'}. Length: about ${r.lines} lines (≈ ${r.lines * 11} words). Put diacritics (تشكيل) only on words a child might misread.
+It must be accurate, age-appropriate, with positive values, and rich enough to support the required questions.`
+  : `Take ONE reading passage from the attached pages and copy it EXACTLY as printed (same words, no summarising), at most ~350 words.${r.topic ? ` Choose the passage that best matches: ${r.topic}.` : ' If the pages are long choose the most important passage.'}`}
+QUESTIONS — all answerable from the passage only.${r.goals.length ? ` Focus on these skills: ${r.goals.join('، ')}.` : ' Mix: about half literal (who/what/where), then inference and main idea, plus 1–2 vocabulary-in-context questions.'}
+Use section types mcq, tf, fill and "pick". A "pick" section asks the student to TAP a word in the passage:
+  pick item {"q":"اضغط في النص على …","answer":["EVERY word of the passage that is a correct answer, copied exactly as written in the passage (one word each, without punctuation)"]}
+  Use pick for word-extraction tasks (e.g. a past verb, a plural, an opposite of a given word, a word meaning …); each item must have at least one answer that really appears in the passage.
+${r.extract ? `The teacher wants these extraction tasks (use "pick" items for them): ${r.extract}.` : 'Include one pick section with 2–4 items suited to the grade (vocabulary or simple grammar from the passage).'}
+Do not repeat the whole passage inside the questions.`
 
 const THEMES: Record<string, string> = {
   steps: 'MATH THEME «حلّ المسائل خطوة بخطوة»: write 5 short word problems. For EACH problem add 4 mcq questions in order with "stage": «أفهم» (what is asked/given), «أخطّط» (choose the operation), «أحلّ» (the result with units), «أتحقّق» (check). Repeat the problem text at the start of each question. Put all 20 in one level named «المسائل». Give each a "hint" and an "explain".',
@@ -250,9 +261,9 @@ const THEMES: Record<string, string> = {
   train: 'MATH THEME «قطار الأعداد»: missing numbers in a sequence of train carriages (show as «٣ ← ٤ ← ؟ ← ٦»), ordering numbers and comparing two numbers, within the lesson number range. Each has "hint" and "explain".',
 }
 
-function rules(kind: string, grade: string, subject: string, note: string, level: string, count: number, marks: number, format = '', theme = '', qtypes: string[] = ['mcq', 'tf', 'fill'], passage = '') {
+function rules(kind: string, grade: string, subject: string, note: string, level: string, count: number, marks: number, format = '', theme = '', qtypes: string[] = ['mcq', 'tf', 'fill'], read: ReadSpec | null = null) {
   return `You are an expert Palestinian primary-school teacher and instructional designer at "أكاديمية بنان الإبداعية".
-${passage ? 'Build the material strictly from the reading passage given below.' : 'Build classroom material strictly from the attached textbook pages. Do not add content that is not in these pages.'}
+${read && read.src !== 'book' ? 'Build the material strictly from the reading passage (see READING COMPREHENSION TASK).' : 'Build classroom material strictly from the attached textbook pages. Do not add content that is not in these pages.'}
 Write in clear Modern Standard Arabic (الفصحى) suited to the students' age. Keep the book's terms, examples and digit style.
 Every answer must be correct and unambiguous; mcq has exactly one correct option; vary answer positions.
 Subject: ${subject}. Grade: ${grade}.
@@ -260,7 +271,7 @@ ${kind === 'auto' ? 'Choose the most suitable kind (aid, game, worksheet, quiz o
 ${LEVELS[level] ?? LEVELS.normal}
 ${kind === 'exam' || kind === 'quiz' ? `Write EXACTLY ${count} questions in total (each item and each match pair counts as one question). The section "marks" must add up to EXACTLY ${marks}. Suggest a suitable "duration".` : ''}
 ${kind === 'print' ? `Format: "${format}". ${FORMATS[format] ?? ''}` : ''}
-${format === 'reading' ? READING(passage) : ''}
+${read ? READING(read, grade) : ''}
 ${kind === 'game' && theme ? `${THEMES[theme] ?? ''} Question objects may include "stage","hint","explain".` : ''}
 ${kind === 'game' && !theme ? `Question types to use (mix them across levels, use ONLY these): ${qtypes.join(', ')}.` : ''}
 ${note ? `Teacher's note (follow it): ${note}` : ''}
@@ -305,14 +316,45 @@ async function context(db: DB, book: Record<string, unknown>, classId: number | 
   return { subject: s?.name ?? '', grade }
 }
 
+function readSpec(b: Record<string, unknown>): ReadSpec {
+  const passage = String(b.passage ?? '').trim().slice(0, 6000)
+  const src = b.passageSrc === 'ai' ? 'ai' : b.passageSrc === 'paste' || (!b.passageSrc && passage) ? 'paste' : 'book'
+  const s = (x: unknown, n: number) => String(x ?? '').replace(/\s+/g, ' ').trim().slice(0, n)
+  const r: ReadSpec = {
+    src, passage, topic: s(b.topic, 300), type: s(b.textType, 60),
+    lines: Math.min(30, Math.max(3, Math.round(Number(b.lines) || 8))),
+    goals: Array.isArray(b.goals) ? (b.goals as unknown[]).map((g) => s(g, 40)).filter(Boolean).slice(0, 8) : [],
+    extract: s(b.extract, 400),
+  }
+  if (src === 'paste' && passage.length < 40) throw new UserError('الصق نص القراءة أولًا.')
+  if (src === 'ai' && r.topic.length < 2) throw new UserError('اكتب موضوع النص المطلوب.')
+  return r
+}
+
+/* أسئلة «اضغط على الكلمة»: نُبقي فقط الإجابات الموجودة فعلًا في النص، ونحذف السؤال الذي لا إجابة صالحة له */
+const normW = (w: string) => w.normalize('NFKC').replace(/[\u064B-\u0652\u0670\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[^\p{L}\p{N}]/gu, '')
+function checkPicks(sections: Record<string, unknown>[], text: string) {
+  if (!Array.isArray(sections)) return
+  const words = new Set(text.split(/\s+/).map(normW).filter(Boolean))
+  for (const sec of sections) {
+    if (sec.type !== 'pick' || !Array.isArray(sec.items)) continue
+    sec.items = (sec.items as Record<string, unknown>[]).map((it) => {
+      const ans = (Array.isArray(it.answer) ? it.answer : [it.answer]).map((x) => String(x ?? '').trim()).filter((x) => words.has(normW(x)))
+      return { ...it, answer: ans }
+    }).filter((it) => (it.answer as string[]).length)
+  }
+  const keep = sections.filter((x) => x.type !== 'pick' || (x.items as unknown[]).length)
+  sections.splice(0, sections.length, ...keep)
+}
+
 async function generate(db: DB, b: Record<string, unknown>) {
   const kind = KINDS.includes(String(b.kind)) ? String(b.kind) : 'auto'
   const book = await getBook(db, Number(b.textbookId))
   const classId = b.classId ? Number(b.classId) : null
   const from = Number(b.pageFrom), to = Number(b.pageTo)
   const format0 = String(b.format ?? '')
-  const passage = kind === 'quiz' && format0 === 'reading' ? String(b.passage ?? '').trim().slice(0, 6000) : ''
-  const noPages = !!passage && (!from || !to)
+  const read = kind === 'quiz' && format0 === 'reading' ? readSpec(b) : null
+  const noPages = !!read && read.src !== 'book'
   if (!noPages && (!from || !to || to < from)) throw new UserError('حدّد الصفحات بشكل صحيح.')
   const part = noPages ? null : clientPages(b) ?? await slice(await loadPdf(db, book.storage_path), from + book.page_offset, to + book.page_offset)
   const ctx = await context(db, book, classId)
@@ -325,12 +367,13 @@ async function generate(db: DB, b: Record<string, unknown>) {
   const theme = kind === 'game' && THEMES[String(b.theme)] ? String(b.theme) : ''
   const startGame = kind === 'game' && /^[a-z]{3,12}$/.test(String(b.game ?? '')) ? String(b.game) : ''
   const qt = Array.isArray(b.qtypes) ? (b.qtypes as unknown[]).map(String).filter((x) => ['mcq', 'tf', 'fill', 'order'].includes(x)) : []
-  const prompt = { text: rules(kind, ctx.grade, ctx.subject, note, level, count, marks, format, theme, qt.length ? qt : undefined, passage) }
+  const prompt = { text: rules(kind, ctx.grade, ctx.subject, note, level, count, marks, format, theme, qt.length ? qt : undefined, read) }
   const r = clean(await gemini(part ? [await pdfInput(part.b64), prompt] : [prompt]), kind === 'auto' ? 'worksheet' : kind)
   if (format === 'reading') {
     const ps = r.passage as { title?: unknown; text?: unknown } | undefined
     if (!ps || typeof ps.text !== 'string' || ps.text.trim().length < 40) throw new UserError('لم يكتمل نص القراءة. أعد المحاولة.')
-    if (passage) ps.text = passage // نص المعلمة كما هو حرفيًا
+    if (read?.src === 'paste') ps.text = read.passage // نص المعلمة كما هو حرفيًا
+    checkPicks(r.sections as Record<string, unknown>[], String(ps.text))
   }
   r.level = level
   if (format) r.format = format

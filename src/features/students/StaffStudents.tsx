@@ -253,7 +253,7 @@ function StudentAnswers({ name, sub, qs, onClose }: { name: string; sub: Submiss
     if (Array.isArray(v)) return v.join(' ← ')
     return String(v)
   }
-  const correct = (q: (typeof qs)[number]) => (q.type === 'mcq' || q.type === 'fill' ? q.options?.[Number(q.answer)] : q.type === 'tf' ? (q.answer ? 'صح' : 'خطأ') : Array.isArray(q.answer) ? (q.answer as string[]).join(' ← ') : String(q.answer ?? ''))
+  const correct = (q: (typeof qs)[number]) => (q.type === 'mcq' || q.type === 'fill' ? q.options?.[Number(q.answer)] : q.type === 'tf' ? (q.answer ? 'صح' : 'خطأ') : q.type === 'pick' ? (q.answer as string[]).join(' أو ') : Array.isArray(q.answer) ? (q.answer as string[]).join(' ← ') : String(q.answer ?? ''))
   return (
     <Dialog open title={`إجابات ${name} — ${num(Number(sub.score))}/${num(Number(sub.max))}`} onClose={onClose}>
       <div className="ss-ans">
