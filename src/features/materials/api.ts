@@ -148,9 +148,14 @@ export const materialsApi = {
     return (await q<unknown[]>(sb().from('generated_materials').select('*').eq('grade_level', gradeLevel).eq('subject_id', subjectId)
       .order('created_at', { ascending: false }).limit(60))).map(toMaterial)
   },
-  async generate(p: { textbookId: number; lessonId?: number | null; classId: number; pageFrom: number; pageTo: number; kind: MaterialKind | 'auto'; note?: string; difficulty?: Difficulty; questionCount?: number; totalMarks?: number; format?: string; theme?: string; game?: string; qtypes?: string[]; passage?: string }): Promise<Material> {
+  async generate(p: { textbookId: number; lessonId?: number | null; classId: number; pageFrom: number; pageTo: number; kind: MaterialKind | 'auto'; note?: string; difficulty?: Difficulty; questionCount?: number; totalMarks?: number; format?: string; theme?: string; game?: string; qtypes?: string[]; passage?: string; [k: string]: unknown }): Promise<Material> {
     const pages = p.pageFrom > 0 ? await pagesFor(p.textbookId, p.pageFrom, p.pageTo) : null
     return toMaterial(await callAi({ action: 'generate', ...p, ...(pages?.meta ?? {}) }, pages?.pdf))
+  },
+  /** يقترح مهارات قابلة للقياس من صفحات الدرس (أو حسب الصف إن لم تُحدد صفحات) */
+  async suggestSkills(p: { textbookId: number; classId: number; pageFrom: number; pageTo: number; topic?: string }): Promise<string[]> {
+    const pages = p.pageFrom > 0 ? await pagesFor(p.textbookId, p.pageFrom, p.pageTo) : null
+    return (await callAi<{ skills: string[] }>({ action: 'skills', ...p, ...(pages?.meta ?? {}) }, pages?.pdf)).skills ?? []
   },
   async revise(m: Material, request: string): Promise<Material> {
     const pages = m.textbookId && m.pageFrom ? await pagesFor(m.textbookId, m.pageFrom, m.pageTo ?? m.pageFrom) : null

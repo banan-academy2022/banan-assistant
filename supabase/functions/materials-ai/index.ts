@@ -46,6 +46,7 @@ Deno.serve(async (req) => {
     body.deadline = T0 + 140_000
     if (body.action === 'lessons') return json(await extractLessons(db, Number(body.textbookId), body))
     if (body.action === 'models') return json(await pickModels()) // للتشخيص
+    if (body.action === 'skills') return json(await suggestSkills(db, body))
     if (body.action === 'generate') return json(await generate(db, body))
     if (body.action === 'revise') return json(await revise(db, Number(body.materialId), String(body.request ?? ''), body))
     throw new UserError('طلب غير معروف.')
@@ -322,18 +323,20 @@ const THEMES: Record<string, string> = {
   train: 'MATH THEME «قطار الأعداد»: missing numbers in a sequence of train carriages (show as «٣ ← ٤ ← ؟ ← ٦»), ordering numbers and comparing two numbers, within the lesson number range. Each has "hint" and "explain".',
 }
 
-function rules(kind: string, grade: string, subject: string, note: string, level: string, count: number, marks: number, format = '', theme = '', qtypes: string[] = ['mcq', 'tf', 'fill'], read: ReadSpec | null = null, lang: LangSpec | null = null) {
+function rules(kind: string, grade: string, subject: string, note: string, level: string, count: number, marks: number, format = '', theme = '', qtypes: string[] = ['mcq', 'tf', 'fill'], read: ReadSpec | null = null, lang: LangSpec | null = null, diag = false, dSkills: string[] = [], dPer = 3, dSrc: 'book' | 'ai' = 'book') {
   return `You are an expert Palestinian primary-school teacher and instructional designer at "أكاديمية بنان الإبداعية".
-${read && read.src !== 'book' ? 'Build the material strictly from the reading passage (see READING COMPREHENSION TASK).' : lang?.src === 'ai' ? 'No textbook pages are attached; write original content as described below.' : 'Build classroom material strictly from the attached textbook pages. Do not add content that is not in these pages.'}
+${read && read.src !== 'book' ? 'Build the material strictly from the reading passage (see READING COMPREHENSION TASK).' : lang?.src === 'ai' || (diag && dSrc === 'ai') ? 'No textbook pages are attached; write original content as described below.' : 'Build classroom material strictly from the attached textbook pages. Do not add content that is not in these pages.'}
 Write in clear Modern Standard Arabic (الفصحى) suited to the students' age. Keep the book's terms, examples and digit style.
 Every answer must be correct and unambiguous; mcq has exactly one correct option; vary answer positions.
 Subject: ${subject}. Grade: ${grade}.
 ${kind === 'auto' ? 'Choose the most suitable kind (aid, game, worksheet, quiz or exam) for these pages and set "kind".' : `Required kind: ${kind}.`}
 ${LEVELS[level] ?? LEVELS.normal}
 ${(kind === 'exam' || kind === 'worksheet' || kind === 'quiz') && !read && !lang ? 'COVERAGE: spread the questions over ALL the attached pages and every lesson/topic in them, in proportion to their length, in the same order as the book. Do not concentrate on the first pages.' : ''}
+${(kind === 'exam' || kind === 'worksheet' || kind === 'quiz') ? 'SKILLS: tag EVERY item (and every match section) with "skill": a short Arabic label (2–4 words) of the specific sub-skill it measures, e.g. «حقائق الضرب», «الضرب مع إعادة التجميع», «المسائل الكلامية», «الاستنتاج», «الهمزة المتوسطة», «الجملة الاسمية». Reuse the SAME labels for items that measure the same skill (aim for 3–8 distinct skills).' : ''}
 ${kind === 'exam' || kind === 'quiz' ? `Write EXACTLY ${count} questions in total (each item and each match pair counts as one question). The section "marks" must add up to EXACTLY ${marks}. Suggest a suitable "duration".` : ''}
 ${kind === 'print' ? `Format: "${format}". ${FORMATS[format] ?? ''}` : ''}
 ${read ? READING(read, grade) : ''}
+${diag ? DIAG(dSkills, dPer, dSrc, grade) : ''}
 ${lang && format === 'dictation' ? DICTATION(lang, count) : lang && format === 'wordorder' ? WORDORDER(lang, count) : ''}
 ${kind === 'game' && theme ? `${THEMES[theme] ?? ''} Question objects may include "stage","hint","explain".` : ''}
 ${kind === 'game' && !theme ? `Question types to use (mix them across levels, use ONLY these): ${qtypes.join(', ')}.` : ''}
@@ -434,6 +437,31 @@ ${JSON.stringify(secs.map((x) => ({ type: x.type, items: x.items, pairs: x.pairs
   } catch (e) { console.error('verify', String(e)) } // المراجعة تحسين اختياري؛ لا نُفشل التوليد بسببها
 }
 
+/* الامتحان التشخيصي: لكل مهارة مختارة عدد ثابت من الأسئلة التي تقيسها وحدها */
+const DIAG = (skills: string[], per: number, src: 'book' | 'ai', grade: string) => `DIAGNOSTIC EXAM. Its goal is to show, for each student, which sub-skills are strong and which are weak.
+Skills to measure (labels may be «المجال: المهارة»): ${skills.map((k) => `«${k}»`).join('، ')}.
+For EACH skill write EXACTLY ${per} items that measure ONLY that skill, from easy to harder, and set "skill" on each item to the EXACT label given above.
+Group sections by domain/skill (section "title" = the domain or skill name). Use ONLY auto-graded types: mcq, tf, fill (with "options"), pick, order, dict.
+${src === 'book' ? 'Build the items from the attached pages.' : `No pages are attached: write original items suited to ${grade}.`}
+Reading-comprehension skills need a passage: add "passage":{"title","text"} (${src === 'book' ? 'copied exactly from the pages' : 'original, about 8–12 lines'}) and base those items on it; grammar items may also use "pick" on the passage.
+Spelling (إملاء) skills: use mcq «اختر الكتابة الصحيحة» with 4 spellings, or fill with options, or "dict" items {"say":"sentence with full diacritics","answer":"sentence"}.
+Expression/writing skills: use "order" items (build a sentence) and mcq (best connector / punctuation / word choice).
+Math skills: computation items as mcq or fill with options (numbers as in the book), and word problems as mcq.`
+
+const DOMAINS_HINT = 'For Arabic language use domains like «فهم المقروء», «القواعد», «الإملاء», «التعبير والكتابة»; for math use the topic (e.g. «الضرب»); for other subjects use the lesson/unit.'
+async function suggestSkills(db: DB, b: Record<string, unknown>) {
+  const book = await getBook(db, Number(b.textbookId))
+  const ctx = await context(db, book, b.classId ? Number(b.classId) : null)
+  const part = clientPages(b)
+  const r = await gemini([...(part ? [await pdfInput(part)] : []), { text: `You help a teacher at an Arabic primary school build a DIAGNOSTIC exam. Subject: ${ctx.subject}. Grade: ${ctx.grade}.
+${part ? 'Read the attached textbook pages and list' : 'List'} 6–10 specific, measurable sub-skills ${part ? 'that these pages teach' : 'suitable for this grade'}${b.topic ? ` (focus: ${String(b.topic).slice(0, 200)})` : ''}.
+Each label: «المجال: المهارة», short Arabic (2–5 words for the skill). ${DOMAINS_HINT}
+Example for multiplication: «الضرب: حقائق الضرب»، «الضرب: الضرب في عدد من منزلتين»، «الضرب: إعادة التجميع»، «الضرب: المسائل الكلامية»، «الضرب: التقدير».
+Return JSON only: {"skills":["…"]}` }], Number(b.deadline) || undefined)
+  const list = (Array.isArray(r.skills) ? r.skills : []).map((x: unknown) => String(x).replace(/\s+/g, ' ').trim().slice(0, 60)).filter(Boolean)
+  return { skills: [...new Set(list)].slice(0, 12) }
+}
+
 async function generate(db: DB, b: Record<string, unknown>) {
   const kind = KINDS.includes(String(b.kind)) ? String(b.kind) : 'auto'
   const book = await getBook(db, Number(b.textbookId))
@@ -444,20 +472,25 @@ async function generate(db: DB, b: Record<string, unknown>) {
   const isLang = kind === 'quiz' && (format0 === 'dictation' || format0 === 'wordorder')
   const lang: LangSpec | null = isLang ? { src: b.passageSrc === 'ai' ? 'ai' : 'book', skill: String(b.topic ?? '').replace(/\s+/g, ' ').trim().slice(0, 200) } : null
   if (lang?.src === 'ai' && lang.skill.length < 2) throw new UserError('اكتب المهارة أو الموضوع المطلوب.')
-  const noPages = (!!read && read.src !== 'book') || lang?.src === 'ai'
+  const diag = kind === 'exam' && format0 === 'diagnostic'
+  const dSkills = diag && Array.isArray(b.skills) ? [...new Set((b.skills as unknown[]).map((x) => String(x).replace(/\s+/g, ' ').trim().slice(0, 60)).filter(Boolean))].slice(0, 12) : []
+  if (diag && !dSkills.length) throw new UserError('اختر مهارة واحدة على الأقل.')
+  const dPer = Math.min(4, Math.max(2, Math.round(Number(b.perSkill) || 3)))
+  const dSrc: 'book' | 'ai' = diag && from && to ? 'book' : 'ai'
+  const noPages = (!!read && read.src !== 'book') || lang?.src === 'ai' || (diag && dSrc === 'ai')
   if (!noPages && (!from || !to || to < from)) throw new UserError('حدّد الصفحات بشكل صحيح.')
   const part = noPages ? null : clientPages(b) ?? await slice(await loadPdf(db, book.storage_path), from + book.page_offset, to + book.page_offset)
   const ctx = await context(db, book, classId)
   const note = String(b.note ?? '').slice(0, 500)
   const level = ['easy', 'normal', 'hard'].includes(String(b.difficulty)) ? String(b.difficulty) : 'normal'
-  const count = Math.min(40, Math.max(3, Math.round(Number(b.questionCount) || (kind === 'quiz' ? 8 : 12))))
+  const count = diag ? Math.min(48, dSkills.length * dPer) : Math.min(40, Math.max(3, Math.round(Number(b.questionCount) || (kind === 'quiz' ? 8 : 12))))
   const marks = Math.min(100, Math.max(1, Math.round(Number(b.totalMarks) || (kind === 'quiz' ? 10 : 20))))
-  const format = kind === 'print' && FORMATS[String(b.format)] ? String(b.format) : kind === 'quiz' && ['reading', 'dictation', 'wordorder'].includes(format0) ? format0 : ''
+  const format = kind === 'print' && FORMATS[String(b.format)] ? String(b.format) : kind === 'quiz' && ['reading', 'dictation', 'wordorder'].includes(format0) ? format0 : diag ? 'diagnostic' : ''
   if (kind === 'print' && !format) throw new UserError('نوع المطبوعة غير معروف.')
   const theme = kind === 'game' && THEMES[String(b.theme)] ? String(b.theme) : ''
   const startGame = kind === 'game' && /^[a-z]{3,12}$/.test(String(b.game ?? '')) ? String(b.game) : ''
   const qt = Array.isArray(b.qtypes) ? (b.qtypes as unknown[]).map(String).filter((x) => ['mcq', 'tf', 'fill', 'order'].includes(x)) : []
-  const prompt = { text: rules(kind, ctx.grade, ctx.subject, note, level, count, marks, format, theme, qt.length ? qt : undefined, read, lang) }
+  const prompt = { text: rules(kind, ctx.grade, ctx.subject, note, level, count, marks, format, theme, qt.length ? qt : undefined, read, lang, diag, dSkills, dPer, dSrc) }
   const pdf = part ? await pdfInput(part) : null
   const r = clean(await gemini(pdf ? [pdf, prompt] : [prompt], Number(b.deadline) || undefined), kind === 'auto' ? 'worksheet' : kind)
   if (format === 'reading') {
@@ -475,6 +508,17 @@ async function generate(db: DB, b: Record<string, unknown>) {
       .map((it) => want === 'order' ? { ...it, items: (it.items as unknown[]).map((w) => String(w).replace(/[.،,؟?!:؛]/g, '').trim()).filter(Boolean) } : it)
     if (!items.length) throw new UserError('جاءت المادة ناقصة. أعد المحاولة.')
     r.sections = [{ type: want, title: format === 'dictation' ? 'اكتب ما تسمعه' : 'رتّب الكلمات', marks, items }]
+  }
+  if (diag) { // نتأكد أن كل سؤال موسوم بمهارة من القائمة، ونفحص أسئلة «اضغط على الكلمة» على النص
+    const ps = r.passage as { text?: unknown } | undefined
+    if (ps && typeof ps.text === 'string') checkPicks(r.sections as Record<string, unknown>[], ps.text)
+    const norm = (x: string) => x.replace(/[«»"]/g, '').trim()
+    const pickSkill = (x: unknown) => { const v = norm(String(x ?? '')); return dSkills.find((k) => k === v) ?? dSkills.find((k) => k.endsWith(v) || v.endsWith(k.split(':').pop()!.trim())) ?? '' }
+    for (const sec of (r.sections ?? []) as Record<string, unknown>[]) {
+      const sk = pickSkill(sec.skill)
+      if (sk) sec.skill = sk
+      for (const it of (Array.isArray(sec.items) ? sec.items : []) as Record<string, unknown>[]) { const v = pickSkill(it.skill) || sk; if (v) it.skill = v }
+    }
   }
   if (pdf && !read && !lang && (kind === 'exam' || kind === 'quiz')) await verify(pdf, r, Number(b.deadline) || Date.now() + 100_000)
   r.level = level

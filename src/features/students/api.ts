@@ -86,6 +86,16 @@ export const assignApi = {
     await q(sb().from('assignments').update({ status, ...(status === 'closed' ? { closes_at: new Date().toISOString() } : { closes_at: null }) }).eq('id', id).select('id').single())
   },
   async remove(id: number) { await q(sb().from('assignments').delete().eq('id', id).select('id')) },
+  /** كل مهام صف مع محتوى موادها وتسليماتها — لتقرير المهارات التراكمي */
+  async forClass(classId: number): Promise<{ a: Assignment; content: Record<string, unknown>; subs: Submission[] }[]> {
+    const rows = await q<any[]>(sb().from('assignments').select('*, generated_materials(kind, content)').eq('class_id', classId).order('created_at', { ascending: false }).limit(200)) // eslint-disable-line @typescript-eslint/no-explicit-any
+    if (!rows.length) return []
+    const subs = await q<any[]>(sb().from('submissions').select('assignment_id, student_id, started_at, submitted_at, score, max_score, needs_review, detail').in('assignment_id', rows.map((r) => r.id)).not('submitted_at', 'is', null)) // eslint-disable-line @typescript-eslint/no-explicit-any
+    return rows.map((r) => ({
+      a: toA(r), content: r.generated_materials?.content ?? {},
+      subs: subs.filter((x) => x.assignment_id === r.id).map((x) => ({ studentId: x.student_id, startedAt: x.started_at, submittedAt: x.submitted_at, score: x.score, max: x.max_score, needsReview: x.needs_review, detail: x.detail, answers: {} })),
+    }))
+  },
   async material(id: number): Promise<Record<string, unknown>> {
     return (await q<{ content: Record<string, unknown> }>(sb().from('generated_materials').select('content').eq('id', id).single())).content
   },

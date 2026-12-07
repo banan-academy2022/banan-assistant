@@ -14,6 +14,8 @@ import { num } from '../../lib/dates'
 import { accountsApi, assignApi } from './api'
 import type { Account, Assignment, Credential, Mode, Submission } from './api'
 import { grade, toQuestions } from './grade'
+import { ClassWeak, SkillMatrix, StudentProfile } from './SkillsReport'
+import { aggregate } from './skills'
 import './students.css'
 
 const STUDENT_SITE = `${window.location.origin}/students`
@@ -152,7 +154,8 @@ function Results({ a, d, onBack }: { a: Assignment; d: AcademicData; onBack: () 
   const [content, setContent] = useState<Record<string, unknown> | null>(null)
   const [cur, setCur] = useState(a)
   const [del, setDel] = useState(false)
-  const [view, setView] = useState<'students' | 'questions'>('students')
+  const [view, setView] = useState<'students' | 'questions' | 'skills'>('students')
+  const [prof, setProf] = useState<number | null>(null)
   const [focus, setFocus] = useState<number | null>(null)
   const st = stateOf(cur)
   const canEdit = cur.createdBy === user?.id || user?.role === 'admin' || user?.role === 'assistant'
@@ -173,6 +176,7 @@ function Results({ a, d, onBack }: { a: Assignment; d: AcademicData; onBack: () 
     Promise.all(late.map((s) => { const g = grade(qs, s.answers ?? {}); return assignApi.finalize(a.id, s.studentId, { answers: s.answers ?? {}, score: g.score, max_score: g.max, needs_review: g.review, detail: g.detail }) }))
       .then(load).catch(() => {})
   }, [subs, qs]) // eslint-disable-line react-hooks/exhaustive-deps
+  const agg = useMemo(() => aggregate([{ qs, subs: subs ?? [] }]), [qs, subs])
   const byStudent = new Map((subs ?? []).map((s) => [s.studentId, s]))
   const done = (subs ?? []).filter((s) => s.submittedAt)
   const avg = done.length ? done.reduce((x, s) => x + (Number(s.score) / (Number(s.max) || 1)), 0) / done.length : 0
@@ -203,8 +207,13 @@ function Results({ a, d, onBack }: { a: Assignment; d: AcademicData; onBack: () 
         <div><b>{done.length ? num(Math.round(avg * 100)) + '٪' : '—'}</b><small>متوسط الصف</small></div>
         <div><b>{done.length ? mins(avgTook) : '—'}</b><small>متوسط وقت الحل</small></div>
       </div>
-      <Tabs tabs={[{ id: 'students', label: 'الطلاب' }, { id: 'questions', label: 'الأسئلة' }]} value={view} onChange={setView} />
-      {view === 'students' ? (
+      <Tabs tabs={[{ id: 'students', label: 'الطلاب' }, { id: 'questions', label: 'الأسئلة' }, ...(agg.skills.length ? [{ id: 'skills' as const, label: 'المهارات' }] : [])]} value={view} onChange={setView} />
+      {view === 'skills' ? (
+        <>
+          <ClassWeak agg={agg} />
+          <SkillMatrix agg={agg} students={targets.map((id) => ({ id, name: name(id) }))} onPick={setProf} />
+        </>
+      ) : view === 'students' ? (
         <div className="ss-table">
           {targets.map((id) => {
             const s = byStudent.get(id)
@@ -229,7 +238,7 @@ function Results({ a, d, onBack }: { a: Assignment; d: AcademicData; onBack: () 
             return (
               <div key={q.id} className="ss-qrow">
                 <span className="ss-qn">{num(i + 1)}</span>
-                <span className="ss-qt">{q.q}</span>
+                <span className="ss-qt">{q.q}{q.skill && <small className="ss-skill">{q.skill}</small>}</span>
                 {q.type === 'short' ? <small className="muted">سؤال مفتوح</small>
                   : <span className="ss-bar"><i style={{ width: p + '%' }} className={p >= 80 ? 'hi' : p >= 50 ? 'mid' : 'lo'} /><b>{answered.length ? num(p) + '٪' : '—'}</b></span>}
               </div>
@@ -237,6 +246,7 @@ function Results({ a, d, onBack }: { a: Assignment; d: AcademicData; onBack: () 
           })}
         </div>
       )}
+      {prof != null && <StudentProfile name={name(prof)} m={agg.per.get(prof)} onClose={() => setProf(null)} />}
       {focus != null && byStudent.get(focus) && <StudentAnswers name={name(focus)} sub={byStudent.get(focus)!} qs={qs} onClose={() => setFocus(null)} />}
       <ConfirmDialog open={del} title="حذف المهمة" danger confirmLabel="حذف" message="ستُحذف المهمة وكل تسليمات الطلاب فيها." onClose={() => setDel(false)}
         onConfirm={async () => { try { await assignApi.remove(a.id); onBack() } catch (e) { toast.fail(e) } }} />

@@ -1,6 +1,7 @@
 import { LogOut, Wand2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { AccountsPage, AssignmentsPage } from '../features/students/StaffStudents'
+import { SkillsPage } from '../features/students/SkillsReport'
 import { AuthProvider, useAuth } from '../auth/AuthContext'
 import { LoginPage } from '../pages/LoginPage'
 import { ForcedPasswordPage } from '../pages/ChangePasswordPage'
@@ -13,8 +14,8 @@ import logoMark from '../assets/logo-mark.webp'
 /** الأدوار المسموح لها باستخدام موقع الطاقم */
 const ALLOWED = new Set(['admin', 'assistant', 'teacher'])
 
-type Page = 'materials' | 'tasks' | 'accounts'
-const readPage = (): Page => (/^#tasks/.test(location.hash) ? 'tasks' : /^#accounts/.test(location.hash) ? 'accounts' : 'materials')
+type Page = 'materials' | 'tasks' | 'skills' | 'accounts'
+const readPage = (): Page => (/^#tasks/.test(location.hash) ? 'tasks' : /^#skills/.test(location.hash) ? 'skills' : /^#accounts/.test(location.hash) ? 'accounts' : 'materials')
 
 function Shell() {
   const { user, signOut } = useAuth()
@@ -39,11 +40,12 @@ function Shell() {
         <nav className="st-nav" role="tablist">
           <button type="button" className="mg-cat" aria-selected={page === 'materials'} onClick={() => go('materials')}>مولّد المواد</button>
           <button type="button" className="mg-cat" aria-selected={page === 'tasks'} onClick={() => go('tasks')}>مهام الطلاب ونتائجهم</button>
+          <button type="button" className="mg-cat" aria-selected={page === 'skills'} onClick={() => go('skills')}>مهارات الطلاب</button>
           {manager && <button type="button" className="mg-cat" aria-selected={page === 'accounts'} onClick={() => go('accounts')}>حسابات الطلاب</button>}
         </nav>
       )}
       <main className="st-main">
-        {allowed ? (page === 'tasks' ? <AssignmentsPage /> : page === 'accounts' && manager ? <AccountsPage /> : <MaterialsPage />) : (
+        {allowed ? (page === 'tasks' ? <AssignmentsPage /> : page === 'skills' ? <SkillsPage /> : page === 'accounts' && manager ? <AccountsPage /> : <MaterialsPage />) : (
           <EmptyState icon={Wand2} title="هذا الموقع للمعلمات والإدارة" text="حسابك لا يملك صلاحية استخدام مولّد المواد. تواصل مع الإدارة إن احتجت إليه." />
         )}
       </main>

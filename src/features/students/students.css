@@ -34,3 +34,30 @@ i.lo, .ss-bar i.lo { background: #fbe0da; color: #a53b2b; }
 .ss-cred code { font-size: 16px; font-weight: 700; }
 .st-nav { display: flex; gap: 6px; overflow-x: auto; padding: 10px clamp(14px, 3vw, 28px) 0; }
 @media (max-width: 600px) { .ss-qrow { grid-template-columns: 28px 1fr; } .ss-bar { grid-column: 2; } .ss-trow { flex-direction: column; align-items: flex-start; } }
+/* التشخيص بالمهارات */
+.sk-wrap{overflow-x:auto;margin:10px 0;display:grid;gap:8px}
+.sk-tbl{border-collapse:separate;border-spacing:3px;min-width:100%;font-size:14px}
+.sk-tbl th{font-weight:600;color:var(--muted,#5b6b62);padding:4px 6px;vertical-align:bottom}
+.sk-tbl th span{display:inline-block;max-width:92px;line-height:1.35}
+.sk-tbl .sk-dom{background:#eef6f0;color:#1f5c3a;border-radius:8px;font-weight:700}
+.sk-tbl td{padding:0}
+.sk-name{all:unset;cursor:pointer;display:block;padding:8px 10px;white-space:nowrap;font-weight:600;color:#1f5c3a}
+.sk-name:hover{text-decoration:underline}
+.sk-c{text-align:center;min-width:52px;padding:8px 4px!important;border-radius:8px;font-weight:700;background:#f3f5f4}
+.sk-c.hi{background:#dff3e6;color:#17663a}.sk-c.mid{background:#fff3d6;color:#8a5a00}.sk-c.lo{background:#fde3e1;color:#a32d22}
+.sk-avg td{border-top:2px solid #cfe3d6}
+.sk-avg td:first-child{padding:8px 10px;font-weight:700}
+.sk-prof{display:grid;gap:14px}
+.sk-sum{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.sk-sum>div{border-radius:12px;padding:10px 12px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.sk-sum>div b{width:100%}
+.sk-sum .lo{background:#fdecea}.sk-sum .hi{background:#e6f5ec}
+.sk-sum span{background:#fff;border-radius:999px;padding:3px 10px;font-size:14px}
+.sk-sum span i{font-style:normal;color:#6b7a72;font-size:12px}
+.sk-prof h4{margin:0 0 6px;color:#1f5c3a}.sk-prof h4 small{color:#6b7a72;font-weight:500}
+.sk-bar{display:grid;grid-template-columns:150px 1fr 44px;gap:8px;align-items:center;margin:4px 0;font-size:14px}
+.sk-bar i{height:10px;background:#eef1ef;border-radius:99px;overflow:hidden;display:block}
+.sk-bar em{display:block;height:100%;border-radius:99px;background:#9aa}
+.sk-bar em.hi{background:#2e9d5b}.sk-bar em.mid{background:#e0a422}.sk-bar em.lo{background:#d9534f}
+@media (max-width:560px){.sk-sum{grid-template-columns:1fr}.sk-bar{grid-template-columns:110px 1fr 40px}}
+.ss-skill{display:inline-block;margin-inline-start:8px;background:#eef6f0;color:#1f5c3a;border-radius:99px;padding:1px 8px;font-size:12px}

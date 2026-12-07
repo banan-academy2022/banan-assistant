@@ -12,6 +12,7 @@ import { formatLongDate, num } from '../../lib/dates'
 import { BOOK_KIND_LABEL, booksApi, lessonsApi, materialsApi } from './api'
 import type { BookKind, Difficulty, Lesson, Material, Textbook } from './api'
 import { EXAM_LABEL, KIND_LABEL, buildMaterialDoc } from './templates'
+import { ARABIC_SKILLS } from '../students/skills'
 import { CATALOG, CATS, CatalogThumb, itemOf } from './catalog'
 import { PagePicker } from './PagePicker'
 import { SENDABLE, SendToStudents } from '../students/StaffStudents'
@@ -235,6 +236,9 @@ function Maker({ books, classId, subjectName, manager, onCreated }: { books: Tex
   const [busy, setBusy] = useState(false)
   const [picker, setPicker] = useState(false)
   const [qtypes, setQtypes] = useState<string[]>(['mcq', 'tf', 'fill'])
+  const isArabic = /عرب/.test(subjectName)
+  const [dg, setDg] = useState({ skills: [] as string[], extra: [] as string[], per: 3, custom: '', busy: false })
+  const toggleSkill = (k: string) => setDg((x) => ({ ...x, skills: x.skills.includes(k) ? x.skills.filter((y) => y !== k) : [...x.skills, k].slice(0, 12) }))
   const askTypes = kind === 'game' && !pick.theme && pick.game !== 'memory' && pick.game !== 'misc'
 
   useEffect(() => { setLessonId(null); setLessons([]); if (book) lessonsApi.list([book.id]).then((l) => { setLessons(l); setByPages(!l.length) }).catch(() => setByPages(true)) }, [book?.id]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -245,11 +249,12 @@ function Maker({ books, classId, subjectName, manager, onCreated }: { books: Tex
   const lesson = lessons.find((l) => l.id === lessonId)
   const range = byPages ? { a: Number(from), b: Number(to || from) } : lesson ? { a: lesson.pageFrom, b: lesson.pageTo } : null
   const isReading = pick.format === 'reading'
+  const isDiag = pick.format === 'diagnostic'
   const isLang = pick.format === 'dictation' || pick.format === 'wordorder'
   const hasText = isReading && rd.src === 'paste' && passage.trim().length >= 40
   const pagesOk = !!(range && range.a > 0 && range.b >= range.a)
-  const needPages = isLang ? rd.src !== 'ai' : !isReading || rd.src === 'book'
-  const valid = !!book && (isLang ? (rd.src === 'ai' ? rd.topic.trim().length >= 2 : pagesOk) : isReading ? (rd.src === 'book' ? pagesOk : rd.src === 'paste' ? hasText : rd.topic.trim().length >= 2) : pagesOk)
+  const needPages = isDiag ? pagesOk : isLang ? rd.src !== 'ai' : !isReading || rd.src === 'book'
+  const valid = !!book && (isDiag ? dg.skills.length > 0 : isLang ? (rd.src === 'ai' ? rd.topic.trim().length >= 2 : pagesOk) : isReading ? (rd.src === 'book' ? pagesOk : rd.src === 'paste' ? hasText : rd.topic.trim().length >= 2) : pagesOk)
   const tooMany = !!range && range.b - range.a + 1 > 60
 
   const generate = async () => {
@@ -257,8 +262,9 @@ function Maker({ books, classId, subjectName, manager, onCreated }: { books: Tex
     setBusy(true)
     try {
       onCreated(await materialsApi.generate({ textbookId: book.id, lessonId: byPages ? null : lessonId, classId, pageFrom: needPages && pagesOk ? range!.a : 0, pageTo: needPages && pagesOk ? range!.b : 0, kind, format: pick.format,
+        ...(isDiag ? { skills: dg.skills, perSkill: dg.per } : {}),
         ...(isLang ? { passageSrc: rd.src === 'ai' ? 'ai' : 'book', topic: rd.topic.trim() } : {}),
-        ...(isReading ? { passageSrc: rd.src, passage: rd.src === 'paste' ? passage.trim() : '', topic: rd.topic.trim(), textType: rd.textType, lines: Number(rd.lines) || 8, goals: rd.goals, extract: rd.extract.trim() } : {}), theme: pick.theme, game: pick.game, ...(askTypes ? { qtypes } : {}), note: note.trim(), difficulty: level, ...(graded ? { questionCount: Number(qCount) || defCount, totalMarks: Number(marks) || defMarks } : {}) }))
+        ...(isReading ? { passageSrc: rd.src, passage: rd.src === 'paste' ? passage.trim() : '', topic: rd.topic.trim(), textType: rd.textType, lines: Number(rd.lines) || 8, goals: rd.goals, extract: rd.extract.trim() } : {}), theme: pick.theme, game: pick.game, ...(askTypes ? { qtypes } : {}), note: note.trim(), difficulty: level, ...(graded && !isDiag ? { questionCount: Number(qCount) || defCount, totalMarks: Number(marks) || defMarks } : {}) }))
     } catch (e) { toast.fail(e) } finally { setBusy(false) }
   }
 
@@ -357,10 +363,37 @@ function Maker({ books, classId, subjectName, manager, onCreated }: { books: Tex
           <span className="mg-num">٣</span>
           <div>
             <h3>الإعدادات</h3>
+            {isDiag && (
+              <div className="mg-read">
+                <b style={{ fontSize: 15 }}>المهارات التي يقيسها الامتحان <small className="muted">({num(dg.skills.length)} مختارة)</small></b>
+                {isArabic && ARABIC_SKILLS.map((g) => (
+                  <div key={g.domain} className="field"><label>{g.domain}</label>
+                    <div className="chips">{g.skills.map((k) => { const v = `${g.domain}: ${k}`; return <button key={v} type="button" className="mg-pick mg-chip" aria-pressed={dg.skills.includes(v)} onClick={() => toggleSkill(v)}>{k}</button> })}</div></div>
+                ))}
+                {dg.extra.length > 0 && <div className="field"><label>مقترحة من الدرس</label>
+                  <div className="chips">{dg.extra.map((v) => <button key={v} type="button" className="mg-pick mg-chip" aria-pressed={dg.skills.includes(v)} onClick={() => toggleSkill(v)}>{v}</button>)}</div></div>}
+                <div className="chips" style={{ alignItems: 'center' }}>
+                  <button type="button" className="btn btn-soft btn-sm" disabled={dg.busy || !book} onClick={async () => {
+                    if (!book) return
+                    setDg((x) => ({ ...x, busy: true }))
+                    try {
+                      const list = await materialsApi.suggestSkills({ textbookId: book.id, classId, pageFrom: pagesOk ? range!.a : 0, pageTo: pagesOk ? range!.b : 0 })
+                      setDg((x) => ({ ...x, busy: false, extra: [...new Set([...x.extra, ...list])], skills: [...new Set([...x.skills, ...list])].slice(0, 12) }))
+                    } catch (e) { toast.fail(e); setDg((x) => ({ ...x, busy: false })) }
+                  }}>{dg.busy ? 'يقترح…' : pagesOk ? '✨ اقترح مهارات من صفحات الدرس' : '✨ اقترح مهارات لهذا الصف'}</button>
+                  <input className="input" style={{ maxWidth: 260 }} placeholder="أضف مهارة، مثل: الضرب: إعادة التجميع" value={dg.custom} maxLength={60}
+                    onChange={(e) => setDg((x) => ({ ...x, custom: e.target.value }))}
+                    onKeyDown={(e) => { if (e.key === 'Enter' && dg.custom.trim()) { const v = dg.custom.trim(); setDg((x) => ({ ...x, custom: '', extra: [...new Set([...x.extra, v])], skills: [...new Set([...x.skills, v])].slice(0, 12) })) } }} />
+                </div>
+                <div className="field"><label>عدد الأسئلة لكل مهارة</label>
+                  <div className="chips">{[2, 3, 4].map((n) => <button key={n} type="button" className="mg-pick mg-chip" aria-pressed={dg.per === n} onClick={() => setDg((x) => ({ ...x, per: n }))}>{num(n)}</button>)}</div></div>
+                <small className="muted">{pagesOk ? 'تُبنى الأسئلة من صفحات الدرس المختارة.' : 'لم تُختر صفحات: يكتب النظام الأسئلة حسب مستوى الصف.'} المجموع {num(dg.skills.length * dg.per)} سؤالًا. بعد التصحيح تجد تبويب «المهارات» في نتائج المهمة، وتقريرًا تراكميًا في «مهارات الطلاب».</small>
+              </div>
+            )}
             {graded && (
               <div className="mg-range" style={{ marginBottom: 12 }}>
-                <div className="field"><label htmlFor="mg-qc">عدد الأسئلة</label>
-                  <input id="mg-qc" className="input" type="number" min={3} max={40} inputMode="numeric" placeholder={String(defCount)} value={qCount} onChange={(e) => setQCount(e.target.value)} /></div>
+                {!isDiag && <div className="field"><label htmlFor="mg-qc">عدد الأسئلة</label>
+                  <input id="mg-qc" className="input" type="number" min={3} max={40} inputMode="numeric" placeholder={String(defCount)} value={qCount} onChange={(e) => setQCount(e.target.value)} /></div>}
                 <div className="field"><label htmlFor="mg-mk">العلامة من</label>
                   <input id="mg-mk" className="input" type="number" min={1} max={100} inputMode="numeric" placeholder={String(defMarks)} value={marks} onChange={(e) => setMarks(e.target.value)} /></div>
                 <div className="chips">
@@ -434,7 +467,7 @@ function Maker({ books, classId, subjectName, manager, onCreated }: { books: Tex
       <div className="mg-go" style={{ marginTop: 18 }}>
         <button type="button" className="btn btn-primary" disabled={!valid || busy} onClick={generate}><Wand2 size={18} /> {busy ? 'جارٍ الإنشاء…' : 'أنشئ المادة'}</button>
         {busy ? <span className="mg-wait"><span className="mg-spin" /> {kind === 'exam' || kind === 'quiz' ? 'يقرأ النظام الصفحات ويبني الأسئلة ثم يراجع مفتاح الإجابة… قد يستغرق دقيقة إلى دقيقتين.' : 'يقرأ النظام صفحات الدرس ويبني المادة… عادةً أقل من دقيقة.'}</span>
-          : !valid && <small className="muted">{isLang ? (rd.src !== 'ai' ? 'اختر الدرس أو الصفحات.' : 'اكتب المهارة المطلوبة.') : isReading ? (rd.src === 'book' ? 'اختر الدرس أو الصفحات.' : rd.src === 'ai' ? 'اكتب موضوع النص.' : 'الصق النص (سطرين على الأقل).') : byPages ? 'اكتب أرقام الصفحات.' : 'اختر الدرس.'}</small>}
+          : !valid && <small className="muted">{isDiag ? 'اختر المهارات المطلوبة.' : isLang ? (rd.src !== 'ai' ? 'اختر الدرس أو الصفحات.' : 'اكتب المهارة المطلوبة.') : isReading ? (rd.src === 'book' ? 'اختر الدرس أو الصفحات.' : rd.src === 'ai' ? 'اكتب موضوع النص.' : 'الصق النص (سطرين على الأقل).') : byPages ? 'اكتب أرقام الصفحات.' : 'اختر الدرس.'}</small>}
       </div>
       {picker && book && (
         <PagePicker book={book} from={range?.a || undefined} to={range?.b || undefined} onClose={() => setPicker(false)}

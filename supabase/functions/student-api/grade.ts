@@ -7,7 +7,7 @@
 type Any = any
 export interface Q {
   id: string; type: 'mcq' | 'tf' | 'fill' | 'text' | 'order' | 'match' | 'short' | 'pick' | 'dict'
-  say?: string
+  say?: string; skill?: string
   q: string; options?: string[]; items?: string[]; left?: string[]; right?: string[]
   answer?: unknown; points: number; section?: string; stage?: string
 }
@@ -48,6 +48,14 @@ export function toQuestions(c: Any): Q[] {
         else if (s.type === 'short') out.push({ id, type: 'short', q: it.q, answer: String(it.answer ?? ''), points: each, section: sec })
       })
     })
+  }
+  // المهارة التي يقيسها كل سؤال (للتقارير التشخيصية)
+  if (Array.isArray(c?.sections)) for (const q of out) {
+    const m = q.id.match(/^s(\d+)(?:-(\d+))?$/)
+    if (!m) continue
+    const sec = c.sections[Number(m[1])], it = m[2] != null ? sec?.items?.[Number(m[2])] : null
+    const sk = String(it?.skill ?? sec?.skill ?? '').trim()
+    if (sk) q.skill = sk.slice(0, 60)
   }
   if (Array.isArray(c?.levels)) {
     c.levels.forEach((l: Any, li: number) => (l.questions ?? []).forEach((it: Any, ii: number) => {
