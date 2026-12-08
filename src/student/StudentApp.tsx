@@ -182,7 +182,7 @@ function Player({ item, onExit }: { item: Item; onExit: () => void }) {
     api<Started | Result>({ action: item.submitted ? 'result' : 'start', assignmentId: item.id })
       .then((d) => { setData(d); if (!d.done) { setAns(d.saved ?? {}); if (d.passage && d.fresh) setReading(true) } }).catch((e) => setErr(e.message))
   }, [item])
-  const submit = useCallback(async (auto = false) => {
+  const submit = useCallback(async () => {
     if (busy) return
     setBusy(true)
     try { const r = await api<Result>({ action: 'submit', assignmentId: item.id, answers: ans }); SND.win(); setData(r) } catch (e) { setErr(e instanceof Error ? e.message : String(e)) } finally { setBusy(false) }
@@ -191,7 +191,7 @@ function Player({ item, onExit }: { item: Item; onExit: () => void }) {
   useEffect(() => {
     if (!data || data.done || !data.closesAt) return
     const end = Date.parse(data.closesAt)
-    const t = setInterval(() => { const s = Math.max(0, Math.round((end - Date.now()) / 1000)); setLeft(s); if (s === 0) { clearInterval(t); submit(true) } }, 1000)
+    const t = setInterval(() => { const s = Math.max(0, Math.round((end - Date.now()) / 1000)); setLeft(s); if (s === 0) { clearInterval(t); submit() } }, 1000)
     return () => clearInterval(t)
   }, [data, submit])
   const set = (id: string, v: unknown) => {
@@ -254,7 +254,7 @@ function Player({ item, onExit }: { item: Item; onExit: () => void }) {
             : (ask ? (
               <span className="sp-ask">
                 <b>{answered < qs.length ? `بقي ${N(qs.length - answered)} بدون إجابة. ` : ''}متأكد؟</b>
-                <button type="button" className="sp-btn gold" disabled={busy} onClick={() => submit(false)}>{busy ? 'جارٍ التسليم…' : 'نعم، سلّم'}</button>
+                <button type="button" className="sp-btn gold" disabled={busy} onClick={() => submit()}>{busy ? 'جارٍ التسليم…' : 'نعم، سلّم'}</button>
                 <button type="button" className="sp-btn" disabled={busy} onClick={() => setAsk(false)}>رجوع</button>
               </span>
             ) : <button type="button" className="sp-btn gold" onClick={() => setAsk(true)}>{`سلّم (${N(answered)}/${N(qs.length)})`}</button>)}
