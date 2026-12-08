@@ -164,7 +164,7 @@ export function AssignmentsPage() {
     <>
       <Notice tone="info" icon={Users}>رابط الطلاب: <b dir="ltr">{STUDENT_SITE}</b> — يدخل كل طالب باسم المستخدم وكلمة السر.</Notice>
       <div style={{ margin: '12px 0' }}><Tabs tabs={[{ id: 'mine', label: 'مهامي' }, { id: 'all', label: 'كل المهام' }]} value={mine} onChange={setMine} /></div>
-      {!rows.length ? <EmptyState icon={Send} title="لا توجد مهام بعد" text="افتح أي كويز أو لعبة أو امتحان من «مولّد المواد» واضغط «أرسل للطلاب»." /> : (
+      {!rows.length ? <EmptyState icon={Send} title="لا توجد مهام بعد" text="افتح أي كويز أو لعبة أو امتحان من «أنشئ» واضغط «أرسل للطلاب»." /> : (
         <Panel title="المهام المرسلة">
           {rows.map((a) => {
             const st = stateOf(a)

@@ -7,7 +7,7 @@ import { AuthProvider, useAuth } from '../auth/AuthContext'
 import { LoginPage } from '../pages/LoginPage'
 import { ForcedPasswordPage } from '../pages/ChangePasswordPage'
 import { MaterialsPage } from '../features/materials/MaterialsPage'
-import { EmptyState, LoadingState } from '../components/ui'
+import { EmptyState, LoadingState, Tabs } from '../components/ui'
 import { ROLES } from '../config/roles'
 import { ACADEMY_NAME, SITE_NAME } from './brand'
 import logoMark from '../assets/logo-mark.webp'
@@ -15,14 +15,19 @@ import logoMark from '../assets/logo-mark.webp'
 /** الأدوار المسموح لها باستخدام موقع الطاقم */
 const ALLOWED = new Set(['admin', 'assistant', 'teacher'])
 
-type Page = 'materials' | 'core' | 'tasks' | 'skills' | 'accounts'
-const readPage = (): Page => (/^#tasks/.test(location.hash) ? 'tasks' : /^#skills/.test(location.hash) ? 'skills' : /^#core/.test(location.hash) ? 'core' : /^#accounts/.test(location.hash) ? 'accounts' : 'materials')
+type Page = 'materials' | 'tasks' | 'skills' | 'admin'
+type AdminTab = 'core' | 'accounts'
+// أقسام المعلمة: أنشئ، المهام والنتائج، تقدّم الطلاب — والإدارة تضيف «الإدارة» (العلاج والإثراء، حسابات الطلاب)
+const readPage = (): Page => (/^#tasks/.test(location.hash) ? 'tasks' : /^#skills/.test(location.hash) ? 'skills' : /^#(admin|core|accounts)/.test(location.hash) ? 'admin' : 'materials')
+const readAdmin = (): AdminTab => (/^#(admin-accounts|accounts)/.test(location.hash) ? 'accounts' : 'core')
 
 function Shell() {
   const { user, signOut } = useAuth()
   const [page, setPage] = useState<Page>(readPage)
-  useEffect(() => { const f = () => setPage(readPage()); window.addEventListener('hashchange', f); return () => window.removeEventListener('hashchange', f) }, [])
-  const go = (p: Page) => { location.hash = p === 'materials' ? '' : p; setPage(p) }
+  const [adm, setAdm] = useState<AdminTab>(readAdmin)
+  useEffect(() => { const f = () => { setPage(readPage()); setAdm(readAdmin()) }; window.addEventListener('hashchange', f); return () => window.removeEventListener('hashchange', f) }, [])
+  const go = (p: Page) => { location.hash = p === 'materials' ? '' : p === 'admin' ? `admin-${adm}` : p; setPage(p) }
+  const goAdm = (t: AdminTab) => { location.hash = `admin-${t}`; setAdm(t) }
   const manager = user?.role === 'admin' || user?.role === 'assistant'
   const allowed = !!user && ALLOWED.has(user.role)
   return (
@@ -39,15 +44,19 @@ function Shell() {
       </header>
       {allowed && (
         <nav className="st-nav" role="tablist">
-          <button type="button" className="mg-cat" aria-selected={page === 'materials'} onClick={() => go('materials')}>مولّد المواد</button>
-          <button type="button" className="mg-cat" aria-selected={page === 'tasks'} onClick={() => go('tasks')}>مهام الطلاب ونتائجهم</button>
-          {manager && <button type="button" className="mg-cat" aria-selected={page === 'core'} onClick={() => go('core')}>المهارات الأساسية</button>}
-          <button type="button" className="mg-cat" aria-selected={page === 'skills'} onClick={() => go('skills')}>مهارات الطلاب</button>
-          {manager && <button type="button" className="mg-cat" aria-selected={page === 'accounts'} onClick={() => go('accounts')}>حسابات الطلاب</button>}
+          <button type="button" className="mg-cat" aria-selected={page === 'materials'} onClick={() => go('materials')}>أنشئ</button>
+          <button type="button" className="mg-cat" aria-selected={page === 'tasks'} onClick={() => go('tasks')}>المهام والنتائج</button>
+          <button type="button" className="mg-cat" aria-selected={page === 'skills'} onClick={() => go('skills')}>تقدّم الطلاب</button>
+          {manager && <button type="button" className="mg-cat" aria-selected={page === 'admin'} onClick={() => go('admin')}>الإدارة</button>}
         </nav>
       )}
       <main className="st-main">
-        {allowed ? (page === 'tasks' ? <AssignmentsPage /> : page === 'skills' ? <SkillsPage /> : page === 'core' && manager ? <CorePage /> : page === 'accounts' && manager ? <AccountsPage /> : <MaterialsPage />) : (
+        {allowed ? (page === 'tasks' ? <AssignmentsPage /> : page === 'skills' ? <SkillsPage /> : page === 'admin' && manager ? (
+          <>
+            <Tabs tabs={[{ id: 'core' as const, label: 'العلاج والإثراء' }, { id: 'accounts' as const, label: 'حسابات الطلاب' }]} value={adm} onChange={goAdm} />
+            <div style={{ marginTop: 14 }}>{adm === 'core' ? <CorePage /> : <AccountsPage />}</div>
+          </>
+        ) : <MaterialsPage />) : (
           <EmptyState icon={Wand2} title="هذا الموقع للمعلمات والإدارة" text="حسابك لا يملك صلاحية استخدام مولّد المواد. تواصل مع الإدارة إن احتجت إليه." />
         )}
       </main>

@@ -13,6 +13,9 @@ import { BOOK_KIND_LABEL, booksApi, lessonsApi, materialsApi } from './api'
 import type { BookKind, Difficulty, Lesson, Material, Textbook } from './api'
 import { EXAM_LABEL, KIND_LABEL, buildMaterialDoc } from './templates'
 import { CATALOG, CATS, CatalogThumb, itemOf } from './catalog'
+
+/** الأنواع الأكثر استعمالًا: تظهر أولًا */
+const FAVS = ['worksheet', 'quiz', 'exam', 'reading', 'dictation', 'g-quiz']
 import { PagePicker } from './PagePicker'
 import { SENDABLE, SendToStudents } from '../students/StaffStudents'
 import type { ExamType, MaterialKind } from './templates'
@@ -222,7 +225,8 @@ function Maker({ books, classId, subjectName, manager, onCreated }: { books: Tex
   const isMath = /رياض/.test(subjectName)
   const cats = [{ id: 'top', title: 'مقترح', hint: 'اقتراح تلقائي أو عرض شرح' }, ...CATS.filter((c) => c.id !== 'math' || isMath)]
   const [cat, setCat] = useState(isMath ? 'math' : 'games')
-  const [pickId, setPickId] = useState('auto')
+  const [more, setMore] = useState(false) // الأنواع الستة الأكثر استعمالًا أولًا، والباقي عند الطلب
+  const [pickId, setPickId] = useState('worksheet')
   const pick = CATALOG.find((c) => c.id === pickId)!
   const kind: MaterialKind | 'auto' = pick.kind
   const [note, setNote] = useState('')
@@ -340,14 +344,18 @@ function Maker({ books, classId, subjectName, manager, onCreated }: { books: Tex
           <span className="mg-num">٢</span>
           <div>
             <h3>نوع المادة <small className="muted" style={{ fontWeight: 400, fontSize: 14 }}>— المختار: {pick.title}</small></h3>
-            <div className="mg-cats" role="tablist">
-              {cats.map((c) => (
-                <button key={c.id} type="button" role="tab" className="mg-cat" aria-selected={cat === c.id} onClick={() => setCat(c.id)}>{c.title}</button>
-              ))}
-            </div>
-            <small className="muted" style={{ display: 'block', margin: '6px 2px 10px' }}>{cats.find((c) => c.id === cat)?.hint}</small>
+            {more && (
+              <>
+                <div className="mg-cats" role="tablist">
+                  {cats.map((c) => (
+                    <button key={c.id} type="button" role="tab" className="mg-cat" aria-selected={cat === c.id} onClick={() => setCat(c.id)}>{c.title}</button>
+                  ))}
+                </div>
+                <small className="muted" style={{ display: 'block', margin: '6px 2px 10px' }}>{cats.find((c) => c.id === cat)?.hint}</small>
+              </>
+            )}
             <div className="mg-gallery">
-              {CATALOG.filter((c) => c.cat === cat).map((c) => (
+              {(more ? CATALOG.filter((c) => c.cat === cat) : FAVS.map((id) => CATALOG.find((c) => c.id === id)!)).map((c) => (
                 <button key={c.id} type="button" className="mg-item" aria-pressed={pickId === c.id} onClick={() => setPickId(c.id)}>
                   <CatalogThumb id={c.thumb} />
                   <span className="mg-item-t"><b>{c.title}</b><small>{c.desc}</small>
@@ -356,6 +364,9 @@ function Maker({ books, classId, subjectName, manager, onCreated }: { books: Tex
                 </button>
               ))}
             </div>
+            <button type="button" className="btn btn-ghost btn-sm" style={{ marginTop: 10 }} onClick={() => setMore((m) => !m)}>
+              {more ? '← الأنواع الأكثر استعمالًا' : `المزيد من الأنواع (${num(CATALOG.length - FAVS.length)}): ألعاب، مطبوعات، خرائط، قصص…`}
+            </button>
           </div>
         </div>
 
@@ -383,7 +394,7 @@ function Maker({ books, classId, subjectName, manager, onCreated }: { books: Tex
                 </div>
                 <div className="field"><label>عدد الأسئلة لكل مهارة</label>
                   <div className="chips">{[2, 3, 4].map((n) => <button key={n} type="button" className="mg-pick mg-chip" aria-pressed={dg.per === n} onClick={() => setDg((x) => ({ ...x, per: n }))}>{num(n)}</button>)}</div></div>
-                <small className="muted">{pagesOk ? 'تُبنى الأسئلة من صفحات الدرس المختارة.' : 'لم تُختر صفحات: يكتب النظام الأسئلة حسب مستوى الصف.'} المجموع {num(dg.skills.length * dg.per)} سؤالًا. بعد التصحيح تجد تبويب «المهارات» في نتائج المهمة، وتقريرًا تراكميًا في «مهارات الطلاب».</small>
+                <small className="muted">{pagesOk ? 'تُبنى الأسئلة من صفحات الدرس المختارة.' : 'لم تُختر صفحات: يكتب النظام الأسئلة حسب مستوى الصف.'} المجموع {num(dg.skills.length * dg.per)} سؤالًا. بعد التصحيح تجد تبويب «المهارات» في نتائج المهمة، وتقريرًا تراكميًا في «تقدّم الطلاب».</small>
               </div>
             )}
             {graded && (
