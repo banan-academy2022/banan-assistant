@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>فحص صوت الإملاء — بنان</title>
+<style>
+body{font-family:system-ui,Tahoma,sans-serif;background:#eef6f1;margin:0;display:grid;place-items:center;min-height:100vh;color:#163d2a}
+.c{background:#fff;border-radius:22px;padding:26px;max-width:460px;width:90%;box-shadow:0 8px 30px #1f5c3a22;text-align:center}
+h1{font-size:22px;margin:0 0 6px}p{margin:8px 0;line-height:1.7}
+.r{font-size:20px;font-weight:700;padding:14px;border-radius:14px;margin:16px 0}
+.ok{background:#e3f5ea;color:#1b6b3e}.no{background:#fdecea;color:#9b2c22}.wait{background:#fff6dc;color:#7a5a00}
+button{font:inherit;font-size:18px;border:0;border-radius:14px;padding:12px 22px;background:#2e7d4f;color:#fff;cursor:pointer;margin:4px}
+small{color:#5f6f66;display:block;margin-top:10px;line-height:1.6}
+</style></head><body><div class="c">
+<h1>🔊 فحص صوت الإملاء</h1>
+<p>افتح هذه الصفحة على التابلت نفسه لتعرف هل يستطيع قراءة جمل الإملاء بالعربية.</p>
+<div id="r" class="r wait">جارٍ الفحص…</div>
+<button id="b" type="button">اسمع جملة تجريبية</button>
+<p id="q" style="display:none">هل سمعت الجملة بالعربية بوضوح؟</p>
+<small id="d"></small>
+</div><script>
+const r=document.getElementById('r'),d=document.getElementById('d'),b=document.getElementById('b'),q=document.getElementById('q');
+const S=window.speechSynthesis;
+function check(){
+  if(!S){r.className='r no';r.textContent='❌ هذا المتصفح لا يدعم قراءة النصوص';d.textContent='جرّب متصفح Chrome على التابلت.';b.style.display='none';return}
+  const v=S.getVoices(), ar=v.filter(x=>(x.lang||'').toLowerCase().startsWith('ar'));
+  if(ar.length){r.className='r ok';r.textContent='✅ يوجد صوت عربي: الإملاء سيعمل';d.textContent='الصوت: '+ar.map(x=>x.name).join('، ')}
+  else if(v.length){r.className='r no';r.textContent='❌ لا يوجد صوت عربي على هذا الجهاز';d.innerHTML='الحل: الإعدادات ← النظام ← اللغة والإدخال ← تحويل النص إلى كلام ← محرّك Google ← تثبيت بيانات الصوت ← العربية. ثم أعد فتح هذه الصفحة.'}
+  else{r.className='r wait';r.textContent='⏳ لم تظهر الأصوات بعد — اضغط «اسمع جملة تجريبية»'}
+}
+if(S){S.onvoiceschanged=check}
+check();setTimeout(check,1500);
+b.onclick=()=>{if(!S)return;S.cancel();const u=new SpeechSynthesisUtterance('ذَهَبَ الطِّفْلُ إِلَى المَدْرَسَةِ مُبَكِّرًا.');u.lang='ar-SA';const a=S.getVoices().find(x=>(x.lang||'').toLowerCase().startsWith('ar'));if(a)u.voice=a;u.rate=.85;S.speak(u);q.style.display='block';setTimeout(check,500)};
+</script></body></html>
