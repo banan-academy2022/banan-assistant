@@ -92,3 +92,9 @@
 .mm-task .mm-dot{margin:0;flex:none}
 .mm-task-tx{flex:1;display:grid;gap:2px}.mm-task-tx b{font-size:17px}.mm-task-tx small{opacity:.8}.mm-note{color:#ffe29a;opacity:1!important}
 .mm-task-n{font-size:20px;font-weight:900;color:#f6c453}
+.mm-clock{font-weight:900;font-size:18px;padding:6px 12px;border-radius:12px;background:rgba(255,255,255,.12);font-variant-numeric:tabular-nums}
+.mm-clock.low{background:#f87171;color:#fff;animation:pop .5s infinite alternate}
+.mm-timer i.low{background:linear-gradient(90deg,#f87171,#fb923c)}
+.mm-qsec{position:absolute;top:10px;left:16px;opacity:.7;font-weight:800}
+.mm-late{font-size:22px;color:#fca5a5;display:block}
+.mm-time{margin:0;padding:10px 16px;border-radius:14px;background:rgba(0,0,0,.2);font-size:18px}.mm-time b{color:#f6c453}

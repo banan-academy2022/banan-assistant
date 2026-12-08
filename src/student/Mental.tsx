@@ -10,7 +10,7 @@ import './mental.css'
 
 interface Task { id: number; stage: number; rounds: number; minStars: number; dueAt: string | null; note: string | null; done: number }
 interface Prog { stage: number; stars: Record<string, number>; open: number[]; size: number; pass: number; tasks: Task[] }
-interface Res { correct: number; total: number; avgMs: number; passed: boolean; stars: number; stage: number; up: boolean }
+interface Res { correct: number; total: number; avgMs: number; passed: boolean; stars: number; stage: number; up: boolean; totalMs?: number; limitMs?: number }
 
 async function call<T>(body: Record<string, unknown>): Promise<T> {
   if (!sb) throw new Error('الموقع غير متصل.')
@@ -140,22 +140,56 @@ function Play({ n, size, onQuit, onDone }: { n: number; size: number; onQuit: ()
   const [qs] = useState<MQ[]>(() => makeRound(n, size))
   const [i, setI] = useState(0)
   const [val, setVal] = useState('')
-  const [fb, setFb] = useState<null | { ok: boolean; ans: number }>(null)
+  const [fb, setFb] = useState<null | { ok: boolean; ans: number; late?: boolean }>(null)
   const [streak, setStreak] = useState(0)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const log = useRef<{ a: number; b: number; op: string; given: number; ms: number; ok: boolean }[]>([])
   const t0 = useRef(performance.now())
+  const start = useRef(performance.now())
+  const ended = useRef(false)
   const [, tick] = useState(0)
   useEffect(() => { const id = setInterval(() => tick((x) => x + 1), 200); return () => clearInterval(id) }, [])
   const q = qs[i]
-  const limit = stageOf(q.stage).target * 2500
+  /** وقت السؤال: ٢٫٥ ضعف الهدف؛ ووقت الجولة كلها: ضعف الهدف لكل سؤال */
+  const qLimit = (x: MQ) => stageOf(x.stage).target * 2500
+  const limit = qLimit(q)
+  const roundLimit = useRef(qs.reduce((a, x) => a + stageOf(x.stage).target * 2000, 0)).current
   const el = performance.now() - t0.current
+  const roundEl = performance.now() - start.current
+  const roundLeft = Math.max(0, Math.ceil((roundLimit - roundEl) / 1000))
 
   const finish = useCallback(async () => {
+    ended.current = true
     setBusy(true)
-    try { onDone(await call<Res>({ action: 'finish', stage: n, qs: log.current })) } catch (e) { setErr(e instanceof Error ? e.message : String(e)); setBusy(false) }
-  }, [n, onDone])
+    const totalMs = Math.round(performance.now() - start.current)
+    try { onDone({ ...(await call<Res>({ action: 'finish', stage: n, qs: log.current })), totalMs, limitMs: roundLimit }) } catch (e) { setErr(e instanceof Error ? e.message : String(e)); setBusy(false) }
+  }, [n, onDone, roundLimit])
+
+  /** انتهى وقت السؤال: يُحسب خطأً ويظهر الجواب الصحيح ثم ننتقل */
+  const late = useCallback(() => {
+    if (fb || ended.current) return
+    log.current.push({ a: q.a, b: q.b, op: q.op, given: -1, ms: Math.round(limit), ok: false })
+    setFb({ ok: false, ans: compute(q), late: true }); setStreak(0); S.no()
+    setTimeout(() => {
+      setFb(null); setVal('')
+      if (ended.current) return
+      if (i + 1 >= qs.length) finish()
+      else { setI(i + 1); t0.current = performance.now() }
+    }, 1400)
+  }, [fb, q, limit, i, qs.length, finish])
+  /** انتهى وقت الجولة: الأسئلة الباقية بلا إجابة، ونسلّم */
+  const timeUp = useCallback(() => {
+    if (ended.current) return
+    ended.current = true
+    for (let k = log.current.length; k < qs.length; k++) log.current.push({ a: qs[k].a, b: qs[k].b, op: qs[k].op, given: -1, ms: Math.round(qLimit(qs[k])), ok: false })
+    S.no(); finish()
+  }, [qs, finish])
+  useEffect(() => {
+    if (busy || ended.current) return
+    if (roundEl >= roundLimit) timeUp()
+    else if (!fb && el >= limit) late()
+  })
 
   const submit = useCallback(() => {
     if (fb || !val) return
@@ -164,6 +198,7 @@ function Play({ n, size, onQuit, onDone }: { n: number; size: number; onQuit: ()
     setFb({ ok, ans }); setStreak((s) => (ok ? s + 1 : 0)); if (ok) S.ok(); else S.no()
     setTimeout(() => {
       setFb(null); setVal('')
+      if (ended.current) return
       if (i + 1 >= qs.length) finish()
       else { setI(i + 1); t0.current = performance.now() }
     }, ok ? 380 : 1400)
@@ -194,14 +229,16 @@ function Play({ n, size, onQuit, onDone }: { n: number; size: number; onQuit: ()
       <header className="mm-top">
         <button type="button" className="mm-x" onClick={onQuit}>✕ إنهاء</button>
         <div className="mm-brand"><b>الدرجة {N(n)}</b><small>{stageOf(n).title}</small></div>
+        <span className={'mm-clock' + (roundLeft <= 10 ? ' low' : '')}>⏱ {N(Math.floor(roundLeft / 60))}:{N(String(roundLeft % 60).padStart(2, '0'))}</span>
         <span className={'mm-chip' + (streak >= 3 ? ' fire' : '')}>{streak >= 3 ? `🔥 ${N(streak)}` : `✔ ${N(okCount)}`}</span>
       </header>
       <div className="mm-segs">{qs.map((_, k) => <i key={k} className={k < log.current.length ? (log.current[k].ok ? 'ok' : 'no') : k === i ? 'cur' : ''} />)}</div>
       <main className="mm-stage">
         <div className={'mm-q' + (fb ? (fb.ok ? ' ok' : ' no') : '') + (q.text ? ' word' : '')}>
-          <div className="mm-timer"><i style={{ width: `${Math.max(0, 100 - (el / limit) * 100)}%` }} /></div>
+          <div className="mm-timer"><i className={el / limit > 0.75 ? 'low' : ''} style={{ width: `${fb ? 0 : Math.max(0, 100 - (el / limit) * 100)}%` }} /></div>
+          <small className="mm-qsec">{fb ? '' : `${N(Math.max(0, Math.ceil((limit - el) / 1000)))} ث`}</small>
           <div className="mm-expr">{show(q, N)}{!q.text && ' ='}</div>
-          <div className="mm-ans">{fb && !fb.ok ? <><s>{N(val)}</s> <b>{N(fb.ans)}</b></> : val ? N(val) : <span className="mm-cursor">؟</span>}</div>
+          <div className="mm-ans">{fb && fb.late ? <><small className="mm-late">⏰ انتهى الوقت</small> <b>{N(fb.ans)}</b></> : fb && !fb.ok ? <><s>{N(val)}</s> <b>{N(fb.ans)}</b></> : val ? N(val) : <span className="mm-cursor">؟</span>}</div>
         </div>
         {err && <div className="mm-err">{err} <button type="button" className="mm-btn" onClick={finish}>أعد الإرسال</button></div>}
         <div className="mm-pad" dir="ltr">
@@ -235,6 +272,7 @@ function Result({ n, r, next, onMap, onAgain, onNext }: { n: number; r: Res; nex
           <div><b>{N(pct)}٪</b><small>الدقة</small></div>
           <div><b>{Number(sec).toLocaleString('ar-EG')}</b><small>ثانية للسؤال</small></div>
         </div>
+        {r.totalMs != null && <p className="mm-time">⏱ أنجزت الجولة في <b>{N(Math.round(r.totalMs / 1000))} ثانية</b>{r.limitMs ? ` من ${N(Math.round(r.limitMs / 1000))}` : ''}{r.limitMs && r.totalMs >= r.limitMs - 300 ? ' — انتهى وقت الجولة' : ''}</p>}
         <p className="mm-rule">{advice}</p>
         {r.passed && next != null && <p className="mm-unlock">⬅ التالي: الدرجة {N(next)} — {stageOf(next).title}</p>}
         <div className="mm-row">
