@@ -92,3 +92,4 @@ button{cursor:pointer}
 .sp-listen{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .sp-listen .sp-btn{flex:0 0 auto;min-width:130px}
 .sp-dict-in{font-size:26px;line-height:1.9}
+.sp-ask{display:inline-flex;gap:8px;align-items:center;flex-wrap:wrap}.sp-ask b{font-size:15px}

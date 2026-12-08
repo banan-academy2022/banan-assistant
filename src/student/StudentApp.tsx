@@ -176,6 +176,7 @@ function Player({ item, onExit }: { item: Item; onExit: () => void }) {
   const [left, setLeft] = useState<number | null>(null)
   const [reading, setReading] = useState(false)
   const [showText, setShowText] = useState(false)
+  const [ask, setAsk] = useState(false) // تأكيد التسليم داخل الصفحة (نوافذ المتصفح المنبثقة لا تعمل في كل الأجهزة)
   const saveT = useRef<number | undefined>(undefined)
   useEffect(() => {
     api<Started | Result>({ action: item.submitted ? 'result' : 'start', assignmentId: item.id })
@@ -183,7 +184,6 @@ function Player({ item, onExit }: { item: Item; onExit: () => void }) {
   }, [item])
   const submit = useCallback(async (auto = false) => {
     if (busy) return
-    if (!auto && !confirm('هل أنت متأكد أنك تريد التسليم؟')) return
     setBusy(true)
     try { const r = await api<Result>({ action: 'submit', assignmentId: item.id, answers: ans }); SND.win(); setData(r) } catch (e) { setErr(e instanceof Error ? e.message : String(e)) } finally { setBusy(false) }
   }, [ans, busy, item.id])
@@ -251,7 +251,13 @@ function Player({ item, onExit }: { item: Item; onExit: () => void }) {
           <button type="button" className="sp-btn ghost" disabled={i === 0} onClick={() => setI(i - 1)}>السابق</button>
           {i < qs.length - 1
             ? <button type="button" className="sp-btn" onClick={() => setI(i + 1)}>التالي</button>
-            : <button type="button" className="sp-btn gold" disabled={busy} onClick={() => submit(false)}>{busy ? 'جارٍ التسليم…' : `سلّم (${N(answered)}/${N(qs.length)})`}</button>}
+            : (ask ? (
+              <span className="sp-ask">
+                <b>{answered < qs.length ? `بقي ${N(qs.length - answered)} بدون إجابة. ` : ''}متأكد؟</b>
+                <button type="button" className="sp-btn gold" disabled={busy} onClick={() => submit(false)}>{busy ? 'جارٍ التسليم…' : 'نعم، سلّم'}</button>
+                <button type="button" className="sp-btn" disabled={busy} onClick={() => setAsk(false)}>رجوع</button>
+              </span>
+            ) : <button type="button" className="sp-btn gold" onClick={() => setAsk(true)}>{`سلّم (${N(answered)}/${N(qs.length)})`}</button>)}
         </div>
       </main>
     </div>
