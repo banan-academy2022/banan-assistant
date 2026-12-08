@@ -108,10 +108,10 @@ export const accounts = {
   },
 }
 
-/** كلمة المرور المبدئية الموحّدة؛ يُطلب من الموظف تغييرها عند أول دخول */
-export const INITIAL_PASSWORD = 'banan100500'
+/** كلمة مرور مؤقتة عشوائية لكل موظف (٨ خانات)، تُعرض مرة واحدة ويُطلب تغييرها عند أول دخول */
 export function generateTempPassword(): string {
-  return INITIAL_PASSWORD
+  const abc = 'abcdefghjkmnpqrstuvwxyz23456789'
+  return Array.from(crypto.getRandomValues(new Uint32Array(8)), (n) => abc[n % abc.length]).join('')
 }
 
 /* ============ الصلاحيات ============ */
