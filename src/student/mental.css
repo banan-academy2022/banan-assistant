@@ -86,3 +86,9 @@
 @media (max-width:560px){.mm-hero{flex-direction:column;text-align:center}}
 .mm-soon{font-style:normal;font-size:12px;opacity:.8}
 .mm-node.open .mm-dot{box-shadow:0 0 0 3px rgba(255,255,255,.25)}
+.mm-tasks h2{margin:0 0 10px;font-size:20px;color:#ffe29a}
+.mm-task{all:unset;cursor:pointer;display:flex;align-items:center;gap:12px;width:calc(100% - 28px);padding:14px;margin-bottom:10px;border-radius:20px;background:linear-gradient(135deg,rgba(246,196,83,.22),rgba(246,196,83,.06));border:1px solid #f6c45388;box-shadow:0 0 22px rgba(246,196,83,.15)}
+.mm-task.ok{background:rgba(74,222,128,.12);border-color:#4ade8066;box-shadow:none}
+.mm-task .mm-dot{margin:0;flex:none}
+.mm-task-tx{flex:1;display:grid;gap:2px}.mm-task-tx b{font-size:17px}.mm-task-tx small{opacity:.8}.mm-note{color:#ffe29a;opacity:1!important}
+.mm-task-n{font-size:20px;font-weight:900;color:#f6c453}

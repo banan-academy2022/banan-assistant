@@ -45,26 +45,39 @@ Deno.serve(async (req) => {
       const { data } = await db.from('mm_progress').select('stage, stars').eq('student_id', sid).maybeSingle()
       return data ?? { stage: 1, stars: {} as Record<string, number> }
     }
-    const openOf = async () => {
-      if (!st.class_id) return [1]
-      const { data } = await db.from('mm_class').select('open').eq('class_id', st.class_id).maybeSingle()
+    // إعدادات الصف: الدرجات المفتوحة، طول الجولة، ونسبة الإتقان
+    const classCfg = async () => {
+      const { data } = st.class_id ? await db.from('mm_class').select('open, round_size, pass_pct').eq('class_id', st.class_id).maybeSingle() : { data: null }
       const o = ((data?.open ?? [1]) as number[]).filter((n) => n >= 1 && n <= MAX)
-      return o.length ? o : [1]
+      return { open: o.length ? o : [1], size: Number(data?.round_size ?? 20), pass: Number(data?.pass_pct ?? 90) }
+    }
+    // مهام المعلمة النشطة لهذا الطالب، مع عدد الجولات المنجزة لكل مهمة منذ إنشائها
+    const tasksOf = async () => {
+      if (!st.class_id) return []
+      const { data: ts } = await db.from('mm_tasks').select('id, stage, rounds, min_stars, student_ids, due_at, note, created_at').eq('class_id', st.class_id).eq('active', true).order('created_at')
+      const mine = (ts ?? []).filter((t) => (!t.student_ids || (t.student_ids as number[]).includes(sid)) && (!t.due_at || new Date(t.due_at).getTime() > Date.now()))
+      if (!mine.length) return []
+      const since = mine.reduce((a, t) => (t.created_at < a ? t.created_at : a), mine[0].created_at)
+      const { data: ss } = await db.from('mm_sessions').select('stage, stars, created_at').eq('student_id', sid).gte('created_at', since)
+      return mine.map((t) => ({ id: t.id, stage: t.stage, rounds: t.rounds, minStars: t.min_stars, dueAt: t.due_at, note: t.note,
+        done: Math.min(t.rounds, (ss ?? []).filter((x) => x.stage === t.stage && x.created_at >= t.created_at && x.stars >= t.min_stars).length) }))
     }
 
     if (b.action === 'get') {
       const p = await load()
       const { data: recent } = await db.from('mm_sessions').select('stage, correct, total, avg_ms, passed, stars, created_at').eq('student_id', sid).order('created_at', { ascending: false }).limit(5)
-      return json({ stage: p.stage, stars: p.stars, open: await openOf(), recent: recent ?? [] })
+      const cfg = await classCfg()
+      return json({ stage: p.stage, stars: p.stars, open: cfg.open, size: cfg.size, pass: cfg.pass, tasks: await tasksOf(), recent: recent ?? [] })
     }
 
     if (b.action === 'finish') {
       const p = await load()
       const stage = Math.round(Number(b.stage))
       if (!(stage >= 1 && stage <= MAX)) throw new UserError('درجة غير معروفة.')
-      if (!(await openOf()).includes(stage)) throw new UserError('هذه الدرجة مقفلة، تفتحها المعلمة.')
+      const cfg = await classCfg()
+      if (!cfg.open.includes(stage) && !(await tasksOf()).some((t) => t.stage === stage)) throw new UserError('هذه الدرجة مقفلة، تفتحها المعلمة.')
       const qs = Array.isArray(b.qs) ? (b.qs as Record<string, unknown>[]).slice(0, 30) : []
-      if (qs.length < 10) throw new UserError('الجولة غير مكتملة.')
+      if (qs.length < Math.min(10, cfg.size)) throw new UserError('الجولة غير مكتملة.')
       let correct = 0, ms = 0
       for (const x of qs) {
         const op = String(x.op), a = Number(x.a), bb = Number(x.b), given = Number(x.given)
@@ -74,7 +87,7 @@ Deno.serve(async (req) => {
       }
       const total = qs.length, avg = Math.round(ms / total)
       const t = TARGET[stage - 1] * 1000
-      const passed = correct / total >= 0.9 && avg <= t * 2.5
+      const passed = correct / total >= cfg.pass / 100 && avg <= t * 2.5
       const stars = !passed ? 0 : avg <= t ? 3 : avg <= t * 1.6 ? 2 : 1
       await db.from('mm_sessions').insert({ student_id: sid, stage, correct, total, avg_ms: avg, passed, stars })
       const st2 = { ...(p.stars as Record<string, number>) }

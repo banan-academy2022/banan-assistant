@@ -8,7 +8,8 @@ import type { MQ } from '../features/mental/stages'
 import { N, sb, tone } from './core'
 import './mental.css'
 
-interface Prog { stage: number; stars: Record<string, number>; open: number[] }
+interface Task { id: number; stage: number; rounds: number; minStars: number; dueAt: string | null; note: string | null; done: number }
+interface Prog { stage: number; stars: Record<string, number>; open: number[]; size: number; pass: number; tasks: Task[] }
 interface Res { correct: number; total: number; avgMs: number; passed: boolean; stars: number; stage: number; up: boolean }
 
 async function call<T>(body: Record<string, unknown>): Promise<T> {
@@ -38,8 +39,9 @@ export function MentalMath({ onExit }: { onExit: () => void }) {
   const load = useCallback(() => call<Prog>({ action: 'get' }).then(setP).catch((e) => setErr(e.message)), [])
   useEffect(() => { load() }, [load])
 
-  if (view.k === 'intro') return <Intro n={view.n} onBack={() => setView({ k: 'map' })} onGo={() => setView({ k: 'play', n: view.n })} />
-  if (view.k === 'play') return <Play n={view.n} onQuit={() => setView({ k: 'map' })} onDone={(r) => { setView({ k: 'res', n: view.n, r }); load() }} />
+  const size = p?.size ?? ROUND, pass = p?.pass ?? 90
+  if (view.k === 'intro') return <Intro n={view.n} size={size} pass={pass} onBack={() => setView({ k: 'map' })} onGo={() => setView({ k: 'play', n: view.n })} />
+  if (view.k === 'play') return <Play n={view.n} size={size} onQuit={() => setView({ k: 'map' })} onDone={(r) => { setView({ k: 'res', n: view.n, r }); load() }} />
   const open = new Set(p?.open ?? [1])
   const got = (n: number) => (p?.stars[String(n)] ?? 0) > 0
   /** الدرجة المقترحة: أول درجة مفتوحة لم تُتقن بعد */
@@ -67,6 +69,25 @@ export function MentalMath({ onExit }: { onExit: () => void }) {
                   <button type="button" className="mm-go" onClick={() => setView({ k: 'intro', n: cur })}>ابدأ الآن ←</button></>}
             </div>
           </section>
+          {(p.tasks ?? []).length > 0 && (
+            <section className="mm-tasks">
+              <h2>📌 مطلوب من معلمتك</h2>
+              {p.tasks.map((t) => {
+                const ok = t.done >= t.rounds
+                return (
+                  <button key={t.id} type="button" className={'mm-task' + (ok ? ' ok' : '')} onClick={() => setView({ k: 'intro', n: t.stage })}>
+                    <span className="mm-dot" style={{ background: LEVELS[stageOf(t.stage).level - 1].color }}>{N(t.stage)}</span>
+                    <span className="mm-task-tx">
+                      <b>{stageOf(t.stage).title}</b>
+                      <small>{t.rounds === 1 ? 'جولة واحدة' : t.rounds === 2 ? 'جولتان' : `${N(t.rounds)} جولات`}{t.minStars ? ` · بـ ${'★'.repeat(t.minStars)} على الأقل` : ''}{t.dueAt ? ` · حتى ${new Date(t.dueAt).toLocaleDateString('ar-EG', { weekday: 'long', day: 'numeric', month: 'long' })}` : ''}</small>
+                      {t.note && <small className="mm-note">«{t.note}»</small>}
+                    </span>
+                    <span className="mm-task-n">{ok ? '✅' : `${N(t.done)}/${N(t.rounds)}`}</span>
+                  </button>
+                )
+              })}
+            </section>
+          )}
           {LEVELS.map((lv) => (
             <section key={lv.n} className="mm-level" style={{ ['--lc' as string]: lv.color }}>
               <h2><span>{lv.icon}</span> المستوى {N(lv.n)}: {lv.title}</h2>
@@ -94,7 +115,7 @@ export function MentalMath({ onExit }: { onExit: () => void }) {
   )
 }
 
-function Intro({ n, onBack, onGo }: { n: number; onBack: () => void; onGo: () => void }) {
+function Intro({ n, size, pass, onBack, onGo }: { n: number; size: number; pass: number; onBack: () => void; onGo: () => void }) {
   const s = stageOf(n), lv = LEVELS[s.level - 1]
   return (
     <div className="mm mm-center" style={{ ['--lc' as string]: lv.color }}>
@@ -105,7 +126,7 @@ function Intro({ n, onBack, onGo }: { n: number; onBack: () => void; onGo: () =>
           <b>💡 {s.tip.title}</b>
           <ol>{s.tip.lines.map((l, i) => <li key={i} style={{ animationDelay: `${0.25 + i * 0.35}s` }}>{l}</li>)}</ol>
         </div>
-        <p className="mm-rule">{N(ROUND)} سؤالًا · احسب في رأسك واكتب الجواب · أتقنها بـ {N(18)} إجابة صحيحة</p>
+        <p className="mm-rule">{N(size)} سؤالًا · احسب في رأسك واكتب الجواب · أتقنها بـ {N(Math.ceil((size * pass) / 100))} إجابة صحيحة</p>
         <div className="mm-row">
           <button type="button" className="mm-btn ghost" onClick={onBack}>الخريطة</button>
           <button type="button" className="mm-btn" onClick={onGo}>ابدأ الجولة ⚡</button>
@@ -115,8 +136,8 @@ function Intro({ n, onBack, onGo }: { n: number; onBack: () => void; onGo: () =>
   )
 }
 
-function Play({ n, onQuit, onDone }: { n: number; onQuit: () => void; onDone: (r: Res) => void }) {
-  const [qs] = useState<MQ[]>(() => makeRound(n))
+function Play({ n, size, onQuit, onDone }: { n: number; size: number; onQuit: () => void; onDone: (r: Res) => void }) {
+  const [qs] = useState<MQ[]>(() => makeRound(n, size))
   const [i, setI] = useState(0)
   const [val, setVal] = useState('')
   const [fb, setFb] = useState<null | { ok: boolean; ans: number }>(null)

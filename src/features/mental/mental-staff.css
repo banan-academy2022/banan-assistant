@@ -19,3 +19,12 @@
 .mms-lv{justify-self:start;color:#fff;font-weight:800;font-size:13px;border-radius:99px;padding:3px 12px}
 .mms-open-go{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .mms-prog{display:grid!important;gap:4px}
+.mms-cfg{display:flex;gap:18px;flex-wrap:wrap;align-items:end}.mms-cfg>div{display:grid;gap:6px}.mms-cfg b{font-size:14px;color:#355845}
+.mms-task{display:flex;gap:12px;align-items:center;padding:10px 12px;border-radius:14px;background:#fffbef;border:1px solid #f1e2b4}
+.mms-task-tx{flex:1;display:grid;gap:2px}.mms-task-tx small{color:#6b7a72}
+.mms-task-n{display:grid;justify-items:center}.mms-task-n b{font-size:20px;color:#173d2a}.mms-task-n small{color:#6b7a72;font-size:12px}
+.mms-new{display:grid;gap:12px;padding:12px;border-radius:14px;background:#f6faf7;border:1px dashed #cfe0d4}.mms-new b{font-size:14px;color:#355845}
+.mms-r[role=button]{cursor:pointer}.mms-r[role=button]:hover{background:#f6faf7}
+.mms-stu{display:grid;gap:6px;max-height:60vh;overflow:auto}
+.mms-stu>div{display:grid;grid-template-columns:auto 1fr auto auto;gap:10px;align-items:center;padding:6px 8px;border-radius:10px}
+.mms-stu>div.got{background:#f3faf5}.mms-st{color:#c58b16;letter-spacing:1px}

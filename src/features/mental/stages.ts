@@ -123,8 +123,9 @@ export const stageOf = (n: number) => STAGES[Math.min(MAX_STAGE, Math.max(1, n))
 export const ROUND = 20
 export const REVIEW = 4
 
-/** جولة: ١٦ سؤالًا من الدرجة + ٤ مراجعة من الدرجات السابقة (الأقرب أكثر)، بلا تكرار */
-export function makeRound(stage: number): MQ[] {
+/** جولة: أسئلة الدرجة + مراجعة من الدرجات السابقة (الأقرب أكثر)، بلا تكرار. الطول يحدده المعلم (١٠–٣٠) */
+export function makeRound(stage: number, size = ROUND): MQ[] {
+  const ROUND = size, REVIEW = size >= 15 ? 4 : 2
   const out: MQ[] = []
   const seen = new Set<string>()
   const push = (x: MQ) => { const k = `${x.a}${x.op}${x.b}${x.text ?? ''}`; if (seen.has(k)) return false; seen.add(k); out.push(x); return true }
