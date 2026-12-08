@@ -235,6 +235,8 @@ function Maker({ books, classId, subjectName, manager, onCreated }: { books: Tex
   const [busy, setBusy] = useState(false)
   const [picker, setPicker] = useState(false)
   const [qtypes, setQtypes] = useState<string[]>(['mcq', 'tf', 'fill'])
+  const [gLv, setGLv] = useState(3)
+  const [gPer, setGPer] = useState(7)
   const [dg, setDg] = useState({ skills: [] as string[], extra: [] as string[], per: 3, custom: '', busy: false })
   const toggleSkill = (k: string) => setDg((x) => ({ ...x, skills: x.skills.includes(k) ? x.skills.filter((y) => y !== k) : [...x.skills, k].slice(0, 12) }))
   const askTypes = kind === 'game' && !pick.theme && pick.game !== 'memory' && pick.game !== 'misc'
@@ -262,7 +264,7 @@ function Maker({ books, classId, subjectName, manager, onCreated }: { books: Tex
       onCreated(await materialsApi.generate({ textbookId: book.id, lessonId: byPages ? null : lessonId, classId, pageFrom: needPages && pagesOk ? range!.a : 0, pageTo: needPages && pagesOk ? range!.b : 0, kind, format: pick.format,
         ...(isDiag ? { skills: dg.skills, perSkill: dg.per } : {}),
         ...(isLang ? { passageSrc: rd.src === 'ai' ? 'ai' : 'book', topic: rd.topic.trim() } : {}),
-        ...(isReading ? { passageSrc: rd.src, passage: rd.src === 'paste' ? passage.trim() : '', topic: rd.topic.trim(), textType: rd.textType, lines: Number(rd.lines) || 8, goals: rd.goals, extract: rd.extract.trim() } : {}), theme: pick.theme, game: pick.game, ...(askTypes ? { qtypes } : {}), note: note.trim(), difficulty: level, ...(graded && !isDiag ? { questionCount: Number(qCount) || defCount, totalMarks: Number(marks) || defMarks } : {}) }))
+        ...(isReading ? { passageSrc: rd.src, passage: rd.src === 'paste' ? passage.trim() : '', topic: rd.topic.trim(), textType: rd.textType, lines: Number(rd.lines) || 8, goals: rd.goals, extract: rd.extract.trim() } : {}), theme: pick.theme, game: pick.game, ...(askTypes ? { qtypes } : {}), ...(kind === 'game' && pick.theme !== 'steps' ? { gameLevels: gLv, gamePer: gPer } : {}), note: note.trim(), difficulty: level, ...(graded && !isDiag ? { questionCount: Number(qCount) || defCount, totalMarks: Number(marks) || defMarks } : {}) }))
     } catch (e) { toast.fail(e) } finally { setBusy(false) }
   }
 
@@ -395,6 +397,23 @@ function Maker({ books, classId, subjectName, manager, onCreated }: { books: Tex
                     <button key={n} type="button" className="mg-pick" style={{ minHeight: 44, padding: '6px 14px' }} aria-pressed={(Number(marks) || defMarks) === n} onClick={() => setMarks(String(n))}><b style={{ fontSize: 15 }}>{num(n)}</b></button>
                   ))}
                 </div>
+              </div>
+            )}
+            {kind === 'game' && pick.theme !== 'steps' && (
+              <div className="mg-read-row" style={{ marginBottom: 12, gap: 18 }}>
+                <div>
+                  <b style={{ fontSize: 15 }}>عدد المستويات</b>
+                  <div className="chips" style={{ marginTop: 6 }}>
+                    {[1, 2, 3].map((n) => <button key={n} type="button" className="mg-pick" style={{ minHeight: 44, padding: '6px 14px' }} aria-pressed={gLv === n} onClick={() => setGLv(n)}><b style={{ fontSize: 15 }}>{num(n)}</b></button>)}
+                  </div>
+                </div>
+                <div>
+                  <b style={{ fontSize: 15 }}>أسئلة كل مستوى</b>
+                  <div className="chips" style={{ marginTop: 6 }}>
+                    {[5, 7, 10, 15].map((n) => <button key={n} type="button" className="mg-pick" style={{ minHeight: 44, padding: '6px 14px' }} aria-pressed={gPer === n} onClick={() => setGPer(n)}><b style={{ fontSize: 15 }}>{num(n)}</b></button>)}
+                  </div>
+                </div>
+                <small className="muted" style={{ alignSelf: 'end' }}>المجموع {num(gLv * gPer)} سؤالًا</small>
               </div>
             )}
             {askTypes && (

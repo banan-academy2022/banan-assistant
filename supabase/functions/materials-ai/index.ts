@@ -324,7 +324,7 @@ const THEMES: Record<string, string> = {
   train: 'MATH THEME «قطار الأعداد»: missing numbers in a sequence of train carriages (show as «٣ ← ٤ ← ؟ ← ٦»), ordering numbers and comparing two numbers, within the lesson number range. Each has "hint" and "explain".',
 }
 
-function rules(kind: string, grade: string, subject: string, note: string, level: string, count: number, marks: number, format = '', theme = '', qtypes: string[] = ['mcq', 'tf', 'fill'], read: ReadSpec | null = null, lang: LangSpec | null = null, diag = false, dSkills: string[] = [], dPer = 3, dSrc: 'book' | 'ai' = 'book') {
+function rules(kind: string, grade: string, subject: string, note: string, level: string, count: number, marks: number, format = '', theme = '', qtypes: string[] = ['mcq', 'tf', 'fill'], read: ReadSpec | null = null, lang: LangSpec | null = null, diag = false, dSkills: string[] = [], dPer = 3, dSrc: 'book' | 'ai' = 'book', gLv = 0, gPer = 7) {
   return `You are an expert Palestinian primary-school teacher and instructional designer at "أكاديمية بنان الإبداعية".
 ${read && read.src !== 'book' ? 'Build the material strictly from the reading passage (see READING COMPREHENSION TASK).' : lang?.src === 'ai' || (diag && dSrc === 'ai') ? 'No textbook pages are attached; write original content as described below.' : 'Build classroom material strictly from the attached textbook pages. Do not add content that is not in these pages.'}
 Write in clear Modern Standard Arabic (الفصحى) suited to the students' age. Keep the book's terms, examples and digit style.
@@ -340,6 +340,7 @@ ${read ? READING(read, grade) : ''}
 ${diag ? DIAG(dSkills, dPer, dSrc, grade) : ''}
 ${lang && format === 'dictation' ? DICTATION(lang, count) : lang && format === 'wordorder' ? WORDORDER(lang, count) : ''}
 ${kind === 'game' && theme ? `${THEMES[theme] ?? ''} Question objects may include "stage","hint","explain".` : ''}
+${kind === 'game' && gLv ? `GAME SIZE (overrides the default above): exactly ${gLv} level${gLv > 1 ? 's' : ''}${gLv === 3 ? ' (سهل، متوسط، صعب)' : gLv === 2 ? ' (سهل، صعب)' : ''} with EXACTLY ${gPer} questions each; keep pairs and misconceptions as described.` : ''}
 ${kind === 'game' && !theme ? `Question types to use (mix them across levels, use ONLY these): ${qtypes.join(', ')}.` : ''}
 ${note ? `Teacher's note (follow it): ${note}` : ''}
 ${SCHEMA}`
@@ -556,8 +557,10 @@ async function generate(db: DB, b: Record<string, unknown>) {
   if (kind === 'print' && !format) throw new UserError('نوع المطبوعة غير معروف.')
   const theme = kind === 'game' && THEMES[String(b.theme)] ? String(b.theme) : ''
   const startGame = kind === 'game' && /^[a-z]{3,12}$/.test(String(b.game ?? '')) ? String(b.game) : ''
+  const gLv = kind === 'game' && theme !== 'steps' && Number(b.gameLevels) ? Math.min(3, Math.max(1, Math.round(Number(b.gameLevels)))) : 0
+  const gPer = Math.min(15, Math.max(3, Math.round(Number(b.gamePer) || 7)))
   const qt = Array.isArray(b.qtypes) ? (b.qtypes as unknown[]).map(String).filter((x) => ['mcq', 'tf', 'fill', 'order'].includes(x)) : []
-  const prompt = { text: rules(kind, ctx.grade, ctx.subject, note, level, count, marks, format, theme, qt.length ? qt : undefined, read, lang, diag, dSkills, dPer, dSrc) }
+  const prompt = { text: rules(kind, ctx.grade, ctx.subject, note, level, count, marks, format, theme, qt.length ? qt : undefined, read, lang, diag, dSkills, dPer, dSrc, gLv, gPer) }
   const pdf = part ? await pdfInput(part) : null
   const r = clean(await gemini(pdf ? [pdf, prompt] : [prompt], Number(b.deadline) || undefined), kind === 'auto' ? 'worksheet' : kind)
   if (format === 'reading') {
