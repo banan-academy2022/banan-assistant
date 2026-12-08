@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { AccountsPage, AssignmentsPage } from '../features/students/StaffStudents'
 import { SkillsPage } from '../features/students/SkillsReport'
 import { CorePage } from '../features/core/CorePage'
+import { MentalReport } from '../features/mental/MentalReport'
 import { AuthProvider, useAuth } from '../auth/AuthContext'
 import { LoginPage } from '../pages/LoginPage'
 import { ForcedPasswordPage } from '../pages/ChangePasswordPage'
@@ -51,7 +52,7 @@ function Shell() {
         </nav>
       )}
       <main className="st-main">
-        {allowed ? (page === 'tasks' ? <AssignmentsPage /> : page === 'skills' ? <SkillsPage /> : page === 'admin' && manager ? (
+        {allowed ? (page === 'tasks' ? <AssignmentsPage /> : page === 'skills' ? <Progress /> : page === 'admin' && manager ? (
           <>
             <Tabs tabs={[{ id: 'core' as const, label: 'العلاج والإثراء' }, { id: 'library' as const, label: 'الكتب والمصادر' }, { id: 'accounts' as const, label: 'حسابات الطلاب' }]} value={adm} onChange={goAdm} />
             <div style={{ marginTop: 14 }}>{adm === 'core' ? <CorePage /> : adm === 'library' ? <LibraryPage /> : <AccountsPage />}</div>
@@ -77,5 +78,16 @@ export default function App() {
     <AuthProvider>
       <Routes />
     </AuthProvider>
+  )
+}
+
+/** تقدّم الطلاب: المهارات من المهام، وسلّم الحساب الذهني */
+function Progress() {
+  const [t, setT] = useState<'skills' | 'mental'>(/mental/.test(location.hash) ? 'mental' : 'skills')
+  return (
+    <>
+      <Tabs tabs={[{ id: 'skills' as const, label: 'المهارات' }, { id: 'mental' as const, label: '🧠 الحساب الذهني' }]} value={t} onChange={(v) => { setT(v); location.hash = v === 'mental' ? 'skills-mental' : 'skills' }} />
+      <div style={{ marginTop: 14 }}>{t === 'skills' ? <SkillsPage /> : <MentalReport />}</div>
+    </>
   )
 }

@@ -2,42 +2,12 @@
  * بنان للطلاب — واجهة الطالب على التابلت:
  * دخول باسم المستخدم وكلمة السر ← «الآن في الحصة» و«مهامي» و«نتائجي» ← حلّ سؤال بعد سؤال ← التصحيح التلقائي.
  */
-import { createClient } from '@supabase/supabase-js'
 import type { Session } from '@supabase/supabase-js'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import logoMark from '../assets/logo-mark.webp'
 
-const url = import.meta.env.VITE_SUPABASE_URL as string | undefined
-const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined
-// مفتاح تخزين مستقل حتى لا تختلط جلسة الطالب بجلسة الطاقم على نفس الجهاز
-const sb = url && key ? createClient(url, key, { auth: { storageKey: 'banan-student-auth' } }) : null
-const emailOf = (u: string) => `${u.trim().toLowerCase()}@students.banan.academy`
-const N = (x: number | string) => Number(x).toLocaleString('ar-EG')
-
-async function api<T>(body: Record<string, unknown>): Promise<T> {
-  if (!sb) throw new Error('الموقع غير متصل بقاعدة البيانات.')
-  const { data, error } = await sb.functions.invoke('student-api', { body })
-  if (error) {
-    let msg = 'تعذّر الاتصال. تأكد من الإنترنت وحاول مرة أخرى.'
-    try { const j = await (error as { context?: Response }).context?.json(); if (j?.error) msg = j.error } catch { /* */ }
-    throw new Error(msg)
-  }
-  if (data?.error) throw new Error(data.error)
-  return data as T
-}
-
-/* ===== أصوات بسيطة ===== */
-let AC: AudioContext | null = null
-function tone(f: number, d: number, delay = 0, type: OscillatorType = 'triangle') {
-  try {
-    AC = AC || new AudioContext()
-    const t = AC.currentTime + delay, o = AC.createOscillator(), g = AC.createGain()
-    o.type = type; o.frequency.value = f
-    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.22, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + d)
-    o.connect(g).connect(AC.destination); o.start(t); o.stop(t + d + 0.05)
-  } catch { /* */ }
-}
-const SND = { tap: () => tone(880, 0.06, 0, 'sine'), win: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.3, i * 0.12)) }
+import { N, SND, api, emailOf, sb } from './core'
+import { MentalMath } from './Mental'
 
 interface Me { id: number; name: string; className: string; username: string }
 interface Item { id: number; title: string; mode: 'live' | 'task'; opensAt: string; closesAt: string | null; timeLimit: number | null; state: 'open' | 'upcoming' | 'closed'; subject: string; kind: string; submitted: boolean; started: boolean; score?: number; max?: number; review?: boolean }
@@ -91,6 +61,7 @@ function Home() {
   const [err, setErr] = useState('')
   const [open, setOpen] = useState<Item | null>(null)
   const [ask, setAsk] = useState<Item | null>(null)
+  const [mm, setMm] = useState(false)
   // مهمة بمدة شخصية: ننبّه الطالب قبل أول فتح لأن العدّاد يبدأ فورًا
   const go = (i: Item) => { SND.tap(); if (i.timeLimit && !i.started && !i.submitted) setAsk(i); else setOpen(i) }
   const load = useCallback(async () => {
@@ -102,6 +73,7 @@ function Home() {
     const t = setInterval(() => { if (!document.hidden) load() }, 12000) // تظهر أنشطة الحصة الجديدة تلقائيًا
     return () => clearInterval(t)
   }, [load])
+  if (mm) return <MentalMath onExit={() => setMm(false)} />
   if (open) return <Player item={open} young={/التأسيس|الأول|الثاني|الثالث/.test(me?.className ?? '')} onExit={() => { setOpen(null); load() }} />
   if (ask) return (
     <div className="sp-app sp-result"><main className="sp-main"><div className="sp-card center">
@@ -138,6 +110,11 @@ function Home() {
                 ))}
               </section>
             )}
+            <button type="button" className="sp-mm" onClick={() => { SND.tap(); setMm(true) }}>
+              <span className="ic">🧠</span>
+              <span><b>الحساب الذهني</b><small>درّب عقلك ٥ دقائق كل يوم</small></span>
+              <span className="go">تدرّب</span>
+            </button>
             <section>
               <h2>📚 مهامي</h2>
               {!todo.length ? <p className="sp-empty">لا توجد مهام الآن. أحسنت! 🌟</p> : todo.map((i) => (
