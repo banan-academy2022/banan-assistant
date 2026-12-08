@@ -6,7 +6,7 @@ import { CorePage } from '../features/core/CorePage'
 import { AuthProvider, useAuth } from '../auth/AuthContext'
 import { LoginPage } from '../pages/LoginPage'
 import { ForcedPasswordPage } from '../pages/ChangePasswordPage'
-import { MaterialsPage } from '../features/materials/MaterialsPage'
+import { LibraryPage, MaterialsPage } from '../features/materials/MaterialsPage'
 import { EmptyState, LoadingState, Tabs } from '../components/ui'
 import { ROLES } from '../config/roles'
 import { ACADEMY_NAME, SITE_NAME } from './brand'
@@ -16,10 +16,10 @@ import logoMark from '../assets/logo-mark.webp'
 const ALLOWED = new Set(['admin', 'assistant', 'teacher'])
 
 type Page = 'materials' | 'tasks' | 'skills' | 'admin'
-type AdminTab = 'core' | 'accounts'
+type AdminTab = 'core' | 'library' | 'accounts'
 // أقسام المعلمة: أنشئ، المهام والنتائج، تقدّم الطلاب — والإدارة تضيف «الإدارة» (العلاج والإثراء، حسابات الطلاب)
 const readPage = (): Page => (/^#tasks/.test(location.hash) ? 'tasks' : /^#skills/.test(location.hash) ? 'skills' : /^#(admin|core|accounts)/.test(location.hash) ? 'admin' : 'materials')
-const readAdmin = (): AdminTab => (/^#(admin-accounts|accounts)/.test(location.hash) ? 'accounts' : 'core')
+const readAdmin = (): AdminTab => (/^#(admin-accounts|accounts)/.test(location.hash) ? 'accounts' : /^#admin-library/.test(location.hash) ? 'library' : 'core')
 
 function Shell() {
   const { user, signOut } = useAuth()
@@ -53,8 +53,8 @@ function Shell() {
       <main className="st-main">
         {allowed ? (page === 'tasks' ? <AssignmentsPage /> : page === 'skills' ? <SkillsPage /> : page === 'admin' && manager ? (
           <>
-            <Tabs tabs={[{ id: 'core' as const, label: 'العلاج والإثراء' }, { id: 'accounts' as const, label: 'حسابات الطلاب' }]} value={adm} onChange={goAdm} />
-            <div style={{ marginTop: 14 }}>{adm === 'core' ? <CorePage /> : <AccountsPage />}</div>
+            <Tabs tabs={[{ id: 'core' as const, label: 'العلاج والإثراء' }, { id: 'library' as const, label: 'الكتب والمصادر' }, { id: 'accounts' as const, label: 'حسابات الطلاب' }]} value={adm} onChange={goAdm} />
+            <div style={{ marginTop: 14 }}>{adm === 'core' ? <CorePage /> : adm === 'library' ? <LibraryPage /> : <AccountsPage />}</div>
           </>
         ) : <MaterialsPage />) : (
           <EmptyState icon={Wand2} title="هذا الموقع للمعلمات والإدارة" text="حسابك لا يملك صلاحية استخدام مولّد المواد. تواصل مع الإدارة إن احتجت إليه." />

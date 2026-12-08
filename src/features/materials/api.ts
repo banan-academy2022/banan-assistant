@@ -8,7 +8,7 @@ import type { MaterialKind } from './templates'
 export type Difficulty = 'easy' | 'normal' | 'hard'
 
 export type BookKind = 'book' | 'workbook' | 'extra'
-export const BOOK_KIND_LABEL: Record<BookKind, string> = { book: 'كتاب الطالب', workbook: 'كراسة الأنشطة', extra: 'ملف إضافي' }
+export const BOOK_KIND_LABEL: Record<BookKind, string> = { book: 'كتاب الطالب', workbook: 'كراسة الأنشطة', extra: 'مصدر أو ملف إضافي' }
 
 export interface Textbook {
   id: number; gradeLevel: number; subjectId: number; title: string; kind: BookKind; storagePath: string
@@ -90,6 +90,11 @@ export const booksApi = {
     if (patch.pageOffset !== undefined) b.page_offset = patch.pageOffset
     if (patch.kind) b.kind = patch.kind
     await q(sb().from('textbooks').update(b).eq('id', id).select('id').single())
+  },
+  /** حذف نهائي: يُحذف الملف ودروسه، وتبقى المواد التي أُنشئت منه محفوظة */
+  async remove(b: { id: number; storagePath: string }) {
+    await q(sb().from('textbooks').delete().eq('id', b.id).select('id').single())
+    await sb().storage.from('textbooks').remove([b.storagePath])
   },
   async archive(id: number) {
     await q(sb().from('textbooks').update({ status: 'archived' }).eq('id', id).select('id').single())

@@ -609,7 +609,7 @@ function BooksPanel({ d, grade, subjectId, reload }: { d: MgData; grade: number;
                 <button type="button" className="btn btn-soft btn-sm" onClick={() => setEdit(b)}>الدروس</button>
                 <button type="button" className="btn btn-ghost btn-sm" disabled={!!busy} onClick={() => detect(b)}>استخراج تلقائي</button>
                 <button type="button" className="btn btn-ghost btn-sm" onClick={async () => { const u = await booksApi.fileUrl(b.storagePath); if (u) window.open(u, '_blank') }}>فتح</button>
-                <button type="button" className="btn btn-ghost btn-sm" onClick={() => setArch(b)} aria-label="أرشفة"><Trash2 size={16} /></button>
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => setArch(b)} aria-label="حذف"><Trash2 size={16} /></button>
               </div>} />
           ))}
         </Panel>
@@ -627,8 +627,8 @@ function BooksPanel({ d, grade, subjectId, reload }: { d: MgData; grade: number;
       </Panel>
 
       {edit && <LessonsEditor book={edit} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); reload(); toast.ok('حُفظت الدروس') }} />}
-      <ConfirmDialog open={!!arch} title="أرشفة الكتاب" confirmLabel="أرشفة" message="سيختفي الكتاب من قائمة المعلمات، وتبقى المواد التي أُنشئت منه محفوظة."
-        onClose={() => setArch(null)} onConfirm={async () => { if (!arch) return; try { await booksApi.archive(arch.id); reload(); toast.ok('أُرشف الكتاب') } catch (e) { toast.fail(e) } setArch(null) }} />
+      <ConfirmDialog open={!!arch} title="حذف الملف" danger confirmLabel="حذف نهائي" message={`سيُحذف «${arch?.title ?? ''}» ودروسه نهائيًا. المواد التي أُنشئت منه تبقى محفوظة.`}
+        onClose={() => setArch(null)} onConfirm={async () => { if (!arch) return; try { await booksApi.remove(arch); reload(); toast.ok('حُذف الملف') } catch (e) { toast.fail(e) } setArch(null) }} />
       {toast.node}
     </div>
   )
@@ -685,5 +685,49 @@ function LessonsEditor({ book, onClose, onSaved }: { book: Textbook; onClose: ()
       <button type="button" className="btn btn-soft btn-sm" style={{ marginTop: 10 }} onClick={() => setRows((r) => [...(r ?? []), { unit: r?.at(-1)?.unit ?? '', title: '', pageFrom: (r?.at(-1)?.pageTo ?? 0) + 1, pageTo: (r?.at(-1)?.pageTo ?? 0) + 1 }])}>+ إضافة درس</button>
       {err && <p className="field-error">{err}</p>}
     </Dialog>
+  )
+}
+
+/* ================= الكتب والمصادر (الإدارة والمساعدة الأكاديمية) ================= */
+export function LibraryPage() {
+  const { data: d, reload } = useLoader(loadAll)
+  const [grade, setGrade] = useState<number | null>(null)
+  const [subjectId, setSubjectId] = useState<number | null>(null)
+  if (!d) return <LoadingState rows={4} />
+  const active = d.classes.filter((c) => c.status === 'active')
+  const grades = [...new Set(active.map((c) => c.gradeLevel).filter((g): g is number => g != null))].sort((a, b) => a - b)
+  const gName = (g: number | null) => active.filter((c) => c.gradeLevel === g).map((c) => c.name).join(' / ')
+  const subjOf = (g: number | null) => {
+    const ids = new Set(d.links.filter((l) => active.some((c) => c.id === l.classId && c.gradeLevel === g)).map((l) => l.subjectId))
+    return d.subjects.filter((x) => ids.size === 0 || ids.has(x.id))
+  }
+  const sName = (id: number) => d.subjects.find((x) => x.id === id)?.name ?? ''
+  const pick = (g: number | null, s: number | null) => { setGrade(g); setSubjectId(s) }
+  return (
+    <div style={{ display: 'grid', gap: 16 }}>
+      <Notice tone="info" icon={LibraryIcon}>ارفع كتب الطالب وكراسات الأنشطة وأي مصدر إضافي (PDF) لكل صف ومادة، أو احذفها. المعلمات يولّدن المواد من هذه الملفات.</Notice>
+      <Panel title="أين تريد الرفع؟" icon={<Upload size={18} />}>
+        <b style={{ fontSize: 14 }}>الصف</b>
+        <div className="chips" style={{ margin: '6px 0 12px' }}>
+          {grades.map((g) => <button key={g} type="button" className="mg-cat" aria-selected={grade === g} onClick={() => pick(g, null)}>{gName(g)}</button>)}
+        </div>
+        {grade != null && (
+          <>
+            <b style={{ fontSize: 14 }}>المادة</b>
+            <div className="chips" style={{ marginTop: 6 }}>
+              {subjOf(grade).map((x) => <button key={x.id} type="button" className="mg-cat" aria-selected={subjectId === x.id} onClick={() => setSubjectId(x.id)}>{x.name}</button>)}
+            </div>
+          </>
+        )}
+      </Panel>
+      {grade != null && subjectId != null && <BooksPanel key={`${grade}-${subjectId}`} d={d} grade={grade} subjectId={subjectId} reload={reload} />}
+      <Panel title={`كل الملفات (${num(d.books.length)})`} icon={<BookOpen size={18} />}>
+        {!d.books.length ? <p className="muted">لا توجد ملفات بعد.</p> : d.books.map((b) => (
+          <Row key={b.id} title={b.title} leading={<BookOpen size={18} style={{ color: 'var(--green-700)', flex: 'none' }} />}
+            sub={`${gName(b.gradeLevel) || `المستوى ${b.gradeLevel}`} · ${sName(b.subjectId)} · ${BOOK_KIND_LABEL[b.kind]}${b.pageCount ? ` · ${num(b.pageCount)} صفحة` : ''}`}
+            trailing={<button type="button" className="btn btn-soft btn-sm" onClick={() => { pick(b.gradeLevel, b.subjectId); window.scrollTo({ top: 0, behavior: 'smooth' }) }}>إدارة</button>} />
+        ))}
+      </Panel>
+    </div>
   )
 }
