@@ -85,6 +85,9 @@ export const assignApi = {
   async setStatus(id: number, status: 'open' | 'closed') {
     await q(sb().from('assignments').update({ status, ...(status === 'closed' ? { closes_at: new Date().toISOString() } : { closes_at: null }) }).eq('id', id).select('id').single())
   },
+  async setShow(id: number, show: boolean) {
+    await q(sb().from('assignments').update({ show_results: show }).eq('id', id).select('id').single())
+  },
   async remove(id: number) { await q(sb().from('assignments').delete().eq('id', id).select('id')) },
   /** كل مهام صف مع محتوى موادها وتسليماتها — لتقرير المهارات التراكمي */
   async forClass(classId: number): Promise<{ a: Assignment; content: Record<string, unknown>; subs: Submission[] }[]> {

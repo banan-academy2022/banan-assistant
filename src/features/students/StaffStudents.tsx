@@ -4,7 +4,7 @@
  * - AssignmentsPage: المهام المرسلة ونتائجها (تتحدث تلقائيًا أثناء الحصة).
  * - AccountsPage: حسابات الطلاب (للإدارة والمساعد الأكاديمي).
  */
-import { CheckCircle2, Circle, Clock, KeyRound, Printer, Radio, RefreshCw, Send, Timer, Trash2, UserPlus, Users, XCircle } from 'lucide-react'
+import { CheckCircle2, Circle, Clock, KeyRound, Printer, Radio, RefreshCw, Send, Timer, Trash2, UserPlus, Users, XCircle, Eye, EyeOff } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useAuth } from '../../auth/AuthContext'
 import { Checkbox, ConfirmDialog, Dialog, EmptyState, ErrorMessage, LoadingState, Notice, Panel, Row, SelectField, StatusBadge, Tabs } from '../../components/ui'
@@ -125,7 +125,7 @@ export function SendToStudents({ material, onClose }: { material: { id: number; 
                 <small className="muted">اختياري: يبدأ العدّاد لحظة ما يفتح الطالب المهمة.</small></div>
             </div>
           )}
-          <Checkbox checked={show} onChange={setShow} label="يرى الطالب علامته بعد التسليم" />
+          <Checkbox checked={show} onChange={setShow} label="يرى الطالب علامته بعد التسليم (تقدر تغيّرها لاحقًا من صفحة النتائج)" />
           {noAcc > 0 && <Notice tone="warn">{num(noAcc)} من الطلاب المختارين ليس لهم حساب بعد — أنشئ حساباتهم من «حسابات الطلاب».</Notice>}
           <button type="button" className="btn btn-primary" disabled={busy || !targets.length || nQ === 0} onClick={send}>
             <Send size={18} /> {busy ? 'جارٍ الإرسال…' : mode === 'live' ? 'ابدأ الآن' : 'أرسل المهمة'}
@@ -227,6 +227,10 @@ function Results({ a, d, onBack }: { a: Assignment; d: AcademicData; onBack: () 
           {canEdit && (st.id === 'open'
             ? <button type="button" className="btn btn-soft btn-sm" onClick={async () => { await assignApi.setStatus(a.id, 'closed'); setCur({ ...cur, status: 'closed', closesAt: new Date().toISOString() }) }}><XCircle size={16} /> إنهاء الآن</button>
             : <button type="button" className="btn btn-soft btn-sm" onClick={async () => { await assignApi.setStatus(a.id, 'open'); setCur({ ...cur, status: 'open', closesAt: null }) }}><RefreshCw size={16} /> إعادة فتح</button>)}
+          {canEdit
+            ? <button type="button" className={'btn btn-sm ' + (cur.showResults ? 'btn-soft' : 'btn-primary')} onClick={async () => { await assignApi.setShow(a.id, !cur.showResults); setCur({ ...cur, showResults: !cur.showResults }) }}>
+                {cur.showResults ? <><EyeOff size={16} /> أخفِ العلامة عن الطلاب</> : <><Eye size={16} /> أظهر العلامة للطلاب</>}</button>
+            : <span className="muted">{cur.showResults ? 'العلامة ظاهرة للطلاب' : 'العلامة مخفية عن الطلاب'}</span>}
           {canEdit && <button type="button" className="icon-btn" aria-label="حذف المهمة" onClick={() => setDel(true)}><Trash2 size={17} /></button>}
         </div>
       </div>

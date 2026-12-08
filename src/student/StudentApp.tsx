@@ -115,7 +115,8 @@ function Home() {
   )
   const live = (items ?? []).filter((i) => i.state === 'open' && i.mode === 'live' && !i.submitted)
   const todo = (items ?? []).filter((i) => i.state !== 'closed' && !i.submitted && !(i.mode === 'live' && i.state === 'open'))
-  const done = (items ?? []).filter((i) => i.submitted || i.state === 'closed')
+  // بعد التسليم تختفي المهمة؛ تبقى في «نتائجي» فقط إذا أظهر المعلم أو الإدارة العلامة
+  const done = (items ?? []).filter((i) => i.submitted && i.score != null)
   return (
     <div className="sp-app">
       <header className="sp-top">
@@ -151,9 +152,9 @@ function Home() {
               <section>
                 <h2>⭐ نتائجي</h2>
                 {done.map((i) => (
-                  <button key={i.id} type="button" className="sp-task done" onClick={() => (i.submitted || i.started) && setOpen(i)} disabled={!i.submitted && !i.started}>
-                    <span className="sp-ic">{i.submitted ? '✅' : '⌛'}</span>
-                    <span className="sp-tx"><b>{i.title}</b><small>{i.subject}{!i.submitted ? ' · لم تُسلَّم' : ''}</small></span>
+                  <button key={i.id} type="button" className="sp-task done" onClick={() => setOpen(i)}>
+                    <span className="sp-ic">✅</span>
+                    <span className="sp-tx"><b>{i.title}</b><small>{i.subject}</small></span>
                     {i.score != null && <span className="sp-score">{N(i.score)}/{N(i.max ?? 0)}{i.review ? '*' : ''}</span>}
                   </button>
                 ))}
