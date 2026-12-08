@@ -13,3 +13,9 @@
 .mms-badge{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;color:#fff;font-style:normal;font-weight:800;margin-inline-end:6px}
 .mms-bar{height:8px;border-radius:99px;background:#edf3ef;overflow:hidden;display:block!important}.mms-bar i{display:block;height:100%;border-radius:99px}
 @media (max-width:720px){.mms-h{display:none}.mms-r{grid-template-columns:1fr 1fr}.mms-bar{grid-column:1/-1}}
+.mms-open{background:#fff;border:1px solid #e3eee7;border-radius:18px;padding:14px 16px;margin-bottom:14px;display:grid;gap:10px}
+.mms-open-h{display:grid;gap:2px}.mms-open-h b{font-size:17px;color:#173d2a}.mms-open-h small{color:#5f6f66}
+.mms-open-row{display:grid;gap:6px}
+.mms-lv{justify-self:start;color:#fff;font-weight:800;font-size:13px;border-radius:99px;padding:3px 12px}
+.mms-open-go{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.mms-prog{display:grid!important;gap:4px}

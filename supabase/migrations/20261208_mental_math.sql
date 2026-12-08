@@ -23,3 +23,15 @@ create policy mm_progress_read on public.mm_progress for select using (is_active
 create policy mm_progress_manage on public.mm_progress for update using (is_manager()) with check (is_manager());
 create policy mm_sessions_read on public.mm_sessions for select using (is_active_user());
 revoke insert, delete on public.mm_progress, public.mm_sessions from anon, authenticated;
+
+-- الدرجات المفتوحة لكل صف يختارها المعلم أو الإدارة تدريجيًا (الكل يبدأ بالدرجة الأولى)
+create table if not exists public.mm_class (
+  class_id bigint primary key references public.classes(id) on delete cascade,
+  open int[] not null default '{1}',
+  updated_by uuid default auth.uid(),
+  updated_at timestamptz not null default now()
+);
+alter table public.mm_class enable row level security;
+create policy mm_class_read on public.mm_class for select using (is_active_user());
+create policy mm_class_insert on public.mm_class for insert with check (is_active_user() and (is_manager() or teaches_class(class_id)));
+create policy mm_class_update on public.mm_class for update using (is_active_user() and (is_manager() or teaches_class(class_id))) with check (is_active_user() and (is_manager() or teaches_class(class_id)));

@@ -84,3 +84,5 @@
 .sp-mm .ic{font-size:40px}.sp-mm span{flex:1;display:grid}.sp-mm b{font-size:21px}.sp-mm small{opacity:.8}
 .sp-mm .go{flex:none;background:linear-gradient(135deg,#ffd36b,#e9a92b);color:#2a1a00;font-weight:900;border-radius:14px;padding:8px 14px}
 @media (max-width:560px){.mm-hero{flex-direction:column;text-align:center}}
+.mm-soon{font-style:normal;font-size:12px;opacity:.8}
+.mm-node.open .mm-dot{box-shadow:0 0 0 3px rgba(255,255,255,.25)}

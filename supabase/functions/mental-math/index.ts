@@ -1,4 +1,4 @@
-// الحساب الذهني للطلاب: يقرأ درجة الطالب ويصحّح الجولة ويرفعه للدرجة التالية عند الإتقان.
+// الحساب الذهني للطلاب: الدرجات المفتوحة يختارها المعلم لكل صف، والطالب يتدرّب على أي درجة مفتوحة ويجمع نجومها.
 // الأسئلة يولّدها موقع الطالب؛ هنا نعيد حساب كل إجابة بأنفسنا ولا نثق بما يرسله الجهاز.
 import { createClient } from 'npm:@supabase/supabase-js@2'
 
@@ -36,7 +36,7 @@ Deno.serve(async (req) => {
     if (!u?.user) throw new UserError('انتهت الجلسة، سجّل الدخول من جديد.')
     const { data: acc } = await db.from('student_accounts').select('student_id').eq('user_id', u.user.id).maybeSingle()
     if (!acc) throw new UserError('هذا الحساب ليس حساب طالب.')
-    const { data: st } = await db.from('students').select('id, status').eq('id', acc.student_id).single()
+    const { data: st } = await db.from('students').select('id, status, class_id').eq('id', acc.student_id).single()
     if (!st || st.status !== 'active') throw new UserError('الحساب غير مفعّل.')
     const sid = st.id as number
     const b = await req.json()
@@ -45,18 +45,24 @@ Deno.serve(async (req) => {
       const { data } = await db.from('mm_progress').select('stage, stars').eq('student_id', sid).maybeSingle()
       return data ?? { stage: 1, stars: {} as Record<string, number> }
     }
+    const openOf = async () => {
+      if (!st.class_id) return [1]
+      const { data } = await db.from('mm_class').select('open').eq('class_id', st.class_id).maybeSingle()
+      const o = ((data?.open ?? [1]) as number[]).filter((n) => n >= 1 && n <= MAX)
+      return o.length ? o : [1]
+    }
 
     if (b.action === 'get') {
       const p = await load()
       const { data: recent } = await db.from('mm_sessions').select('stage, correct, total, avg_ms, passed, stars, created_at').eq('student_id', sid).order('created_at', { ascending: false }).limit(5)
-      return json({ stage: p.stage, stars: p.stars, recent: recent ?? [] })
+      return json({ stage: p.stage, stars: p.stars, open: await openOf(), recent: recent ?? [] })
     }
 
     if (b.action === 'finish') {
       const p = await load()
       const stage = Math.round(Number(b.stage))
       if (!(stage >= 1 && stage <= MAX)) throw new UserError('درجة غير معروفة.')
-      if (stage > p.stage) throw new UserError('هذه الدرجة مقفلة بعد.')
+      if (!(await openOf()).includes(stage)) throw new UserError('هذه الدرجة مقفلة، تفتحها المعلمة.')
       const qs = Array.isArray(b.qs) ? (b.qs as Record<string, unknown>[]).slice(0, 30) : []
       if (qs.length < 10) throw new UserError('الجولة غير مكتملة.')
       let correct = 0, ms = 0
@@ -73,9 +79,10 @@ Deno.serve(async (req) => {
       await db.from('mm_sessions').insert({ student_id: sid, stage, correct, total, avg_ms: avg, passed, stars })
       const st2 = { ...(p.stars as Record<string, number>) }
       if (stars > (st2[String(stage)] ?? 0)) st2[String(stage)] = stars
-      const next = passed && stage === p.stage ? Math.min(MAX + 1, p.stage + 1) : p.stage
+      // stage = أعلى درجة أتقنها + ١ (للتقارير)
+      const next = passed ? Math.max(p.stage, Math.min(MAX + 1, stage + 1)) : p.stage
       await db.from('mm_progress').upsert({ student_id: sid, stage: next, stars: st2, updated_at: new Date().toISOString() })
-      return json({ correct, total, avgMs: avg, passed, stars, stage: next, up: next > p.stage })
+      return json({ correct, total, avgMs: avg, passed, stars, stage: next, up: passed && !((p.stars as Record<string, number>)[String(stage)] > 0) })
     }
     throw new UserError('طلب غير معروف.')
   } catch (e) {

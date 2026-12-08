@@ -1,6 +1,6 @@
 /**
  * 🧠 الحساب الذهني — خريطة من ١٨ درجة في أربعة مستويات.
- * لكل درجة: بطاقة استراتيجية ← جولة ٢٠ سؤالًا على لوحة أرقام ← نتيجة بالنجوم؛ الإتقان (٩٠٪ وسرعة معقولة) يفتح الدرجة التالية.
+ * الدرجات المفتوحة يختارها المعلم لكل صف تدريجيًا. لكل درجة: بطاقة استراتيجية ← جولة ٢٠ سؤالًا ← نجوم؛ الإتقان = ٩٠٪ وسرعة معقولة.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { LEVELS, MAX_STAGE, ROUND, STAGES, compute, makeRound, show, stageOf } from '../features/mental/stages'
@@ -8,7 +8,7 @@ import type { MQ } from '../features/mental/stages'
 import { N, sb, tone } from './core'
 import './mental.css'
 
-interface Prog { stage: number; stars: Record<string, number> }
+interface Prog { stage: number; stars: Record<string, number>; open: number[] }
 interface Res { correct: number; total: number; avgMs: number; passed: boolean; stars: number; stage: number; up: boolean }
 
 async function call<T>(body: Record<string, unknown>): Promise<T> {
@@ -40,11 +40,15 @@ export function MentalMath({ onExit }: { onExit: () => void }) {
 
   if (view.k === 'intro') return <Intro n={view.n} onBack={() => setView({ k: 'map' })} onGo={() => setView({ k: 'play', n: view.n })} />
   if (view.k === 'play') return <Play n={view.n} onQuit={() => setView({ k: 'map' })} onDone={(r) => { setView({ k: 'res', n: view.n, r }); load() }} />
-  if (view.k === 'res') return <Result n={view.n} r={view.r} onMap={() => setView({ k: 'map' })} onAgain={() => setView({ k: 'play', n: view.n })} onNext={() => setView({ k: 'intro', n: view.r.stage })} />
+  const open = new Set(p?.open ?? [1])
+  const got = (n: number) => (p?.stars[String(n)] ?? 0) > 0
+  /** الدرجة المقترحة: أول درجة مفتوحة لم تُتقن بعد */
+  const nextOf = (after = 0) => STAGES.find((s) => s.n > after && open.has(s.n) && !got(s.n))?.n ?? null
+  if (view.k === 'res') { const nx = nextOf(view.n); return <Result n={view.n} r={view.r} next={view.r.passed ? nx : null} onMap={() => setView({ k: 'map' })} onAgain={() => setView({ k: 'play', n: view.n })} onNext={() => nx && setView({ k: 'intro', n: nx })} /> }
 
-  const cur = p?.stage ?? 1
+  const cur = nextOf()
   const total = Object.values(p?.stars ?? {}).reduce((a, b) => a + b, 0)
-  const done = Math.min(MAX_STAGE, cur - 1)
+  const done = STAGES.filter((s) => got(s.n)).length
   return (
     <div className="mm">
       <header className="mm-top">
@@ -58,8 +62,8 @@ export function MentalMath({ onExit }: { onExit: () => void }) {
           <section className="mm-hero">
             <div className="mm-ring" style={{ ['--p' as string]: `${(done / MAX_STAGE) * 360}deg` }}><b>{N(done)}</b><small>من {N(MAX_STAGE)}</small></div>
             <div>
-              {cur > MAX_STAGE ? <><h1>بطل الحساب الذهني 🏆</h1><p>أتقنت كل الدرجات! حسّن نجومك في أي درجة.</p></>
-                : <><h1>الدرجة {N(cur)}: {stageOf(cur).title}</h1><p>أتقنها بـ ٩٠٪ لتفتح الدرجة التالية</p>
+              {cur == null ? <><h1>{done >= MAX_STAGE ? 'بطل الحساب الذهني 🏆' : 'أتقنت كل الدرجات المفتوحة 🌟'}</h1><p>{done >= MAX_STAGE ? 'حسّن نجومك في أي درجة.' : 'انتظر معلمتك لتفتح الدرجة التالية، وحسّن نجومك الآن.'}</p></>
+                : <><h1>الدرجة {N(cur)}: {stageOf(cur).title}</h1><p>أتقنها بـ ٩٠٪ دقة لتأخذ نجومها</p>
                   <button type="button" className="mm-go" onClick={() => setView({ k: 'intro', n: cur })}>ابدأ الآن ←</button></>}
             </div>
           </section>
@@ -69,7 +73,7 @@ export function MentalMath({ onExit }: { onExit: () => void }) {
               <div className="mm-path">
                 {STAGES.filter((s) => s.level === lv.n).map((s) => {
                   const st = p.stars[String(s.n)] ?? 0
-                  const state = s.n < cur ? 'done' : s.n === cur ? 'cur' : 'lock'
+                  const state = !open.has(s.n) ? 'lock' : got(s.n) ? 'done' : s.n === cur ? 'cur' : 'open'
                   return (
                     <button key={s.n} type="button" className={'mm-node ' + state} disabled={state === 'lock'} onClick={() => setView({ k: 'intro', n: s.n })}>
                       <span className="mm-dot">{state === 'lock' ? '🔒' : N(s.n)}</span>
@@ -77,6 +81,7 @@ export function MentalMath({ onExit }: { onExit: () => void }) {
                       <small>{s.example}</small>
                       {state === 'done' && <i className="mm-stars">{stars(st)}</i>}
                       {state === 'cur' && <i className="mm-now">أنت هنا</i>}
+                      {state === 'lock' && <i className="mm-soon">تفتحها المعلمة</i>}
                     </button>
                   )
                 })}
@@ -190,7 +195,7 @@ function Play({ n, onQuit, onDone }: { n: number; onQuit: () => void; onDone: (r
   )
 }
 
-function Result({ n, r, onMap, onAgain, onNext }: { n: number; r: Res; onMap: () => void; onAgain: () => void; onNext: () => void }) {
+function Result({ n, r, next, onMap, onAgain, onNext }: { n: number; r: Res; next: number | null; onMap: () => void; onAgain: () => void; onNext: () => void }) {
   useEffect(() => { if (r.passed) S.up() }, [r.passed])
   const pct = Math.round((r.correct / r.total) * 100)
   const sec = (r.avgMs / 1000).toFixed(1)
@@ -210,11 +215,11 @@ function Result({ n, r, onMap, onAgain, onNext }: { n: number; r: Res; onMap: ()
           <div><b>{Number(sec).toLocaleString('ar-EG')}</b><small>ثانية للسؤال</small></div>
         </div>
         <p className="mm-rule">{advice}</p>
-        {r.up && r.stage <= MAX_STAGE && <p className="mm-unlock">🔓 انفتحت الدرجة {N(r.stage)}: {stageOf(r.stage).title}</p>}
+        {r.passed && next != null && <p className="mm-unlock">⬅ التالي: الدرجة {N(next)} — {stageOf(next).title}</p>}
         <div className="mm-row">
           <button type="button" className="mm-btn ghost" onClick={onMap}>الخريطة</button>
-          <button type="button" className={'mm-btn' + (r.up ? ' ghost' : '')} onClick={onAgain}>أعد الجولة</button>
-          {r.up && r.stage <= MAX_STAGE && <button type="button" className="mm-btn" onClick={onNext}>الدرجة التالية ←</button>}
+          <button type="button" className={'mm-btn' + (r.passed && next != null ? ' ghost' : '')} onClick={onAgain}>أعد الجولة</button>
+          {r.passed && next != null && <button type="button" className="mm-btn" onClick={onNext}>الدرجة التالية ←</button>}
         </div>
       </div>
     </div>
