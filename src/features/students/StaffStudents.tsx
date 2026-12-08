@@ -18,7 +18,7 @@ import { ClassWeak, SkillMatrix, StudentProfile } from './SkillsReport'
 import { aggregate, pctOf, splitSkill } from './skills'
 import './students.css'
 
-const STUDENT_SITE = `${window.location.origin}/students`
+const STUDENT_SITE = `${window.location.origin}${window.location.pathname.replace(/[^/]*$/, '')}students`
 const fmt = (s: string | null) => (s ? new Date(s).toLocaleString('ar-EG', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—')
 const localInput = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
 export const SENDABLE = new Set(['quiz', 'exam', 'worksheet', 'game'])
