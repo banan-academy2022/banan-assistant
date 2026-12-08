@@ -13,6 +13,7 @@ export const BOOK_KIND_LABEL: Record<BookKind, string> = { book: 'كتاب ال�
 export interface Textbook {
   id: number; gradeLevel: number; subjectId: number; title: string; kind: BookKind; storagePath: string
   pageCount: number | null; pageOffset: number; lessonsStatus: 'pending' | 'ready' | 'failed'; createdAt: string
+  createdBy: string | null
 }
 export interface Lesson { id: number; textbookId: number; unit: string | null; title: string; pageFrom: number; pageTo: number; sortOrder: number }
 export interface Material {
@@ -35,7 +36,7 @@ async function q<T>(p: PromiseLike<{ data: T | null; error: { message: string } 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const toBook = (r: any): Textbook => ({
   id: r.id, gradeLevel: r.grade_level, subjectId: r.subject_id, title: r.title, kind: r.kind, storagePath: r.storage_path,
-  pageCount: r.page_count, pageOffset: r.page_offset, lessonsStatus: r.lessons_status, createdAt: r.created_at,
+  pageCount: r.page_count, pageOffset: r.page_offset, lessonsStatus: r.lessons_status, createdAt: r.created_at, createdBy: r.created_by ?? null,
 })
 const toLesson = (r: any): Lesson => ({ id: r.id, textbookId: r.textbook_id, unit: r.unit, title: r.title, pageFrom: r.page_from, pageTo: r.page_to, sortOrder: r.sort_order })
 const toMaterial = (r: any): Material => ({

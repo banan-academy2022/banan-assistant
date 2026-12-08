@@ -167,7 +167,7 @@ function Workspace({ d, classId, subjectId, manager, reload }: { d: MgData; clas
 
   const tabs: { id: 'make' | 'saved' | 'books'; label: string; count?: number }[] = [
     { id: 'make', label: 'إنشاء مادة' }, { id: 'saved', label: 'المواد المحفوظة', count: history.length },
-    ...(manager ? [{ id: 'books' as const, label: 'الكتب والدروس', count: books.length }] : []),
+    { id: 'books' as const, label: manager ? 'الكتب والدروس' : 'الكتب والمصادر', count: books.length },
   ]
   return (
     <>
@@ -179,7 +179,7 @@ function Workspace({ d, classId, subjectId, manager, reload }: { d: MgData; clas
       {tab === 'make' && (grade == null ? <Notice tone="warn">لم يُحدَّد مستوى هذا الصف في إعدادات نظام بنان، فلا يمكن ربطه بالكتب.</Notice>
         : !books.length ? <EmptyState icon={LibraryIcon} title="لم تُرفع كتب لهذه المادة بعد"
             text={manager ? 'ارفع كتاب المادة أولًا من تبويب «الكتب والدروس».' : 'تُرفع الكتب من الإدارة. تواصلي معها لإضافة كتاب المادة.'}
-            action={manager ? <button type="button" className="btn btn-primary" onClick={() => setTab('books')}><Upload size={18} /> رفع الكتاب</button> : undefined} />
+            action={<button type="button" className="btn btn-primary" onClick={() => setTab('books')}><Upload size={18} /> رفع الكتاب</button>} />
         : <Maker books={books} classId={classId} subjectName={sub.name} manager={manager} onCreated={(m) => { setHistory((h) => [m, ...h]); setOpen(m) }} />)}
 
       {tab === 'saved' && (!history.length ? <EmptyState icon={FileText} title="لا توجد مواد محفوظة بعد" text="كل مادة تُنشأ لهذه المادة تظهر هنا لكِ ولزميلاتك." /> : (
@@ -198,7 +198,7 @@ function Workspace({ d, classId, subjectId, manager, reload }: { d: MgData; clas
         </Panel>
       ))}
 
-      {tab === 'books' && manager && grade != null && <BooksPanel d={d} grade={grade} subjectId={subjectId} reload={reload} />}
+      {tab === 'books' && grade != null && <BooksPanel d={d} grade={grade} subjectId={subjectId} reload={reload} />}
 
       {open && <Viewer m={open} onClose={() => setOpen(null)} onChange={(m) => { setOpen(m); setHistory((h) => h.map((x) => (x.id === m.id ? m : x))) }} canEdit={open.createdBy === user?.id || manager} />}
       <ConfirmDialog open={!!del} title="حذف المادة" danger confirmLabel="حذف" message={`سيتم حذف «${del?.title ?? ''}» نهائيًا.`}
@@ -567,6 +567,9 @@ export function Viewer({ m, onClose, onChange, canEdit }: { m: Material; onClose
 /* ================= كتب المادة (الإدارة) ================= */
 function BooksPanel({ d, grade, subjectId, reload }: { d: MgData; grade: number; subjectId: number; reload: () => void }) {
   const toast = useToast()
+  const { user } = useAuth()
+  const mgr = user?.role === 'admin' || user?.role === 'assistant'
+  const mine = (b: Textbook) => mgr || (!!user && b.createdBy === user.id) // المعلمة تعدّل وتحذف ما رفعته فقط
   const sections = d.classes.filter((c) => c.status === 'active' && c.gradeLevel === grade).map((c) => c.name)
   const subName = d.subjects.find((x) => x.id === subjectId)?.name ?? ''
   const books = d.books.filter((b) => b.gradeLevel === grade && b.subjectId === subjectId)
@@ -606,10 +609,10 @@ function BooksPanel({ d, grade, subjectId, reload }: { d: MgData; grade: number;
                 <StatusBadge tone={b.lessonsStatus === 'ready' ? 'ok' : b.lessonsStatus === 'failed' ? 'warn' : 'neutral'}>
                   {busy === `detect-${b.id}` ? 'جارٍ الاستخراج…' : b.lessonsStatus === 'ready' ? 'الدروس جاهزة' : b.lessonsStatus === 'failed' ? 'بدون فهرس' : 'بانتظار الدروس'}
                 </StatusBadge>
-                <button type="button" className="btn btn-soft btn-sm" onClick={() => setEdit(b)}>الدروس</button>
-                <button type="button" className="btn btn-ghost btn-sm" disabled={!!busy} onClick={() => detect(b)}>استخراج تلقائي</button>
+                {mine(b) && <button type="button" className="btn btn-soft btn-sm" onClick={() => setEdit(b)}>الدروس</button>}
+                {mine(b) && <button type="button" className="btn btn-ghost btn-sm" disabled={!!busy} onClick={() => detect(b)}>استخراج تلقائي</button>}
                 <button type="button" className="btn btn-ghost btn-sm" onClick={async () => { const u = await booksApi.fileUrl(b.storagePath); if (u) window.open(u, '_blank') }}>فتح</button>
-                <button type="button" className="btn btn-ghost btn-sm" onClick={() => setArch(b)} aria-label="حذف"><Trash2 size={16} /></button>
+                {mine(b) && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setArch(b)} aria-label="حذف"><Trash2 size={16} /></button>}
               </div>} />
           ))}
         </Panel>
