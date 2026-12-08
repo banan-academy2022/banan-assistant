@@ -33,6 +33,7 @@ Deno.serve(async (req) => {
         if (have.has(s.id) || s.status !== 'active') continue
         const username = 'b' + (String(s.student_code ?? '').replace(/\D/g, '') || String(1000 + s.id))
         const password = pin()
+        await db.from('pending_provisions').upsert({ email: studentEmail(username), created_at: new Date().toISOString() })
         const { data: cu, error } = await db.auth.admin.createUser({
           email: studentEmail(username), password, email_confirm: true,
           app_metadata: { provisioned: 'true', kind: 'student', student_id: s.id },
