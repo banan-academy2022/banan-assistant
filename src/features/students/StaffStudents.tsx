@@ -38,6 +38,7 @@ export function SendToStudents({ material, onClose }: { material: { id: number; 
   const [show, setShow] = useState(true)
   const [limit, setLimit] = useState(material.content.format === 'reading' ? '15' : '')
   const [busy, setBusy] = useState(false)
+  const [reviewed, setReviewed] = useState(false)
   const nQ = useMemo(() => toQuestions(material.content).length, [material.content])
   // اختيار الطلاب حسب المهارات: من نتائجهم السابقة في هذا الصف
   const [classAgg, setClassAgg] = useState<ReturnType<typeof aggregate> | null>(null)
@@ -125,9 +126,13 @@ export function SendToStudents({ material, onClose }: { material: { id: number; 
                 <small className="muted">اختياري: يبدأ العدّاد لحظة ما يفتح الطالب المهمة.</small></div>
             </div>
           )}
+          <div className="ss-review">
+            <Checkbox checked={reviewed} onChange={setReviewed} label="راجعتُ الأسئلة والإجابات الصحيحة، وهي سليمة" />
+            <small className="muted">المواد يكتبها الذكاء الاصطناعي وقد تحتوي أخطاء؛ افتح المادة وراجعها قبل إرسالها للطلاب.</small>
+          </div>
           <Checkbox checked={show} onChange={setShow} label="يرى الطالب علامته بعد التسليم (تقدر تغيّرها لاحقًا من صفحة النتائج)" />
           {noAcc > 0 && <Notice tone="warn">{num(noAcc)} من الطلاب المختارين ليس لهم حساب بعد — أنشئ حساباتهم من «حسابات الطلاب».</Notice>}
-          <button type="button" className="btn btn-primary" disabled={busy || !targets.length || nQ === 0} onClick={send}>
+          <button type="button" className="btn btn-primary" disabled={busy || !targets.length || nQ === 0 || !reviewed} onClick={send}>
             <Send size={18} /> {busy ? 'جارٍ الإرسال…' : mode === 'live' ? 'ابدأ الآن' : 'أرسل المهمة'}
           </button>
         </div>
@@ -345,6 +350,11 @@ export function AccountsPage() {
           <UserPlus size={18} /> {busy ? 'جارٍ الإنشاء…' : `أنشئ حسابات ${num(missing.length)} طالبًا`}
         </button>
       )}
+      {classId != null && students.some((s) => byId.has(s.id)) && (
+        <button type="button" className="btn btn-soft" style={{ margin: '0 8px 12px 0' }} onClick={() => setReset(students.filter((s) => byId.has(s.id)).map((s) => s.id))}>
+          <KeyRound size={18} /> كلمات سر جديدة لكل طلاب الصف ({num(students.filter((s) => byId.has(s.id)).length)}) + بطاقات للطباعة
+        </button>
+      )}
       <Panel title={`الطلاب (${num(students.length)})`}>
         {students.map((s) => {
           const a = byId.get(s.id)
@@ -357,7 +367,7 @@ export function AccountsPage() {
           )
         })}
       </Panel>
-      <ConfirmDialog open={!!reset} title="كلمة سر جديدة" confirmLabel="أنشئ كلمة سر جديدة" message="ستتوقف كلمة السر القديمة عن العمل."
+      <ConfirmDialog open={!!reset} title="كلمة سر جديدة" confirmLabel="أنشئ كلمة سر جديدة" message={reset && reset.length > 1 ? `سيحصل ${num(reset.length)} طالبًا على كلمات سر جديدة مختلفة، وتتوقف القديمة عن العمل. اطبع البطاقات مباشرة بعدها.` : 'ستتوقف كلمة السر القديمة عن العمل.'}
         onClose={() => setReset(null)} onConfirm={async () => { const ids = reset!; setReset(null); try { setCreds(await accountsApi.reset(ids)) } catch (e) { toast.fail(e) } }} />
       {creds && <CredCards creds={creds} onClose={() => setCreds(null)} />}
       {toast.node}
