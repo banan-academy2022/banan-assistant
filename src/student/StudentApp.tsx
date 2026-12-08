@@ -102,7 +102,7 @@ function Home() {
     const t = setInterval(() => { if (!document.hidden) load() }, 12000) // تظهر أنشطة الحصة الجديدة تلقائيًا
     return () => clearInterval(t)
   }, [load])
-  if (open) return <Player item={open} onExit={() => { setOpen(null); load() }} />
+  if (open) return <Player item={open} young={/التأسيس|الأول|الثاني|الثالث/.test(me?.className ?? '')} onExit={() => { setOpen(null); load() }} />
   if (ask) return (
     <div className="sp-app sp-result"><main className="sp-main"><div className="sp-card center">
       <div className="sp-big">⏱️</div>
@@ -168,7 +168,9 @@ function Home() {
 }
 const when = (s: string) => new Date(s).toLocaleString('ar-EG', { weekday: 'short', hour: '2-digit', minute: '2-digit' })
 
-function Player({ item, onExit }: { item: Item; onExit: () => void }) {
+/** الامتحانات وأوراق العمل والقراءة: صفحات من ٥ أسئلة؛ الكويزات والإملاء وصفوف التأسيس حتى الثالث: سؤال سؤال */
+const PER_PAGE = 5
+function Player({ item, young, onExit }: { item: Item; young: boolean; onExit: () => void }) {
   const [data, setData] = useState<Started | Result | null>(null)
   const [err, setErr] = useState('')
   const [ans, setAns] = useState<Record<string, unknown>>({})
@@ -177,7 +179,8 @@ function Player({ item, onExit }: { item: Item; onExit: () => void }) {
   const [left, setLeft] = useState<number | null>(null)
   const [reading, setReading] = useState(false)
   const [showText, setShowText] = useState(false)
-  const [ask, setAsk] = useState(false) // تأكيد التسليم داخل الصفحة (نوافذ المتصفح المنبثقة لا تعمل في كل الأجهزة)
+  const [ask, setAsk] = useState(false)
+  const [review, setReview] = useState(false) // تأكيد التسليم داخل الصفحة (نوافذ المتصفح المنبثقة لا تعمل في كل الأجهزة)
   const saveT = useRef<number | undefined>(undefined)
   useEffect(() => {
     api<Started | Result>({ action: item.submitted ? 'result' : 'start', assignmentId: item.id })
@@ -228,6 +231,73 @@ function Player({ item, onExit }: { item: Item; onExit: () => void }) {
     </div>
   )
   const answered = qs.filter((x) => isAnswered(x, ans[x.id])).length
+  const paged = !young && qs.length > 3 && (['exam', 'worksheet'].includes(item.kind) || !!data.passage)
+  const header = (sub: string) => (
+    <>
+      <header className="sp-top">
+        <button type="button" className="sp-out" onClick={onExit}>→ خروج</button>
+        <div><b>{data.title}</b><small>{sub}</small></div>
+        {clock}
+      </header>
+      <div className="sp-prog"><i style={{ width: `${(answered / qs.length) * 100}%` }} /></div>
+    </>
+  )
+  const dots = (
+    <div className="sp-dots">
+      {qs.map((x, k) => <button key={x.id} type="button" className={(paged ? (Math.floor(k / PER_PAGE) === Math.floor(i / PER_PAGE) ? 'cur ' : '') : (k === i ? 'cur ' : '')) + (isAnswered(x, ans[x.id]) ? 'on' : '')}
+        onClick={() => { setReview(false); setI(k); if (paged) setTimeout(() => document.getElementById('q-' + x.id)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 60) }} aria-label={`سؤال ${k + 1}`}>{N(k + 1)}</button>)}
+    </div>
+  )
+  if (paged && review) {
+    const empty = qs.map((x, k) => ({ x, k })).filter(({ x }) => !isAnswered(x, ans[x.id]))
+    return (
+      <div className="sp-app sp-play">
+        {header('راجع إجاباتك قبل التسليم')}
+        <main className="sp-main">
+          <div className="sp-card center" style={{ width: '100%' }}>
+            <div className="sp-big">{empty.length ? '🧐' : '✅'}</div>
+            <h2>{empty.length ? empty.length === 1 ? 'بقي سؤال واحد بدون إجابة' : empty.length === 2 ? 'بقي سؤالان بدون إجابة' : `بقي ${N(empty.length)} ${empty.length <= 10 ? 'أسئلة' : 'سؤالًا'} بدون إجابة` : 'أجبت عن كل الأسئلة'}</h2>
+            {empty.length > 0 && <p>اضغط على رقم السؤال لترجع إليه:</p>}
+            {empty.length > 0 && <div className="sp-dots">{empty.map(({ x, k }) => <button key={x.id} type="button" onClick={() => { setReview(false); setI(k); setTimeout(() => document.getElementById('q-' + x.id)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 60) }}>{N(k + 1)}</button>)}</div>}
+          </div>
+          <div className="sp-nav">
+            <button type="button" className="sp-btn ghost" disabled={busy} onClick={() => setReview(false)}>رجوع للأسئلة</button>
+            <button type="button" className="sp-btn gold" disabled={busy} onClick={() => submit()}>{busy ? 'جارٍ التسليم…' : `سلّم الآن (${N(answered)}/${N(qs.length)})`}</button>
+          </div>
+        </main>
+      </div>
+    )
+  }
+  if (paged) {
+    const pages = Math.ceil(qs.length / PER_PAGE)
+    const p = Math.floor(i / PER_PAGE)
+    const goP = (n: number) => { setI(n * PER_PAGE); window.scrollTo({ top: 0, behavior: 'smooth' }) }
+    return (
+      <div className="sp-app sp-play">
+        {header(`${data.mode === 'live' ? 'نشاط الحصة' : 'مهمة'} · صفحة ${N(p + 1)} من ${N(pages)}`)}
+        <main className="sp-main">
+          {data.passage && <button type="button" className="sp-btn ghost sp-showtext" onClick={() => setShowText((v) => !v)}>{showText ? 'أخفِ النص ▲' : '📖 ارجع للنص ▼'}</button>}
+          {showText && passage}
+          {dots}
+          {qs.slice(p * PER_PAGE, p * PER_PAGE + PER_PAGE).map((q, k) => (
+            <div key={q.id} id={'q-' + q.id} className={'sp-q sp-qp' + (isAnswered(q, ans[q.id]) ? ' done' : '')}>
+              <span className="sp-qn">{N(p * PER_PAGE + k + 1)}</span>
+              {q.stage && <span className="sp-stage">{q.stage}</span>}
+              {q.section && <small>{q.section}</small>}
+              <h2>{q.type === 'fill' ? q.q.replace(/_{2,}|\.{3,}|…/g, ' ____ ') : q.q}</h2>
+              <Answer q={q} v={ans[q.id]} text={data.passage?.text ?? ''} set={(v) => { SND.tap(); set(q.id, v) }} />
+            </div>
+          ))}
+          <div className="sp-nav">
+            <button type="button" className="sp-btn ghost" disabled={p === 0} onClick={() => goP(p - 1)}>الصفحة السابقة</button>
+            {p < pages - 1
+              ? <button type="button" className="sp-btn" onClick={() => goP(p + 1)}>الصفحة التالية</button>
+              : <button type="button" className="sp-btn gold" onClick={() => { setReview(true); window.scrollTo({ top: 0 }) }}>راجع وسلّم</button>}
+          </div>
+        </main>
+      </div>
+    )
+  }
   return (
     <div className="sp-app sp-play">
       <header className="sp-top">
