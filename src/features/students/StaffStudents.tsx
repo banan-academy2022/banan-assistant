@@ -15,7 +15,7 @@ import { accountsApi, assignApi } from './api'
 import type { Account, Assignment, Credential, Mode, Submission } from './api'
 import { grade, toQuestions } from './grade'
 import { ClassWeak, SkillMatrix, StudentProfile } from './SkillsReport'
-import { aggregate } from './skills'
+import { aggregate, pctOf, splitSkill } from './skills'
 import './students.css'
 
 const STUDENT_SITE = `${window.location.origin}/students`
@@ -39,6 +39,22 @@ export function SendToStudents({ material, onClose }: { material: { id: number; 
   const [limit, setLimit] = useState(material.content.format === 'reading' ? '15' : '')
   const [busy, setBusy] = useState(false)
   const nQ = useMemo(() => toQuestions(material.content).length, [material.content])
+  // اختيار الطلاب حسب المهارات: من نتائجهم السابقة في هذا الصف
+  const [classAgg, setClassAgg] = useState<ReturnType<typeof aggregate> | null>(null)
+  useEffect(() => {
+    setClassAgg(null)
+    if (!classId || who !== 'some') return
+    assignApi.forClass(classId).then((rows) => setClassAgg(aggregate(rows.map((x) => ({ qs: toQuestions(x.content), subs: x.subs }))))).catch(() => setClassAgg(aggregate([])))
+  }, [classId, who])
+  const matSkills = useMemo(() => [...new Set(toQuestions(material.content).map((q) => q.skill).filter(Boolean) as string[])], [material.content])
+  const weakIn = (keys: string[]) => {
+    if (!classAgg) return []
+    return students.filter((st) => {
+      const m = classAgg.per.get(st.id)
+      const vals = keys.map((k) => pctOf(m?.get(k))).filter((x): x is number => x != null)
+      return vals.length > 0 && vals.reduce((a, b) => a + b, 0) / vals.length < 60
+    }).map((st) => st.id)
+  }
   const students = (d?.students ?? []).filter((s) => s.status === 'active' && s.classId === classId)
   const withAcc = new Set((accs ?? []).map((a) => a.studentId))
   const targets = who === 'all' ? students.map((s) => s.id) : picked
@@ -74,6 +90,19 @@ export function SendToStudents({ material, onClose }: { material: { id: number; 
           {classId && (
             <div>
               <Tabs tabs={[{ id: 'all', label: `كل الصف (${num(students.length)})` }, { id: 'some', label: 'طلاب محددون' }]} value={who} onChange={setWho} />
+              {who === 'some' && classAgg && classAgg.skills.length > 0 && (
+                <div className="ss-byskill">
+                  <small className="muted">اختر حسب نقاط الضعف (أقل من ٦٠٪ في نتائجهم السابقة):</small>
+                  <div className="chips">
+                    {matSkills.some((k) => classAgg.skills.includes(k)) && (
+                      <button type="button" className="mg-pick mg-chip" onClick={() => setPicked(weakIn(matSkills))}>الضعاف في مهارات هذه المادة ({num(weakIn(matSkills).length)})</button>
+                    )}
+                    {classAgg.skills.map((k) => ({ k, n: weakIn([k]).length })).filter((x) => x.n > 0).sort((a, b) => b.n - a.n).slice(0, 12).map(({ k, n }) => (
+                      <button key={k} type="button" className="mg-pick mg-chip" onClick={() => setPicked(weakIn([k]))}>{splitSkill(k).skill} ({num(n)})</button>
+                    ))}
+                  </div>
+                </div>
+              )}
               {who === 'some' && (
                 <div className="ss-pick">
                   {students.map((s) => (

@@ -61,3 +61,4 @@ i.lo, .ss-bar i.lo { background: #fbe0da; color: #a53b2b; }
 .sk-bar em.hi{background:#2e9d5b}.sk-bar em.mid{background:#e0a422}.sk-bar em.lo{background:#d9534f}
 @media (max-width:560px){.sk-sum{grid-template-columns:1fr}.sk-bar{grid-template-columns:110px 1fr 40px}}
 .ss-skill{display:inline-block;margin-inline-start:8px;background:#eef6f0;color:#1f5c3a;border-radius:99px;padding:1px 8px;font-size:12px}
+.ss-byskill{display:grid;gap:6px;margin:10px 0;padding:10px;border-radius:12px;background:#f4faf6}

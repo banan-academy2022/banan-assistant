@@ -12,7 +12,6 @@ import { formatLongDate, num } from '../../lib/dates'
 import { BOOK_KIND_LABEL, booksApi, lessonsApi, materialsApi } from './api'
 import type { BookKind, Difficulty, Lesson, Material, Textbook } from './api'
 import { EXAM_LABEL, KIND_LABEL, buildMaterialDoc } from './templates'
-import { ARABIC_SKILLS } from '../students/skills'
 import { CATALOG, CATS, CatalogThumb, itemOf } from './catalog'
 import { PagePicker } from './PagePicker'
 import { SENDABLE, SendToStudents } from '../students/StaffStudents'
@@ -236,7 +235,6 @@ function Maker({ books, classId, subjectName, manager, onCreated }: { books: Tex
   const [busy, setBusy] = useState(false)
   const [picker, setPicker] = useState(false)
   const [qtypes, setQtypes] = useState<string[]>(['mcq', 'tf', 'fill'])
-  const isArabic = /عرب/.test(subjectName)
   const [dg, setDg] = useState({ skills: [] as string[], extra: [] as string[], per: 3, custom: '', busy: false })
   const toggleSkill = (k: string) => setDg((x) => ({ ...x, skills: x.skills.includes(k) ? x.skills.filter((y) => y !== k) : [...x.skills, k].slice(0, 12) }))
   const askTypes = kind === 'game' && !pick.theme && pick.game !== 'memory' && pick.game !== 'misc'
@@ -366,11 +364,7 @@ function Maker({ books, classId, subjectName, manager, onCreated }: { books: Tex
             {isDiag && (
               <div className="mg-read">
                 <b style={{ fontSize: 15 }}>المهارات التي يقيسها الامتحان <small className="muted">({num(dg.skills.length)} مختارة)</small></b>
-                {isArabic && ARABIC_SKILLS.map((g) => (
-                  <div key={g.domain} className="field"><label>{g.domain}</label>
-                    <div className="chips">{g.skills.map((k) => { const v = `${g.domain}: ${k}`; return <button key={v} type="button" className="mg-pick mg-chip" aria-pressed={dg.skills.includes(v)} onClick={() => toggleSkill(v)}>{k}</button> })}</div></div>
-                ))}
-                {dg.extra.length > 0 && <div className="field"><label>مقترحة من الدرس</label>
+                {dg.extra.length > 0 && <div className="field"><label>مهارات الدرس (مفاهيمه)</label>
                   <div className="chips">{dg.extra.map((v) => <button key={v} type="button" className="mg-pick mg-chip" aria-pressed={dg.skills.includes(v)} onClick={() => toggleSkill(v)}>{v}</button>)}</div></div>}
                 <div className="chips" style={{ alignItems: 'center' }}>
                   <button type="button" className="btn btn-soft btn-sm" disabled={dg.busy || !book} onClick={async () => {
@@ -381,7 +375,7 @@ function Maker({ books, classId, subjectName, manager, onCreated }: { books: Tex
                       setDg((x) => ({ ...x, busy: false, extra: [...new Set([...x.extra, ...list])], skills: [...new Set([...x.skills, ...list])].slice(0, 12) }))
                     } catch (e) { toast.fail(e); setDg((x) => ({ ...x, busy: false })) }
                   }}>{dg.busy ? 'يقترح…' : pagesOk ? '✨ اقترح مهارات من صفحات الدرس' : '✨ اقترح مهارات لهذا الصف'}</button>
-                  <input className="input" style={{ maxWidth: 260 }} placeholder="أضف مهارة، مثل: الضرب: إعادة التجميع" value={dg.custom} maxLength={60}
+                  <input className="input" style={{ maxWidth: 260 }} placeholder="أضف مفهومًا، مثل: الكسور: المقارنة" value={dg.custom} maxLength={60}
                     onChange={(e) => setDg((x) => ({ ...x, custom: e.target.value }))}
                     onKeyDown={(e) => { if (e.key === 'Enter' && dg.custom.trim()) { const v = dg.custom.trim(); setDg((x) => ({ ...x, custom: '', extra: [...new Set([...x.extra, v])], skills: [...new Set([...x.skills, v])].slice(0, 12) })) } }} />
                 </div>
@@ -484,7 +478,7 @@ function Maker({ books, classId, subjectName, manager, onCreated }: { books: Tex
 }
 
 /* ================= عرض المادة ================= */
-function Viewer({ m, onClose, onChange, canEdit }: { m: Material; onClose: () => void; onChange: (m: Material) => void; canEdit: boolean }) {
+export function Viewer({ m, onClose, onChange, canEdit }: { m: Material; onClose: () => void; onChange: (m: Material) => void; canEdit: boolean }) {
   const toast = useToast()
   const isSheet = m.kind === 'worksheet' || m.kind === 'exam' || m.kind === 'quiz' || m.kind === 'print'
   const hasVersions = m.kind === 'exam' || m.kind === 'quiz'

@@ -157,6 +157,13 @@ export const materialsApi = {
     const pages = p.pageFrom > 0 ? await pagesFor(p.textbookId, p.pageFrom, p.pageTo) : null
     return (await callAi<{ skills: string[] }>({ action: 'skills', ...p, ...(pages?.meta ?? {}) }, pages?.pdf)).skills ?? []
   },
+  /** مسار المهارات الأساسية: مواد لا تعتمد على كتاب */
+  async listCore(): Promise<Material[]> {
+    return (await q<any[]>(sb().from('generated_materials').select('*').eq('content->>track', 'core').order('created_at', { ascending: false }).limit(80))).map(toMaterial) // eslint-disable-line @typescript-eslint/no-explicit-any
+  },
+  async generateCore(p: { classId: number; purpose: 'diag' | 'task'; skills: string[]; perSkill: number; difficulty: Difficulty; totalMarks: number; topic?: string; textType?: string; lines?: number; goal?: string }): Promise<Material> {
+    return toMaterial(await callAi({ action: 'core', ...p }))
+  },
   async revise(m: Material, request: string): Promise<Material> {
     const pages = m.textbookId && m.pageFrom ? await pagesFor(m.textbookId, m.pageFrom, m.pageTo ?? m.pageFrom) : null
     return toMaterial(await callAi({ action: 'revise', materialId: m.id, request, ...(pages?.meta ?? {}) }, pages?.pdf))

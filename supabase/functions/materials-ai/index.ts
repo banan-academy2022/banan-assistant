@@ -47,6 +47,7 @@ Deno.serve(async (req) => {
     if (body.action === 'lessons') return json(await extractLessons(db, Number(body.textbookId), body))
     if (body.action === 'models') return json(await pickModels()) // للتشخيص
     if (body.action === 'skills') return json(await suggestSkills(db, body))
+    if (body.action === 'core') return json(await generateCore(db, body))
     if (body.action === 'generate') return json(await generate(db, body))
     if (body.action === 'revise') return json(await revise(db, Number(body.materialId), String(body.request ?? ''), body))
     throw new UserError('طلب غير معروف.')
@@ -414,15 +415,16 @@ function checkPicks(sections: Record<string, unknown>[], text: string) {
 }
 
 /* مراجعة ثانية للامتحان: نتحقق من كل سؤال وجوابه مقابل الصفحات ونصحح الأخطاء فقط (مخرجات صغيرة وسريعة) */
-async function verify(pdf: unknown, r: Record<string, unknown>, deadline: number) {
+async function verify(pdf: unknown | null, r: Record<string, unknown>, deadline: number) {
   const secs = r.sections as Record<string, unknown>[] | undefined
   if (!Array.isArray(secs) || deadline - Date.now() < 45_000) return
   try {
-    const out = await gemini([pdf, { text: `You are reviewing an exam built from the attached textbook pages. Check EVERY item:
-- the marked answer is truly correct according to the pages (mcq "answer" is the 0-based index of the ONE correct option; tf answer matches the facts; fill answer fits the blank; match pairs are correct);
+    const ps = r.passage as { text?: unknown } | undefined
+    const out = await gemini([...(pdf ? [pdf] : []), { text: `You are reviewing an exam ${pdf ? 'built from the attached textbook pages' : 'for primary students'}. Check EVERY item:
+- the marked answer is truly correct ${pdf ? 'according to the pages' : '(compute every arithmetic item yourself, carefully; check spelling and grammar rules; reading items must follow the passage)'} (mcq "answer" is the 0-based index of the ONE correct option; tf answer matches the facts; fill answer fits the blank; match pairs are correct);
 - the question is clear, has exactly one correct answer, and is in correct Arabic.
 Return JSON only: {"fixes":[{"s":sectionIndex,"i":itemIndex,"item":{FULL corrected item, same type and shape}}]} — include ONLY items that need a fix; return {"fixes":[]} if all are correct.
-EXAM JSON:
+${!pdf && ps && typeof ps.text === 'string' ? `PASSAGE:\n${ps.text}\n` : ''}EXAM JSON:
 ${JSON.stringify(secs.map((x) => ({ type: x.type, items: x.items, pairs: x.pairs })))}` }], deadline - 5_000)
     let n = 0
     for (const f of Array.isArray(out.fixes) ? out.fixes : []) {
@@ -435,6 +437,71 @@ ${JSON.stringify(secs.map((x) => ({ type: x.type, items: x.items, pairs: x.pairs
     }
     r.reviewed = n
   } catch (e) { console.error('verify', String(e)) } // المراجعة تحسين اختياري؛ لا نُفشل التوليد بسببها
+}
+
+/* نتأكد أن كل سؤال موسوم بمهارة من القائمة، ونفحص أسئلة «اضغط على الكلمة» على النص */
+function tagSkills(r: Record<string, unknown>, list: string[]) {
+  const ps = r.passage as { text?: unknown } | undefined
+  if (ps && typeof ps.text === 'string') checkPicks(r.sections as Record<string, unknown>[], ps.text)
+  const norm = (x: string) => x.replace(/[«»"]/g, '').trim()
+  const pickSkill = (x: unknown) => { const v = norm(String(x ?? '')); if (!v) return ''; return list.find((k) => k === v) ?? list.find((k) => k.endsWith(v) || v.endsWith(k.split(':').pop()!.trim())) ?? '' }
+  for (const sec of (r.sections ?? []) as Record<string, unknown>[]) {
+    const sk = pickSkill(sec.skill)
+    if (sk) sec.skill = sk
+    for (const it of (Array.isArray(sec.items) ? sec.items : []) as Record<string, unknown>[]) { const v = pickSkill(it.skill) || sk; if (v) it.skill = v }
+  }
+}
+
+/* ---------- المهارات الأساسية (علاج وإثراء): مسار مستقل عن الكتب والمواد ---------- */
+async function generateCore(db: DB, b: Record<string, unknown>) {
+  const s = (x: unknown, n: number) => String(x ?? '').replace(/\s+/g, ' ').trim().slice(0, n)
+  const skills = Array.isArray(b.skills) ? [...new Set((b.skills as unknown[]).map((x) => s(x, 60)).filter(Boolean))].slice(0, 14) : []
+  if (!skills.length) throw new UserError('اختر مهارة واحدة على الأقل.')
+  const purpose = b.purpose === 'task' ? 'task' : 'diag'
+  const per = Math.min(5, Math.max(2, Math.round(Number(b.perSkill) || 3)))
+  const level = ['easy', 'normal', 'hard'].includes(String(b.difficulty)) ? String(b.difficulty) : 'normal'
+  const marks = Math.min(100, Math.max(5, Math.round(Number(b.totalMarks) || 20)))
+  const classId = b.classId ? Number(b.classId) : null
+  const { data: cls } = classId ? await db.from('classes').select('name, grade_level').eq('id', classId).single() : { data: null }
+  const grade = cls?.name ?? `الصف ${Number(b.gradeLevel) || 4}`
+  const gradeLevel = Number(cls?.grade_level ?? b.gradeLevel ?? 4)
+  const { data: subj } = await db.from('subjects').select('id').ilike('name', '%التأسيس%').limit(1).maybeSingle()
+  if (!subj) throw new UserError('لم أجد مادة «التأسيس والمتابعة الدراسية».')
+  const needsPassage = skills.some((k) => /فهم المقروء|الثروة اللغوية|الإملاء|القواعد/.test(k))
+  const lines = Math.min(30, Math.max(3, Math.round(Number(b.lines) || 8)))
+  const kind = purpose === 'diag' ? 'exam' : 'quiz'
+  const prompt = `You are an expert Palestinian primary teacher building material for «المهارات الأساسية» (foundational skills: reading comprehension, vocabulary, spelling, writing, arithmetic) at "أكاديمية بنان الإبداعية". This is NOT tied to any textbook.
+Students: ${grade}. ${LEVELS[level]}
+Purpose: ${purpose === 'diag' ? 'a DIAGNOSTIC test that measures each listed skill separately, to reveal each student\'s strengths and weaknesses.' : 'a PRACTICE task that strengthens the listed skills, from easy to harder.'}
+Skills (labels «المجال: المهارة»): ${skills.map((k) => `«${k}»`).join('، ')}.
+For EACH skill write EXACTLY ${per} items that measure ONLY that skill, and set "skill" on every item to the EXACT label above.
+${needsPassage ? `Write ONE original passage "passage":{"title":"…","text":"…"} (paragraphs separated by \\n) in vivid, correct الفصحى suited to this age: about ${lines} lines (≈ ${lines * 11} words), type: ${s(b.textType, 40) || 'قصة قصيرة'}, topic: ${s(b.topic, 200) || 'a topic close to children\'s lives with positive values'}.${s(b.goal, 300) ? ` Special goal for the passage: ${s(b.goal, 300)}.` : ''}
+If spelling skills are listed, the passage must contain many words using those spelling rules. If vocabulary skills are listed, include 6–8 rich age-appropriate words whose meaning is clear from context and list them in "words":[{"w":"…","m":"simple meaning"}].
+Base the reading, vocabulary, grammar and extraction items on the passage (use "pick" items to tap words in it).` : 'No passage is needed.'}
+Use ONLY auto-graded types: mcq, tf, fill (with "options"), pick, order, dict.
+- Spelling: "dict" items {"say":"sentence with FULL diacritics","answer":"the sentence"}, mcq «اختر الكتابة الصحيحة» with 4 spellings, or mcq «أين الخطأ الإملائي؟».
+- Writing: "order" items (build a correct sentence) and mcq (best connector, punctuation mark, or word choice).
+- Arithmetic: mcq or fill with options, digits like ٠١٢٣٤٥٦٧٨٩, clear realistic word problems; every answer computed exactly.
+Group items into sections by domain (section "title" = the domain), with integer "marks" adding up to EXACTLY ${marks}. Every answer must be correct and unambiguous.
+Required kind: ${kind}.
+${SCHEMA}`
+  const deadline = Number(b.deadline) || Date.now() + 120_000
+  const r = clean(await gemini([{ text: prompt }], deadline), kind)
+  r.kind = kind
+  if (needsPassage) {
+    const ps = r.passage as { text?: unknown } | undefined
+    if (!ps || typeof ps.text !== 'string' || ps.text.trim().length < 40) throw new UserError('لم يكتمل النص. أعد المحاولة.')
+  }
+  tagSkills(r, skills)
+  await verify(null, r, deadline)
+  fixMarks(r.sections as Section[], marks)
+  Object.assign(r, { track: 'core', purpose, level, skills })
+  const { data, error } = await db.from('generated_materials').insert({
+    textbook_id: null, lesson_id: null, class_id: classId, subject_id: subj.id, grade_level: gradeLevel,
+    kind, title: String(r.title).slice(0, 200), page_from: null, page_to: null, content: r,
+  }).select('*').single()
+  if (error) { console.error('core insert', error.message); throw new UserError('أُنشئت المادة لكن تعذّر حفظها.') }
+  return data
 }
 
 /* الامتحان التشخيصي: لكل مهارة مختارة عدد ثابت من الأسئلة التي تقيسها وحدها */
@@ -509,17 +576,7 @@ async function generate(db: DB, b: Record<string, unknown>) {
     if (!items.length) throw new UserError('جاءت المادة ناقصة. أعد المحاولة.')
     r.sections = [{ type: want, title: format === 'dictation' ? 'اكتب ما تسمعه' : 'رتّب الكلمات', marks, items }]
   }
-  if (diag) { // نتأكد أن كل سؤال موسوم بمهارة من القائمة، ونفحص أسئلة «اضغط على الكلمة» على النص
-    const ps = r.passage as { text?: unknown } | undefined
-    if (ps && typeof ps.text === 'string') checkPicks(r.sections as Record<string, unknown>[], ps.text)
-    const norm = (x: string) => x.replace(/[«»"]/g, '').trim()
-    const pickSkill = (x: unknown) => { const v = norm(String(x ?? '')); return dSkills.find((k) => k === v) ?? dSkills.find((k) => k.endsWith(v) || v.endsWith(k.split(':').pop()!.trim())) ?? '' }
-    for (const sec of (r.sections ?? []) as Record<string, unknown>[]) {
-      const sk = pickSkill(sec.skill)
-      if (sk) sec.skill = sk
-      for (const it of (Array.isArray(sec.items) ? sec.items : []) as Record<string, unknown>[]) { const v = pickSkill(it.skill) || sk; if (v) it.skill = v }
-    }
-  }
+  if (diag) tagSkills(r, dSkills)
   if (pdf && !read && !lang && (kind === 'exam' || kind === 'quiz')) await verify(pdf, r, Number(b.deadline) || Date.now() + 100_000)
   r.level = level
   if (format) r.format = format
@@ -557,7 +614,7 @@ CURRENT JSON:
 ${JSON.stringify(m.content)}` })
   const r = clean(await gemini(parts, Number(b.deadline) || undefined), m.kind)
   r.kind = m.kind
-  for (const k of ['format', 'theme', 'startGame', 'level']) if (m.content?.[k]) r[k] = m.content[k]
+  for (const k of ['format', 'theme', 'startGame', 'level', 'track', 'purpose', 'skills']) if (m.content?.[k]) r[k] = m.content[k]
   const { data, error } = await db.from('generated_materials')
     .update({ content: r, title: r.title, updated_at: new Date().toISOString() }).eq('id', id).select('*').single()
   if (error) throw new UserError('تعذّر حفظ التعديل.')
