@@ -17,6 +17,8 @@ import { CATALOG, CATS, CatalogThumb, itemOf } from './catalog'
 /** الأنواع الأكثر استعمالًا: تظهر أولًا */
 const FAVS = ['worksheet', 'quiz', 'exam', 'reading', 'dictation', 'g-quiz']
 import { PagePicker } from './PagePicker'
+import { CLAUDE_PROMPT, parseClaude } from './claudeImport'
+import type { ImportResult } from './claudeImport'
 import { SENDABLE, SendToStudents } from '../students/StaffStudents'
 import type { ExamType, MaterialKind } from './templates'
 import './materials.css'
@@ -159,14 +161,14 @@ function Workspace({ d, classId, subjectId, manager, reload }: { d: MgData; clas
   const sub = d.subjects.find((s) => s.id === subjectId)!
   const grade = cls.gradeLevel
   const books = grade == null ? [] : d.books.filter((b) => b.gradeLevel === grade && b.subjectId === subjectId)
-  const [tab, setTab] = useState<'make' | 'saved' | 'books'>(books.length || !manager ? 'make' : 'books')
+  const [tab, setTab] = useState<'make' | 'import' | 'saved' | 'books'>(books.length || !manager ? 'make' : 'books')
   const [history, setHistory] = useState<Material[]>([])
   const [open, setOpen] = useState<Material | null>(null)
   const [del, setDel] = useState<Material | null>(null)
   useEffect(() => { if (grade != null) materialsApi.list(grade, subjectId).then(setHistory).catch(() => {}) }, [grade, subjectId])
 
-  const tabs: { id: 'make' | 'saved' | 'books'; label: string; count?: number }[] = [
-    { id: 'make', label: 'إنشاء مادة' }, { id: 'saved', label: 'المواد المحفوظة', count: history.length },
+  const tabs: { id: 'make' | 'import' | 'saved' | 'books'; label: string; count?: number }[] = [
+    { id: 'make', label: 'إنشاء مادة' }, { id: 'import', label: 'استيراد من Claude' }, { id: 'saved', label: 'المواد المحفوظة', count: history.length },
     { id: 'books' as const, label: manager ? 'الكتب والدروس' : 'الكتب والمصادر', count: books.length },
   ]
   return (
@@ -181,6 +183,9 @@ function Workspace({ d, classId, subjectId, manager, reload }: { d: MgData; clas
             text={manager ? 'ارفع كتاب المادة أولًا من تبويب «الكتب والدروس».' : 'تُرفع الكتب من الإدارة. تواصلي معها لإضافة كتاب المادة.'}
             action={<button type="button" className="btn btn-primary" onClick={() => setTab('books')}><Upload size={18} /> رفع الكتاب</button>} />
         : <Maker books={books} classId={classId} subjectName={sub.name} manager={manager} onCreated={(m) => { setHistory((h) => [m, ...h]); setOpen(m) }} />)}
+
+      {tab === 'import' && (grade == null ? <Notice tone="warn">لم يُحدَّد مستوى هذا الصف في إعدادات نظام بنان.</Notice>
+        : <ClaudeImport classId={classId} subjectId={subjectId} grade={grade} label={`${cls.name} — ${sub.name}`} onCreated={(m) => { setHistory((h) => [m, ...h]); setOpen(m) }} />)}
 
       {tab === 'saved' && (!history.length ? <EmptyState icon={FileText} title="لا توجد مواد محفوظة بعد" text="كل مادة تُنشأ لهذه المادة تظهر هنا لكِ ولزميلاتك." /> : (
         <Panel title={`مواد ${cls.name} — ${sub.name}`}>
@@ -209,6 +214,64 @@ function Workspace({ d, classId, subjectId, manager, reload }: { d: MgData; clas
         }} />
       {toast.node}
     </>
+  )
+}
+
+/* ================= استيراد من Claude ================= */
+function ClaudeImport({ classId, subjectId, grade, label, onCreated }: { classId: number; subjectId: number; grade: number; label: string; onCreated: (m: Material) => void }) {
+  const toast = useToast()
+  const [text, setText] = useState('')
+  const [res, setRes] = useState<ImportResult | null>(null)
+  const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(CLAUDE_PROMPT); toast.ok('نُسخ البرومبت. الصقه في Claude واكتب طلبك تحته.') }
+    catch { setErr('تعذّر النسخ التلقائي. حدّد النص في المربع أدناه وانسخه يدويًا.'); setShowP(true) }
+  }
+  const [showP, setShowP] = useState(false)
+  const check = (v: string) => {
+    setText(v); setRes(null); setErr('')
+    if (!v.trim()) return
+    try { setRes(parseClaude(v)) } catch (e) { setErr(e instanceof Error ? e.message : String(e)) }
+  }
+  const preview = useMemo(() => (res ? buildMaterialDoc(res.content as Material['content'], { key: true, version: 'A', interactive: false, preview: true }) : ''), [res])
+  const save = async () => {
+    if (!res) return
+    setBusy(true)
+    try { const m = await materialsApi.importContent({ classId, subjectId, gradeLevel: grade, content: res.content }); setText(''); setRes(null); toast.ok('حُفظت المادة'); onCreated(m) }
+    catch (e) { toast.fail(e) } finally { setBusy(false) }
+  }
+  return (
+    <div className="mg-import">
+      <Panel title="١. انسخ البرومبت والصقه في Claude">
+        <p className="muted" style={{ margin: '0 0 10px' }}>افتح Claude، الصق البرومبت، واكتب تحته طلبك بكلامك. مثال: «امتحان فهم مقروء للصف الخامس، قصة أصلية عن التعاون ٢٥٠ كلمة، ٢٠ سؤالًا من ٤٠ علامة». ويمكنك إرفاق صفحات الكتاب.</p>
+        <div className="chips">
+          <button type="button" className="btn btn-primary" onClick={copy}>📋 انسخ البرومبت</button>
+          <button type="button" className="btn btn-ghost" onClick={() => setShowP((x) => !x)}>{showP ? 'إخفاء البرومبت' : 'عرض البرومبت'}</button>
+        </div>
+        {showP && <textarea className="input" readOnly rows={10} value={CLAUDE_PROMPT} style={{ marginTop: 10, fontSize: 13, lineHeight: 1.8 }} onFocus={(e) => e.target.select()} />}
+      </Panel>
+      <Panel title={`٢. الصق ردّ Claude هنا — يُحفظ في ${label}`}>
+        <textarea className="input" rows={8} dir="auto" placeholder="الصق ردّ Claude كما هو (يبدأ بـ { وينتهي بـ })" value={text} onChange={(e) => check(e.target.value)} style={{ resize: 'vertical', fontFamily: 'monospace', fontSize: 13 }} />
+        {err && <Notice tone="warn">{err}</Notice>}
+        {res && (
+          <>
+            <div className="chips" style={{ margin: '10px 0', alignItems: 'center' }}>
+              <StatusBadge tone="ok">{KIND_LABEL[res.content.kind as MaterialKind] ?? res.content.kind}</StatusBadge>
+              <b>{res.content.title}</b>
+              <span className="muted">· {num(res.count)} سؤالًا · {num(res.total)} علامة{res.content.passage ? ' · مع نص قراءة' : ''}</span>
+            </div>
+            {res.warnings.length > 0 && <Notice tone="warn"><b>ملاحظات الفحص:</b><ul style={{ margin: '6px 0 0', paddingInlineStart: 18 }}>{res.warnings.map((w, i) => <li key={i}>{w}</li>)}</ul></Notice>}
+            <iframe className="mg-frame" title="معاينة" srcDoc={preview} sandbox="allow-scripts" style={{ marginTop: 10 }} />
+            <div className="chips" style={{ marginTop: 10 }}>
+              <button type="button" className="btn btn-primary" disabled={busy} onClick={save}>{busy ? 'جارٍ الحفظ…' : '٣. احفظ المادة'}</button>
+              <small className="muted">بعد الحفظ تفتح المادة، ومنها «أرسل للطلاب».</small>
+            </div>
+          </>
+        )}
+      </Panel>
+      {toast.node}
+    </div>
   )
 }
 

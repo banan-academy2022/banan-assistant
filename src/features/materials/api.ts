@@ -174,6 +174,13 @@ export const materialsApi = {
     const pages = m.textbookId && m.pageFrom ? await pagesFor(m.textbookId, m.pageFrom, m.pageTo ?? m.pageFrom) : null
     return toMaterial(await callAi({ action: 'revise', materialId: m.id, request, ...(pages?.meta ?? {}) }, pages?.pdf))
   },
+  /** مادة جاهزة كتبها Claude وفحصها المتصفح: تُحفظ مثل أي مادة مولَّدة */
+  async importContent(p: { classId: number; subjectId: number; gradeLevel: number; content: Record<string, unknown> & { kind: string; title: string } }): Promise<Material> {
+    return toMaterial(await q(sb().from('generated_materials').insert({
+      textbook_id: null, lesson_id: null, class_id: p.classId, subject_id: p.subjectId, grade_level: p.gradeLevel,
+      kind: p.content.kind, title: p.content.title.slice(0, 200), page_from: null, page_to: null, content: p.content,
+    }).select('*').single()))
+  },
   async remove(id: number) {
     await q(sb().from('generated_materials').delete().eq('id', id).select('id'))
   },
