@@ -144,6 +144,18 @@ function Player({ item, young, onExit }: { item: Item; young: boolean; onExit: (
   const [reading, setReading] = useState(false)
   const [showText, setShowText] = useState(false)
   const [ask, setAsk] = useState(false)
+  // الأسئلة التي علّمها الطالب ليرجع إليها (تُحفظ على الجهاز حتى لو خرج ورجع)
+  const fKey = `banan-flags-${item.id}`
+  const [flags, setFlags] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem(fKey) ?? '[]') } catch { return [] } })
+  const toggleFlag = (id: string) => {
+    SND.tap()
+    setFlags((f) => { const n = f.includes(id) ? f.filter((x) => x !== id) : [...f, id]; try { localStorage.setItem(fKey, JSON.stringify(n)) } catch { /* */ } return n })
+  }
+  const flagBtn = (id: string) => (
+    <button type="button" className={'sp-flag' + (flags.includes(id) ? ' on' : '')} onClick={() => toggleFlag(id)} aria-pressed={flags.includes(id)}>
+      {flags.includes(id) ? '🚩 مُعلَّم' : '🏳️ علّم للمراجعة'}
+    </button>
+  )
   const [review, setReview] = useState(false) // تأكيد التسليم داخل الصفحة (نوافذ المتصفح المنبثقة لا تعمل في كل الأجهزة)
   const saveT = useRef<number | undefined>(undefined)
   useEffect(() => {
@@ -153,7 +165,7 @@ function Player({ item, young, onExit }: { item: Item; young: boolean; onExit: (
   const submit = useCallback(async () => {
     if (busy) return
     setBusy(true)
-    try { const r = await api<Result>({ action: 'submit', assignmentId: item.id, answers: ans }); SND.win(); setData(r) } catch (e) { setErr(e instanceof Error ? e.message : String(e)) } finally { setBusy(false) }
+    try { const r = await api<Result>({ action: 'submit', assignmentId: item.id, answers: ans }); SND.win(); setData(r); try { localStorage.removeItem(`banan-flags-${item.id}`) } catch { /* */ } } catch (e) { setErr(e instanceof Error ? e.message : String(e)) } finally { setBusy(false) }
   }, [ans, busy, item.id])
   // كل ١٥ ثانية: نتحقق من آخر موعد (قد تمدّده المعلمة أو تُنهي الامتحان أو تحذفه)
   const ansRef = useRef(ans); ansRef.current = ans
@@ -224,21 +236,29 @@ function Player({ item, young, onExit }: { item: Item; young: boolean; onExit: (
   )
   const dots = (
     <div className="sp-dots">
-      {qs.map((x, k) => <button key={x.id} type="button" className={(paged ? (Math.floor(k / PER_PAGE) === Math.floor(i / PER_PAGE) ? 'cur ' : '') : (k === i ? 'cur ' : '')) + (isAnswered(x, ans[x.id]) ? 'on' : '')}
+      {qs.map((x, k) => <button key={x.id} type="button" className={(paged ? (Math.floor(k / PER_PAGE) === Math.floor(i / PER_PAGE) ? 'cur ' : '') : (k === i ? 'cur ' : '')) + (isAnswered(x, ans[x.id]) ? 'on ' : '') + (flags.includes(x.id) ? 'flag' : '')}
         onClick={() => { setReview(false); setI(k); if (paged) setTimeout(() => document.getElementById('q-' + x.id)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 60) }} aria-label={`سؤال ${k + 1}`}>{N(k + 1)}</button>)}
     </div>
   )
   if (paged && review) {
     const empty = qs.map((x, k) => ({ x, k })).filter(({ x }) => !isAnswered(x, ans[x.id]))
+    const marked = qs.map((x, k) => ({ x, k })).filter(({ x }) => flags.includes(x.id))
+    const jump = (x: PQ, k: number) => { setReview(false); setI(k); setTimeout(() => document.getElementById('q-' + x.id)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 60) }
     return (
       <div className="sp-app sp-play">
         {header('راجع إجاباتك قبل التسليم')}
         <main className="sp-main">
           <div className="sp-card center" style={{ width: '100%' }}>
-            <div className="sp-big">{empty.length ? '🧐' : '✅'}</div>
+            <div className="sp-big">{empty.length || marked.length ? '🧐' : '✅'}</div>
             <h2>{empty.length ? empty.length === 1 ? 'بقي سؤال واحد بدون إجابة' : empty.length === 2 ? 'بقي سؤالان بدون إجابة' : `بقي ${N(empty.length)} ${empty.length <= 10 ? 'أسئلة' : 'سؤالًا'} بدون إجابة` : 'أجبت عن كل الأسئلة'}</h2>
             {empty.length > 0 && <p>اضغط على رقم السؤال لترجع إليه:</p>}
-            {empty.length > 0 && <div className="sp-dots">{empty.map(({ x, k }) => <button key={x.id} type="button" onClick={() => { setReview(false); setI(k); setTimeout(() => document.getElementById('q-' + x.id)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 60) }}>{N(k + 1)}</button>)}</div>}
+            {empty.length > 0 && <div className="sp-dots">{empty.map(({ x, k }) => <button key={x.id} type="button" onClick={() => jump(x, k)}>{N(k + 1)}</button>)}</div>}
+            {marked.length > 0 && (
+              <div className="sp-marked">
+                <p>🚩 علّمت {marked.length === 1 ? 'سؤالًا واحدًا' : marked.length === 2 ? 'سؤالين' : `${N(marked.length)} ${marked.length <= 10 ? 'أسئلة' : 'سؤالًا'}`} لتراجعه. اضغط لترجع إليه:</p>
+                <div className="sp-dots">{marked.map(({ x, k }) => <button key={x.id} type="button" className={'flag' + (isAnswered(x, ans[x.id]) ? ' on' : '')} onClick={() => jump(x, k)}>{N(k + 1)}</button>)}</div>
+              </div>
+            )}
           </div>
           <div className="sp-nav">
             <button type="button" className="sp-btn ghost" disabled={busy} onClick={() => setReview(false)}>رجوع للأسئلة</button>
@@ -262,6 +282,7 @@ function Player({ item, young, onExit }: { item: Item; young: boolean; onExit: (
           {qs.slice(p * PER_PAGE, p * PER_PAGE + PER_PAGE).map((q, k) => (
             <div key={q.id} id={'q-' + q.id} className={'sp-q sp-qp' + (isAnswered(q, ans[q.id]) ? ' done' : '')}>
               <span className="sp-qn">{N(p * PER_PAGE + k + 1)}</span>
+              {flagBtn(q.id)}
               {q.stage && <span className="sp-stage">{q.stage}</span>}
               {q.section && <small>{q.section}</small>}
               <h2>{q.type === 'fill' ? q.q.replace(/_{2,}|\.{3,}|…/g, ' ____ ') : q.q}</h2>
@@ -289,14 +310,15 @@ function Player({ item, young, onExit }: { item: Item; young: boolean; onExit: (
       <main className="sp-main">
         {data.passage && q.type !== 'pick' && <button type="button" className="sp-btn ghost sp-showtext" onClick={() => setShowText((v) => !v)}>{showText ? 'أخفِ النص ▲' : '📖 ارجع للنص ▼'}</button>}
         {showText && q.type !== 'pick' && passage}
-        <div className="sp-q">
+        <div className="sp-q sp-qf">
+          {flagBtn(q.id)}
           {q.stage && <span className="sp-stage">{q.stage}</span>}
           {q.section && <small>{q.section}</small>}
           <h2>{q.type === 'fill' ? q.q.replace(/_{2,}|\.{3,}|…/g, ' ____ ') : q.q}</h2>
           <Answer q={q} v={ans[q.id]} text={data.passage?.text ?? ''} set={(v) => { SND.tap(); set(q.id, v) }} />
         </div>
         <div className="sp-dots">
-          {qs.map((x, k) => <button key={x.id} type="button" className={(k === i ? 'cur ' : '') + (isAnswered(x, ans[x.id]) ? 'on' : '')} onClick={() => setI(k)} aria-label={`سؤال ${k + 1}`}>{N(k + 1)}</button>)}
+          {qs.map((x, k) => <button key={x.id} type="button" className={(k === i ? 'cur ' : '') + (isAnswered(x, ans[x.id]) ? 'on ' : '') + (flags.includes(x.id) ? 'flag' : '')} onClick={() => setI(k)} aria-label={`سؤال ${k + 1}`}>{N(k + 1)}</button>)}
         </div>
         <div className="sp-nav">
           <button type="button" className="sp-btn ghost" disabled={i === 0} onClick={() => setI(i - 1)}>السابق</button>
@@ -304,7 +326,7 @@ function Player({ item, young, onExit }: { item: Item; young: boolean; onExit: (
             ? <button type="button" className="sp-btn" onClick={() => setI(i + 1)}>التالي</button>
             : (ask ? (
               <span className="sp-ask">
-                <b>{answered < qs.length ? `بقي ${N(qs.length - answered)} بدون إجابة. ` : ''}متأكد؟</b>
+                <b>{answered < qs.length ? `بقي ${N(qs.length - answered)} بدون إجابة. ` : ''}{flags.length ? `🚩 ${N(flags.length)} مُعلَّم للمراجعة. ` : ''}متأكد؟</b>
                 <button type="button" className="sp-btn gold" disabled={busy} onClick={() => submit()}>{busy ? 'جارٍ التسليم…' : 'نعم، سلّم'}</button>
                 <button type="button" className="sp-btn" disabled={busy} onClick={() => setAsk(false)}>رجوع</button>
               </span>
