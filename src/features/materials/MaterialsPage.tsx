@@ -615,7 +615,7 @@ export function Viewer({ m, onClose, onChange, canEdit }: { m: Material; onClose
             {printable && <Checkbox checked={key} onChange={setKey} label="مع مفتاح الإجابة" />}
             <button type="button" className="btn btn-soft" onClick={openFull}><ExternalLink size={17} /> {printable ? 'فتح للطباعة' : 'فتح بشاشة كاملة'}</button>
             <button type="button" className="btn btn-ghost" onClick={download}><Download size={17} /> تنزيل</button>
-            {canEdit && hasQs && <button type="button" className="btn btn-soft" onClick={() => setQm(true)}><Trash2 size={17} /> حذف أسئلة</button>}
+            {canEdit && hasQs && <button type="button" className="btn btn-soft" onClick={() => setQm(true)}>✏️ الأسئلة والإجابات</button>}
             {SENDABLE.has(m.kind) && <button type="button" className="btn btn-primary" onClick={() => setSend(true)}><Send size={17} /> أرسل للطلاب</button>}
           </div>
         </div>
@@ -650,7 +650,17 @@ export function QuestionsManager({ m, onClose, onChange }: { m: Material; onClos
   const [cur, setCur] = useState(m)
   const [del, setDel] = useState<{ si: number; ii: number | null; label: string } | null>(null)
   const [busy, setBusy] = useState(false)
+  const [edit, setEdit] = useState<string | null>(null)
   const secs = (cur.content.sections as any[]) ?? []
+  const saveEdit = async (si: number, ii: number, patch: Record<string, unknown>) => {
+    setBusy(true)
+    try {
+      const next = await materialsApi.updateItem(cur, si, ii, patch)
+      setCur(next); onChange(next); setEdit(null)
+      const k = await assignApi.regradeMaterial(next.id, next.content).catch(() => 0)
+      toast.ok(k ? `حُفظ التعديل، وأُعيد تصحيح ${num(k)} تسليمًا` : 'حُفظ التعديل')
+    } catch (e) { toast.fail(e) } finally { setBusy(false) }
+  }
   let n = 0
   const doDelete = async () => {
     if (!del) return
@@ -663,9 +673,9 @@ export function QuestionsManager({ m, onClose, onChange }: { m: Material; onClos
     } catch (e) { toast.fail(e) } finally { setBusy(false); setDel(null) }
   }
   return (
-    <Dialog open title="حذف أسئلة من الامتحان" onClose={onClose}>
+    <Dialog open title="الأسئلة والإجابات" onClose={onClose}>
       <div className="mg-qm">
-        <Notice tone="info">السؤال المحذوف يختفي من الامتحان عند الطلاب (حتى لو أُرسل)، ولا يُحسب في علامة أحد، وتُعاد علامات من سلّم تلقائيًا. علامة القسم تُوزَّع على أسئلته الباقية.</Notice>
+        <Notice tone="info">✏️ عدّل السؤال أو إجابته الصحيحة/النموذجية، أو 🗑️ احذفه. بعد أي تغيير تُعاد علامات من سلّم تلقائيًا (والعلامات التي وضعتها بيدك تبقى كما هي). السؤال المحذوف يختفي من الامتحان عند الطلاب (حتى لو أُرسل)، ولا يُحسب في علامة أحد، وتُعاد علامات من سلّم تلقائيًا. علامة القسم تُوزَّع على أسئلته الباقية.</Notice>
         {secs.map((sec, si) => sec.removed ? null : (
           <section key={si} className="mg-qm-sec">
             <header>
@@ -679,6 +689,8 @@ export function QuestionsManager({ m, onClose, onChange }: { m: Material; onClos
                 <div key={ii} className="mg-qm-item">
                   <span className="mg-qm-n">{num(++n)}</span>
                   <div><p>{it.q || (it.items ?? []).join(' ')}</p><small>✓ {answerText(sec, it) || '—'}</small></div>
+                  {edit === `${si}-${ii}` && <EditItem sec={sec} it={it} busy={busy} onCancel={() => setEdit(null)} onSave={(p) => saveEdit(si, ii, p)} />}
+                  <button type="button" className="icon-btn" aria-label="تعديل السؤال" disabled={busy || sec.type === 'order'} onClick={() => setEdit(edit === `${si}-${ii}` ? null : `${si}-${ii}`)}>✏️</button>
                   <button type="button" className="icon-btn" aria-label="حذف السؤال" disabled={busy} onClick={() => setDel({ si, ii, label: `السؤال: «${String(it.q ?? '').slice(0, 80)}»` })}><Trash2 size={17} /></button>
                 </div>
               ))}
@@ -689,6 +701,43 @@ export function QuestionsManager({ m, onClose, onChange }: { m: Material; onClos
         onClose={() => setDel(null)} onConfirm={doDelete} />
       {toast.node}
     </Dialog>
+  )
+}
+function EditItem({ sec, it, busy, onSave, onCancel }: { sec: any; it: any; busy: boolean; onSave: (p: Record<string, unknown>) => void; onCancel: () => void }) {
+  const [q, setQ] = useState<string>(String(it.q ?? ''))
+  const [ans, setAns] = useState<any>(sec.type === 'pick' ? (it.answer ?? []).join('، ') : it.answer)
+  const opts: string[] = Array.isArray(it.options) ? it.options.map(String) : []
+  const save = () => {
+    const p: Record<string, unknown> = { q }
+    if (sec.type === 'mcq') p.answer = Number(ans)
+    else if (sec.type === 'tf') p.answer = !!ans
+    else if (sec.type === 'pick') p.answer = String(ans).split(/[،,]/).map((x) => x.trim()).filter(Boolean)
+    else p.answer = String(ans ?? '').trim()
+    onSave(p)
+  }
+  return (
+    <div className="mg-qm-edit">
+      <label>نص السؤال<textarea className="input" rows={2} value={q} onChange={(e) => setQ(e.target.value)} /></label>
+      {sec.type === 'mcq' || (sec.type === 'fill' && opts.length) ? (
+        <div className="mg-qm-opts"><span>الإجابة الصحيحة:</span>
+          {opts.map((o, k) => (
+            <label key={k} className={(sec.type === 'mcq' ? Number(ans) === k : String(ans) === o) ? 'on' : ''}>
+              <input type="radio" name="ans" checked={sec.type === 'mcq' ? Number(ans) === k : String(ans) === o} onChange={() => setAns(sec.type === 'mcq' ? k : o)} /> {o}
+            </label>
+          ))}
+        </div>
+      ) : sec.type === 'tf' ? (
+        <div className="mg-qm-opts"><span>الإجابة الصحيحة:</span>
+          <label className={ans ? 'on' : ''}><input type="radio" name="ans" checked={!!ans} onChange={() => setAns(true)} /> صح</label>
+          <label className={!ans ? 'on' : ''}><input type="radio" name="ans" checked={!ans} onChange={() => setAns(false)} /> خطأ</label>
+        </div>
+      ) : (
+        <label>{sec.type === 'short' ? 'الإجابة النموذجية (يُصحَّح عليها آليًا)' : sec.type === 'pick' ? 'الكلمات الصحيحة كما في النص (افصل بفاصلة)' : 'الإجابة الصحيحة'}
+          <textarea className="input" rows={sec.type === 'short' ? 4 : 2} value={String(ans ?? '')} onChange={(e) => setAns(e.target.value)} /></label>
+      )}
+      <div className="chips"><button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={save}>{busy ? 'جارٍ الحفظ…' : 'احفظ وأعد التصحيح'}</button>
+        <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={onCancel}>إلغاء</button></div>
+    </div>
   )
 }
 /* eslint-enable @typescript-eslint/no-explicit-any */

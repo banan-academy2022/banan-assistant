@@ -128,3 +128,11 @@
 .mg-qm-item p { margin: 0 0 2px; line-height: 1.7; }
 .mg-qm-item small { color: #2e7d4f; }
 .mg-qm-n { background: #2e7d4f; color: #fff; border-radius: 99px; min-width: 26px; height: 26px; display: grid; place-items: center; font-weight: 800; font-size: 13px; }
+
+.mg-qm-item { grid-template-columns: auto 1fr auto auto; }
+.mg-qm-edit { grid-column: 1 / -1; display: grid; gap: 10px; background: #f6faf7; border-radius: 12px; padding: 12px; }
+.mg-qm-edit label { display: grid; gap: 4px; font-weight: 600; }
+.mg-qm-opts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.mg-qm-opts label { display: inline-flex; gap: 6px; align-items: center; border: 1px solid #cfe0d4; border-radius: 99px; padding: 4px 12px; font-weight: 500; cursor: pointer; background: #fff; }
+.mg-qm-opts label.on { border-color: #2e7d4f; background: #e6f4ea; }
+.mg-qm-edit { order: 10; }

@@ -194,6 +194,14 @@ export const materialsApi = {
     // مجموع العلامات: نُبقي علامة القسم إن بقي فيه أسئلة (توزَّع على الباقي)، ونُسقطها إن حُذف القسم كله
     return toMaterial(await q(sb().from('generated_materials').update({ content: c, updated_at: new Date().toISOString() }).eq('id', m.id).select('*').single()))
   },
+  /** تعديل سؤال (نصه أو إجابته الصحيحة/النموذجية) */
+  async updateItem(m: Material, si: number, ii: number, patch: Record<string, unknown>): Promise<Material> {
+    const c = JSON.parse(JSON.stringify(m.content)) as Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
+    const it = c.sections?.[si]?.items?.[ii]
+    if (!it) throw new Error('السؤال غير موجود.')
+    Object.assign(it, patch)
+    return toMaterial(await q(sb().from('generated_materials').update({ content: c, updated_at: new Date().toISOString() }).eq('id', m.id).select('*').single()))
+  },
   async remove(id: number) {
     await q(sb().from('generated_materials').delete().eq('id', id).select('id'))
   },

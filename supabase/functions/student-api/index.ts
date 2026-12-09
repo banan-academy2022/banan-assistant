@@ -1,7 +1,8 @@
 // بنان للطلاب — كل ما يحتاجه الطالب يمر من هنا: مهامه، فتح المهمة، التسليم والتصحيح التلقائي.
 // الطالب لا يرى مفاتيح الإجابات أبدًا: الأسئلة تُرسل دونها، والتصحيح يتم هنا.
 import { createClient } from 'npm:@supabase/supabase-js@2'
-import { grade, publicQuestions, toQuestions } from './grade.ts'
+import { grade, publicQuestions, settle, shortItems, toQuestions } from './grade.ts'
+import { aiGrade } from './ai.ts'
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -71,7 +72,10 @@ Deno.serve(async (req) => {
     // كشف الأسئلة وإجابات الطالب بعد إغلاق المهمة للجميع فقط (لا بعد انتهاء وقته الشخصي، حتى لا يطّلع عليها زملاؤه)
     const allClosed = a.status === 'closed' || (!!a.closes_at && Date.parse(a.closes_at) + GRACE < now)
     const finalize = async (answers: Record<string, unknown>) => {
-      const g = grade(qs, answers)
+      const g0 = grade(qs, answers)
+      // الأسئلة المفتوحة: تصحيح آلي فوري حسب الإجابة النموذجية (تبقى «تحتاج تصحيحًا» إن تعذّر)
+      const items = g0.review ? shortItems(qs, answers) : []
+      const g = settle(qs, answers, g0.detail, items.length ? await aiGrade(items, 20_000) : null)
       const row = { answers, score: g.score, max_score: g.max, needs_review: g.review, detail: g.detail, submitted_at: new Date().toISOString() }
       const { data: saved, error } = sub
         ? await db.from('submissions').update(row).eq('id', sub.id).is('submitted_at', null).select('*').maybeSingle()

@@ -1,6 +1,7 @@
 /** طبقة بيانات «بنان للطلاب» من جهة الطاقم: الحسابات، إرسال المهام، والنتائج. */
 import { supabase } from '../../lib/supabase'
-import { grade, toQuestions } from './grade'
+import { grade, settle, shortItems, toQuestions } from './grade'
+import type { Mark, Q } from './grade'
 
 const sb = () => {
   if (!supabase) throw new Error('هذه الميزة تعمل في النسخة المتصلة بقاعدة البيانات فقط.')
@@ -40,17 +41,18 @@ export interface Assignment {
   opensAt: string; closesAt: string | null; status: 'open' | 'closed'; showResults: boolean; createdBy: string | null; createdAt: string
   timeLimit: number | null
   kind?: string
+  analysis?: Record<string, any> | null // eslint-disable-line @typescript-eslint/no-explicit-any
 }
 export interface Submission {
   studentId: number; startedAt: string; submittedAt: string | null; score: number | null; max: number | null
-  needsReview: boolean; detail: Record<string, { ok: boolean | null; got: number; of: number }> | null; answers: Record<string, unknown>
+  needsReview: boolean; detail: Record<string, Mark> | null; answers: Record<string, unknown>
 }
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const toA = (r: any): Assignment => ({
   id: r.id, materialId: r.material_id, title: r.title, mode: r.mode, classId: r.class_id, subjectId: r.subject_id,
   opensAt: r.opens_at, closesAt: r.closes_at, status: r.status, showResults: r.show_results, createdBy: r.created_by, createdAt: r.created_at,
-  timeLimit: r.time_limit_min ?? null, kind: r.generated_materials?.kind,
+  timeLimit: r.time_limit_min ?? null, kind: r.generated_materials?.kind, analysis: r.analysis ?? null,
 })
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
@@ -95,26 +97,50 @@ export const assignApi = {
     await q(sb().from('assignments').update({ show_results: show }).eq('id', id).select('id').single())
   },
   async remove(id: number) { await q(sb().from('assignments').delete().eq('id', id).select('id')) },
-  /** بعد حذف سؤال من المادة: نعيد تصحيح كل تسليمات المهام المرسلة منها (مع إبقاء ما صحّحته المعلمة يدويًا) */
+  /** بعد تعديل المادة (حذف سؤال أو تغيير إجابة): نعيد تصحيح كل التسليمات؛ يبقى ما صحّحته المعلمة يدويًا، والمفتوحة تُصحَّح آليًا من جديد */
   async regradeMaterial(materialId: number, content: Record<string, unknown>): Promise<number> {
     const as = await q<{ id: number }[]>(sb().from('assignments').select('id').eq('material_id', materialId))
     if (!as.length) return 0
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const subs = await q<any[]>(sb().from('submissions').select('id, answers, detail').in('assignment_id', as.map((a) => a.id)).not('submitted_at', 'is', null))
     const qs = toQuestions(content)
+    const keepOf = (d: Record<string, Mark> | null) => Object.fromEntries(Object.entries(d ?? {}).filter(([, m]) => m?.manual))
+    const items = subs.flatMap((s) => shortItems(qs, s.answers ?? {}, `${s.id}|`).filter((it) => !keepOf(s.detail)[it.k.split('|')[1]]))
+    const ai = items.length ? await aiShort(items).catch(() => null) : null
     let n = 0
     for (const s of subs) {
       const g = grade(qs, s.answers ?? {})
-      const old = (s.detail ?? {}) as Record<string, { ok: boolean | null; got: number; of: number }>
-      let score = g.score, review = false
-      for (const qq of qs) if (qq.type === 'short') {
-        const o = old[qq.id]
-        if (o && o.ok !== null) { g.detail[qq.id] = o; score += Number(o.got) || 0 } else review = true
-      }
-      const { error } = await sb().from('submissions').update({ score: Math.round(score * 100) / 100, max_score: g.max, needs_review: review, detail: g.detail }).eq('id', s.id)
+      const mine = ai ? Object.fromEntries(Object.entries(ai).filter(([k]) => k.startsWith(`${s.id}|`)).map(([k, v]) => [k.split('|')[1], v])) : null
+      const r = settle(qs, s.answers ?? {}, g.detail, mine, keepOf(s.detail))
+      const { error } = await sb().from('submissions').update({ score: r.score, max_score: r.max, needs_review: r.review, detail: r.detail }).eq('id', s.id)
       if (!error) n++
     }
     return n
+  },
+  /** تصحيح آلي للأسئلة المفتوحة التي لم تُصحَّح بعد في مهمة */
+  async aiGradePending(assignmentId: number, qs: Q[], subs: Submission[]): Promise<number> {
+    const pending = subs.filter((s) => s.submittedAt && s.needsReview)
+    const items = pending.flatMap((s) => shortItems(qs, s.answers ?? {}, `${s.studentId}|`).filter((it) => { const d = s.detail?.[it.k.split('|')[1]]; return !d || d.ok === null }))
+    if (!items.length) {
+      for (const s of pending) await this.saveMarks(assignmentId, s.studentId, settle(qs, s.answers ?? {}, { ...(s.detail ?? {}) }, null, {}))
+      return 0
+    }
+    const ai = await aiShort(items)
+    for (const s of pending) {
+      const mine = Object.fromEntries(Object.entries(ai).filter(([k]) => k.startsWith(`${s.studentId}|`)).map(([k, v]) => [k.split('|')[1], v]))
+      await this.saveMarks(assignmentId, s.studentId, settle(qs, s.answers ?? {}, { ...(s.detail ?? {}) }, mine, {}))
+    }
+    return items.length
+  },
+  /** تحليل الامتحان للإدارة: إحصاءات مجمّعة بلا أسماء ← تقرير، ويُحفظ مع المهمة */
+  async analyze(id: number, stats: Record<string, unknown>) {
+    const r = await fn<Record<string, unknown>>('exam-ai', { action: 'report', stats })
+    await sb().from('assignments').update({ analysis: r }).eq('id', id)
+    return r
+  },
+  /** حفظ علامات طالب بعد تصحيح يدوي أو آلي */
+  async saveMarks(assignmentId: number, studentId: number, r: { score: number; max: number; review: boolean; detail: Record<string, Mark> }) {
+    await q(sb().from('submissions').update({ score: r.score, max_score: r.max, needs_review: r.review, detail: r.detail }).eq('assignment_id', assignmentId).eq('student_id', studentId).select('id').single())
   },
   /** كل مهام صف مع محتوى موادها وتسليماتها — لتقرير المهارات التراكمي */
   async forClass(classId: number): Promise<{ a: Assignment; content: Record<string, unknown>; subs: Submission[] }[]> {
@@ -129,4 +155,9 @@ export const assignApi = {
   async material(id: number): Promise<Record<string, unknown>> {
     return (await q<{ content: Record<string, unknown> }>(sb().from('generated_materials').select('content').eq('id', id).single())).content
   },
+}
+
+/** يرسل للذكاء الاصطناعي نص السؤال والإجابة النموذجية وإجابة الطالب فقط (المفتاح رقم داخلي لا اسم) */
+async function aiShort(items: { k: string; q: string; model: string; ans: string; of: number }[]): Promise<Record<string, { got: number; why?: string }>> {
+  return (await fn<{ r: Record<string, { got: number; why?: string }> }>('exam-ai', { action: 'grade_short', items })).r ?? {}
 }

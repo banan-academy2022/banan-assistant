@@ -120,3 +120,34 @@ export function grade(qs: Q[], answers: Record<string, unknown>) {
   }
   return { score: Math.round(score * 100) / 100, max: Math.round(max * 100) / 100, review, detail }
 }
+
+/* ---------- الأسئلة المفتوحة: تصحيح بالذكاء الاصطناعي حسب الإجابة النموذجية، والمعلمة تعدّل متى شاءت ---------- */
+export type Mark = { ok: boolean | null; got: number; of: number; ai?: boolean; manual?: boolean; why?: string }
+/** يدمج علامات الأسئلة المفتوحة (من الذكاء الاصطناعي أو من التسليم السابق) ويعيد حساب المجموع */
+export function settle(qs: Q[], answers: Record<string, unknown>, detail: Record<string, Mark>, ai: Record<string, { got: number; why?: string }> | null, keep: Record<string, Mark> = {}) {
+  for (const q of qs) {
+    const k = keep[q.id] ?? (detail[q.id]?.manual ? detail[q.id] : undefined)
+    if (k && (k.manual || (q.type === 'short' && k.ai))) { detail[q.id] = { ...k, of: q.points, got: Math.min(q.points, Number(k.got) || 0) }; continue }
+    if (q.type !== 'short') continue
+    const ans = String(answers?.[q.id] ?? '').trim()
+    if (!ans) { detail[q.id] = { ok: false, got: 0, of: q.points }; continue }
+    const r = ai?.[q.id]
+    if (r) {
+      const got = Math.max(0, Math.min(q.points, Math.round((Number(r.got) || 0) * 2) / 2))
+      detail[q.id] = { ok: got >= q.points, got, of: q.points, ai: true, why: r.why ? String(r.why).slice(0, 120) : undefined }
+    }
+  }
+  let score = 0, max = 0, review = false
+  for (const q of qs) {
+    const d = detail[q.id]
+    max += q.points
+    if (q.type === 'short' && (!d || d.ok === null)) review = true
+    else score += Number(d?.got) || 0
+  }
+  return { score: Math.round(score * 100) / 100, max: Math.round(max * 100) / 100, review, detail }
+}
+/** الأسئلة المفتوحة التي تحتاج تصحيحًا آليًا (بلا أي بيانات عن الطالب: نص السؤال والإجابة النموذجية وإجابته فقط) */
+export function shortItems(qs: Q[], answers: Record<string, unknown>, prefix = '') {
+  return qs.filter((q) => q.type === 'short' && String(answers?.[q.id] ?? '').trim())
+    .map((q) => ({ k: prefix + q.id, q: q.q, model: String(q.answer ?? ''), ans: String(answers[q.id]).slice(0, 1500), of: q.points }))
+}

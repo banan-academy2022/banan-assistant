@@ -5,7 +5,7 @@
  * - AccountsPage: حسابات الطلاب (للإدارة والمساعد الأكاديمي).
  */
 import { CheckCircle2, Circle, Clock, KeyRound, Printer, Radio, RefreshCw, Send, Timer, Trash2, UserPlus, Users, XCircle, Eye, EyeOff } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useAuth } from '../../auth/AuthContext'
 import { Checkbox, ConfirmDialog, Dialog, EmptyState, ErrorMessage, LoadingState, Notice, Panel, Row, SelectField, StatusBadge, Tabs } from '../../components/ui'
 import { loadAcademic, nameOf, useLoader, useToast } from '../../pages/admin/shared'
@@ -13,11 +13,13 @@ import type { AcademicData } from '../../pages/admin/shared'
 import { num } from '../../lib/dates'
 import { accountsApi, assignApi } from './api'
 import type { Account, Assignment, Credential, Mode, Submission } from './api'
-import { grade, toQuestions } from './grade'
+import { grade, settle, toQuestions } from './grade'
+import type { Mark } from './grade'
 import { QuestionsManager } from '../materials/MaterialsPage'
 import { materialsApi } from '../materials/api'
 import type { Material } from '../materials/api'
 import { ClassWeak, SkillMatrix, StudentProfile } from './SkillsReport'
+import { ExamAnalysis } from './ExamAnalysis'
 import { aggregate, pctOf, splitSkill } from './skills'
 import './students.css'
 
@@ -205,11 +207,14 @@ function Results({ a, d, onBack }: { a: Assignment; d: AcademicData; onBack: () 
   const [del, setDel] = useState(false)
   const [timeDlg, setTimeDlg] = useState(false)
   const [qmMat, setQmMat] = useState<Material | null>(null)
-  const [view, setView] = useState<'students' | 'questions' | 'skills'>('students')
+  const [view, setView] = useState<'students' | 'questions' | 'skills' | 'analysis'>('students')
   const [prof, setProf] = useState<number | null>(null)
   const [focus, setFocus] = useState<number | null>(null)
+  const [aiBusy, setAiBusy] = useState(false)
+  const aiTried = useRef(false)
   const st = stateOf(cur)
   const canEdit = cur.createdBy === user?.id || user?.role === 'admin' || user?.role === 'assistant'
+  const isMgr = user?.role === 'admin' || user?.role === 'assistant'
   const load = async () => { try { setSubs(await assignApi.submissions(a.id)) } catch (e) { toast.fail(e) } }
   useEffect(() => {
     assignApi.targets(a.id).then(setTargets).catch(() => {})
@@ -228,6 +233,15 @@ function Results({ a, d, onBack }: { a: Assignment; d: AcademicData; onBack: () 
     Promise.all(late.map((s) => { const g = grade(qs, s.answers ?? {}); return assignApi.finalize(a.id, s.studentId, { answers: s.answers ?? {}, score: g.score, max_score: g.max, needs_review: g.review, detail: g.detail }) }))
       .then(load).catch(() => {})
   }, [subs, qs]) // eslint-disable-line react-hooks/exhaustive-deps
+  // الأسئلة المفتوحة التي لم تُصحَّح (مثلًا تعذّر التصحيح الآلي لحظة التسليم): نصحّحها آليًا عند فتح النتائج
+  const pendingAi = (subs ?? []).filter((s) => s.submittedAt && s.needsReview)
+  const runAi = async (silent = false) => {
+    if (!pendingAi.length || aiBusy) return
+    setAiBusy(true)
+    try { const k = await assignApi.aiGradePending(a.id, qs, subs ?? []); await load(); if (!silent) toast.ok(k ? `صُحّحت ${num(k)} إجابة مفتوحة آليًا. راجعها وعدّل ما تريد.` : 'لا توجد إجابات مفتوحة تحتاج تصحيحًا') }
+    catch (e) { if (!silent) toast.fail(e) } finally { setAiBusy(false) }
+  }
+  useEffect(() => { if (canEdit && qs.length && pendingAi.length && !aiTried.current) { aiTried.current = true; runAi(true) } }, [subs, qs]) // eslint-disable-line react-hooks/exhaustive-deps
   const agg = useMemo(() => aggregate([{ qs, subs: subs ?? [] }]), [qs, subs])
   const byStudent = new Map((subs ?? []).map((s) => [s.studentId, s]))
   const done = (subs ?? []).filter((s) => s.submittedAt)
@@ -254,7 +268,8 @@ function Results({ a, d, onBack }: { a: Assignment; d: AcademicData; onBack: () 
             ? <button type="button" className={'btn btn-sm ' + (cur.showResults ? 'btn-soft' : 'btn-primary')} onClick={async () => { await assignApi.setShow(a.id, !cur.showResults); setCur({ ...cur, showResults: !cur.showResults }) }}>
                 {cur.showResults ? <><EyeOff size={16} /> أخفِ العلامة عن الطلاب</> : <><Eye size={16} /> أظهر العلامة للطلاب</>}</button>
             : <span className="muted">{cur.showResults ? 'العلامة ظاهرة للطلاب' : 'العلامة مخفية عن الطلاب'}</span>}
-          {canEdit && <button type="button" className="btn btn-soft btn-sm" onClick={() => materialsApi.get(a.materialId).then(setQmMat).catch((e) => toast.fail(e))}><Trash2 size={16} /> حذف أسئلة</button>}
+          {canEdit && <button type="button" className="btn btn-soft btn-sm" onClick={() => materialsApi.get(a.materialId).then(setQmMat).catch((e) => toast.fail(e))}><Trash2 size={16} /> الأسئلة والإجابات</button>}
+          {canEdit && pendingAi.length > 0 && <button type="button" className="btn btn-primary btn-sm" disabled={aiBusy} onClick={() => runAi()}>{aiBusy ? 'جارٍ التصحيح…' : `🤖 صحّح المفتوحة آليًا (${num(pendingAi.length)})`}</button>}
           {canEdit && <button type="button" className="btn btn-soft btn-sm" onClick={() => setTimeDlg(true)}><Clock size={16} /> تعديل الوقت</button>}
           {canEdit && <button type="button" className="btn btn-sm btn-danger-soft" onClick={() => setDel(true)}><Trash2 size={16} /> حذف المهمة</button>}
         </div>
@@ -265,8 +280,10 @@ function Results({ a, d, onBack }: { a: Assignment; d: AcademicData; onBack: () 
         <div><b>{done.length ? num(Math.round(avg * 100)) + '٪' : '—'}</b><small>متوسط الصف</small></div>
         <div><b>{done.length ? mins(avgTook) : '—'}</b><small>متوسط وقت الحل</small></div>
       </div>
-      <Tabs tabs={[{ id: 'students', label: 'الطلاب' }, { id: 'questions', label: 'الأسئلة' }, ...(agg.skills.length ? [{ id: 'skills' as const, label: 'المهارات' }] : [])]} value={view} onChange={setView} />
-      {view === 'skills' ? (
+      <Tabs tabs={[{ id: 'students', label: 'الطلاب' }, { id: 'questions', label: 'الأسئلة' }, ...(agg.skills.length ? [{ id: 'skills' as const, label: 'المهارات' }] : []), ...(isMgr ? [{ id: 'analysis' as const, label: '📊 تحليل الامتحان' }] : [])]} value={view} onChange={setView} />
+      {view === 'analysis' && isMgr ? (
+        <ExamAnalysis a={cur} qs={qs} subs={subs ?? []} targets={targets} name={name} title={cur.title} onSaved={(r) => setCur({ ...cur, analysis: r })} />
+      ) : view === 'skills' ? (
         <>
           <ClassWeak agg={agg} />
           <SkillMatrix agg={agg} students={targets.map((id) => ({ id, name: name(id) }))} onPick={setProf} />
@@ -305,7 +322,7 @@ function Results({ a, d, onBack }: { a: Assignment; d: AcademicData; onBack: () 
         </div>
       )}
       {prof != null && <StudentProfile name={name(prof)} m={agg.per.get(prof)} onClose={() => setProf(null)} />}
-      {focus != null && byStudent.get(focus) && <StudentAnswers name={name(focus)} sub={byStudent.get(focus)!} qs={qs} onClose={() => setFocus(null)} />}
+      {focus != null && byStudent.get(focus) && <StudentAnswers name={name(focus)} sub={byStudent.get(focus)!} qs={qs} canEdit={canEdit} assignmentId={a.id} onSaved={load} onClose={() => setFocus(null)} />}
       {qmMat && <QuestionsManager m={qmMat} onClose={() => { setQmMat(null); load(); assignApi.material(a.materialId).then(setContent).catch(() => {}) }} onChange={setQmMat} />}
       {timeDlg && <TimeDialog cur={cur} onClose={() => setTimeDlg(false)} onSaved={(p) => { setCur({ ...cur, ...p, ...(!p.closesAt || Date.parse(p.closesAt) > Date.now() ? { status: 'open' as const } : {}) }); setTimeDlg(false); toast.ok('عُدّل الوقت، ويصل للطلاب خلال ثوانٍ') }} />}
       <ConfirmDialog open={del} title="حذف المهمة" danger confirmLabel="حذف" message="ستختفي المهمة من أجهزة الطلاب فورًا، وتُحذف كل تسليماتهم وعلاماتهم فيها نهائيًا. الامتحان نفسه يبقى محفوظًا في المواد." onClose={() => setDel(false)}
@@ -315,7 +332,17 @@ function Results({ a, d, onBack }: { a: Assignment; d: AcademicData; onBack: () 
   )
 }
 
-function StudentAnswers({ name, sub, qs, onClose }: { name: string; sub: Submission; qs: ReturnType<typeof toQuestions>; onClose: () => void }) {
+function StudentAnswers({ name, sub, qs, canEdit, assignmentId, onSaved, onClose }: { name: string; sub: Submission; qs: ReturnType<typeof toQuestions>; canEdit: boolean; assignmentId: number; onSaved: () => Promise<void> | void; onClose: () => void }) {
+  const toast = useToast()
+  const [detail, setDetail] = useState<Record<string, Mark>>({ ...(sub.detail ?? {}) })
+  const [busy, setBusy] = useState<string | null>(null)
+  const total = settle(qs, sub.answers ?? {}, { ...detail }, null, {})
+  const setMark = async (qid: string, of: number, got: number) => {
+    const g = Math.max(0, Math.min(of, Math.round(got * 4) / 4))
+    const next = { ...detail, [qid]: { ...(detail[qid] ?? {}), ok: g >= of ? true : g <= 0 ? false : false, got: g, of, manual: true, ai: false } as Mark }
+    setDetail(next); setBusy(qid)
+    try { await assignApi.saveMarks(assignmentId, sub.studentId, settle(qs, sub.answers ?? {}, { ...next }, null, {})); await onSaved() } catch (e) { toast.fail(e) } finally { setBusy(null) }
+  }
   const show = (v: unknown, q: (typeof qs)[number]) => {
     if (v == null || v === '') return '—'
     if (q.type === 'mcq' || q.type === 'fill') return q.options?.[Number(v)] ?? '—'
@@ -325,19 +352,38 @@ function StudentAnswers({ name, sub, qs, onClose }: { name: string; sub: Submiss
   }
   const correct = (q: (typeof qs)[number]) => (q.type === 'mcq' || q.type === 'fill' ? q.options?.[Number(q.answer)] : q.type === 'tf' ? (q.answer ? 'صح' : 'خطأ') : q.type === 'pick' ? (q.answer as string[]).join(' أو ') : Array.isArray(q.answer) ? (q.answer as string[]).join(' ← ') : String(q.answer ?? ''))
   return (
-    <Dialog open title={`إجابات ${name} — ${num(Number(sub.score))}/${num(Number(sub.max))}`} onClose={onClose}>
+    <Dialog open title={`إجابات ${name} — ${num(total.score)}/${num(total.max)}${total.review ? ' *' : ''}`} onClose={onClose}>
       <div className="ss-ans">
+        {canEdit && <small className="muted">تستطيع تعديل علامة أي سؤال: كاملة، نصف، صفر، أو رقم تكتبه. العلامة التي تضعها بيدك لا يغيّرها أي تصحيح لاحق.</small>}
         {qs.map((q, i) => {
-          const r = sub.detail?.[q.id]
+          const r = detail[q.id]
+          const got = Number(r?.got) || 0
+          const part = r && r.ok !== null && got > 0 && got < q.points
           return (
-            <div key={q.id} className={'ss-a ' + (r?.ok === true ? 'ok' : r?.ok === false ? 'no' : 'rv')}>
+            <div key={q.id} className={'ss-a ' + (r?.ok === true ? 'ok' : part ? 'pt' : r?.ok === false ? 'no' : 'rv')}>
               <b>{num(i + 1)}. {q.q}</b>
               <span>إجابته: {show(sub.answers?.[q.id], q)}</span>
-              {r?.ok !== true && <span className="muted">الصحيح: {correct(q)}</span>}
+              {(r?.ok !== true || q.type === 'short') && <span className="muted">{q.type === 'short' ? 'الإجابة النموذجية' : 'الصحيح'}: {correct(q) || '—'}</span>}
+              <div className="ss-mark">
+                <span className="ss-got">{r && r.ok !== null ? `${num(got)}/${num(q.points)}` : 'لم تُصحَّح'}</span>
+                {r?.manual && <small className="ss-tag">✍️ تصحيح يدوي</small>}
+                {r?.ai && <small className="ss-tag ai">🤖 {r.why || 'صُحّح آليًا'}</small>}
+                {canEdit && (
+                  <span className="ss-mbtns">
+                    <button type="button" disabled={busy === q.id} onClick={() => setMark(q.id, q.points, q.points)}>كاملة</button>
+                    <button type="button" disabled={busy === q.id} onClick={() => setMark(q.id, q.points, q.points / 2)}>نصف</button>
+                    <button type="button" disabled={busy === q.id} onClick={() => setMark(q.id, q.points, 0)}>صفر</button>
+                    <input type="number" min={0} max={q.points} step={0.25} inputMode="decimal" aria-label="علامة" placeholder={num(q.points)} defaultValue={r?.manual ? got : undefined}
+                      onKeyDown={(e) => { if (e.key === 'Enter') setMark(q.id, q.points, Number((e.target as HTMLInputElement).value)) }}
+                      onBlur={(e) => { const v = e.target.value; if (v !== '' && Number(v) !== got) setMark(q.id, q.points, Number(v)) }} />
+                  </span>
+                )}
+              </div>
             </div>
           )
         })}
       </div>
+      {toast.node}
     </Dialog>
   )
 }
