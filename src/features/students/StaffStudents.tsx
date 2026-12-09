@@ -156,6 +156,9 @@ export function AssignmentsPage() {
   const { data: list, error, reload } = useLoader(() => assignApi.list())
   const [open, setOpen] = useState<Assignment | null>(null)
   const [mine, setMine] = useState<'mine' | 'all'>('mine')
+  const [del, setDel] = useState<Assignment | null>(null)
+  const toast = useToast()
+  const manager = user?.role === 'admin' || user?.role === 'assistant'
   if (error) return <ErrorMessage message={error} onRetry={reload} />
   if (!list || !d) return <LoadingState rows={4} />
   const rows = list.filter((a) => mine === 'all' || a.createdBy === user?.id)
@@ -171,11 +174,20 @@ export function AssignmentsPage() {
             return (
               <Row key={a.id} title={a.title} onClick={() => setOpen(a)}
                 sub={`${d.classes.find((c) => c.id === a.classId)?.name ?? '—'} · ${a.mode === 'live' ? 'في الحصة' : 'مهمة'} · ${fmt(a.createdAt)}${mine === 'all' ? ` · ${nameOf(d.staff, a.createdBy)}` : ''}`}
-                trailing={<StatusBadge tone={st.tone}>{st.label}</StatusBadge>} />
+                trailing={<>
+                  <StatusBadge tone={st.tone}>{st.label}</StatusBadge>
+                  {(a.createdBy === user?.id || manager) && (
+                    <span role="button" tabIndex={0} aria-label="حذف المهمة" title="حذف المهمة" className="icon-btn" onClick={(e) => { e.stopPropagation(); setDel(a) }}
+                      onKeyDown={(e) => { if (e.key === 'Enter') { e.stopPropagation(); setDel(a) } }}><Trash2 size={17} /></span>
+                  )}
+                </>} />
             )
           })}
         </Panel>
       )}
+      <ConfirmDialog open={!!del} title="حذف المهمة" danger confirmLabel="حذف" message={`ستختفي «${del?.title ?? ''}» من أجهزة الطلاب فورًا، وتُحذف كل تسليماتهم وعلاماتهم فيها نهائيًا. الامتحان نفسه يبقى محفوظًا في المواد.`}
+        onClose={() => setDel(null)} onConfirm={async () => { if (!del) return; try { await assignApi.remove(del.id); toast.ok('حُذفت المهمة'); reload() } catch (e) { toast.fail(e) } setDel(null) }} />
+      {toast.node}
     </>
   )
 }
@@ -236,7 +248,7 @@ function Results({ a, d, onBack }: { a: Assignment; d: AcademicData; onBack: () 
             ? <button type="button" className={'btn btn-sm ' + (cur.showResults ? 'btn-soft' : 'btn-primary')} onClick={async () => { await assignApi.setShow(a.id, !cur.showResults); setCur({ ...cur, showResults: !cur.showResults }) }}>
                 {cur.showResults ? <><EyeOff size={16} /> أخفِ العلامة عن الطلاب</> : <><Eye size={16} /> أظهر العلامة للطلاب</>}</button>
             : <span className="muted">{cur.showResults ? 'العلامة ظاهرة للطلاب' : 'العلامة مخفية عن الطلاب'}</span>}
-          {canEdit && <button type="button" className="icon-btn" aria-label="حذف المهمة" onClick={() => setDel(true)}><Trash2 size={17} /></button>}
+          {canEdit && <button type="button" className="btn btn-sm btn-danger-soft" onClick={() => setDel(true)}><Trash2 size={16} /> حذف المهمة</button>}
         </div>
       </div>
       <div className="ss-stats">
@@ -286,7 +298,7 @@ function Results({ a, d, onBack }: { a: Assignment; d: AcademicData; onBack: () 
       )}
       {prof != null && <StudentProfile name={name(prof)} m={agg.per.get(prof)} onClose={() => setProf(null)} />}
       {focus != null && byStudent.get(focus) && <StudentAnswers name={name(focus)} sub={byStudent.get(focus)!} qs={qs} onClose={() => setFocus(null)} />}
-      <ConfirmDialog open={del} title="حذف المهمة" danger confirmLabel="حذف" message="ستُحذف المهمة وكل تسليمات الطلاب فيها." onClose={() => setDel(false)}
+      <ConfirmDialog open={del} title="حذف المهمة" danger confirmLabel="حذف" message="ستختفي المهمة من أجهزة الطلاب فورًا، وتُحذف كل تسليماتهم وعلاماتهم فيها نهائيًا. الامتحان نفسه يبقى محفوظًا في المواد." onClose={() => setDel(false)}
         onConfirm={async () => { try { await assignApi.remove(a.id); onBack() } catch (e) { toast.fail(e) } }} />
       {toast.node}
     </div>

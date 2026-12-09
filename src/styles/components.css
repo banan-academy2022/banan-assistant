@@ -592,3 +592,5 @@ button.row:hover { background: var(--green-50); }
 .import-table th, .import-table td { padding: 8px; border-bottom: 1px solid var(--line-2); text-align: start; vertical-align: top; }
 .import-table tr.bad td { background: var(--danger-bg); }
 .import-table tr.warn td { background: var(--warn-bg); }
+.btn-danger-soft { background: color-mix(in srgb, var(--danger) 10%, transparent); color: var(--danger); }
+.btn-danger-soft:hover { background: color-mix(in srgb, var(--danger) 18%, transparent); }
