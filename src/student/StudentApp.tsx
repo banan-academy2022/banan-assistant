@@ -1,6 +1,6 @@
 /**
  * بنان للطلاب — واجهة الطالب على التابلت:
- * دخول باسم المستخدم وكلمة السر ← «الآن في الحصة» و«مهامي» و«نتائجي» ← حلّ سؤال بعد سؤال ← التصحيح التلقائي.
+ * دخول باسم المستخدم وكلمة السر ← «الآن في الحصة» و«مهامي» ← حلّ سؤال بعد سؤال ← التصحيح التلقائي.
  */
 import type { Session } from '@supabase/supabase-js'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -87,8 +87,7 @@ function Home() {
   )
   const live = (items ?? []).filter((i) => i.state === 'open' && i.mode === 'live' && !i.submitted)
   const todo = (items ?? []).filter((i) => i.state !== 'closed' && !i.submitted && !(i.mode === 'live' && i.state === 'open'))
-  // بعد التسليم تختفي المهمة؛ تبقى في «نتائجي» فقط إذا أظهر المعلم أو الإدارة العلامة
-  const done = (items ?? []).filter((i) => i.submitted && i.score != null)
+  // بعد التسليم تختفي المهمة من عند الطالب نهائيًا؛ النتائج عند المعلمة والإدارة فقط
   return (
     <div className="sp-app">
       <header className="sp-top">
@@ -125,18 +124,6 @@ function Home() {
                 </button>
               ))}
             </section>
-            {done.length > 0 && (
-              <section>
-                <h2>⭐ نتائجي</h2>
-                {done.map((i) => (
-                  <button key={i.id} type="button" className="sp-task done" onClick={() => setOpen(i)}>
-                    <span className="sp-ic">✅</span>
-                    <span className="sp-tx"><b>{i.title}</b><small>{i.subject}</small></span>
-                    {i.score != null && <span className="sp-score">{N(i.score)}/{N(i.max ?? 0)}{i.review ? '*' : ''}</span>}
-                  </button>
-                ))}
-              </section>
-            )}
           </>
         )}
       </main>
