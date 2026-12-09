@@ -1,7 +1,7 @@
 // ذكاء الامتحانات للطاقم فقط: تصحيح الأسئلة المفتوحة، وتحليل نتائج الامتحان للإدارة.
 // لا يصل إلى Gemini أي اسم أو معرّف طالب: نصوص الإجابات بمفاتيح داخلية، والتحليل من إحصاءات مجمّعة ورموز (ط١، ط٢…).
 import { createClient } from 'npm:@supabase/supabase-js@2'
-import { aiGrade } from './ai.ts'
+import { aiGrade, gemini, QuotaError } from './ai.ts'
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -28,7 +28,7 @@ Deno.serve(async (req) => {
       const out: Record<string, { got: number; why?: string }> = {}
       for (let i = 0; i < items.length; i += 40) {
         const r = await aiGrade(items.slice(i, i + 40), Math.max(8_000, T0 + 130_000 - Date.now()))
-        if (!r) throw new UserError('تعذّر التصحيح الآلي الآن. أعد المحاولة بعد قليل.')
+        if (!r) throw new UserError('تعذّر التصحيح الآلي الآن (قد تكون حصة Gemini اليومية انتهت). أعد المحاولة لاحقًا، أو صحّح يدويًا.')
         Object.assign(out, r)
       }
       return json({ r: out })
@@ -43,8 +43,6 @@ Deno.serve(async (req) => {
 })
 
 async function report(stats: unknown, deadline: number) {
-  const key = Deno.env.get('GEMINI_API_KEY')
-  if (!key) throw new UserError('لم يُضبط مفتاح Gemini.')
   const s = JSON.stringify(stats ?? {}).slice(0, 60_000)
   const prompt = `أنت مشرف تربوي خبير في مدرسة أساسية فلسطينية («أكاديمية بنان الإبداعية»). أمامك إحصاءات نتائج امتحان واحد لصف واحد (الطلاب برموز ط١، ط٢… لا بأسمائهم).
 حلّل النتائج للإدارة والمساعدة الأكاديمية تحليلًا عميقًا وعمليًا، مبنيًا على الأرقام فقط:
@@ -64,22 +62,10 @@ async function report(stats: unknown, deadline: number) {
 "forTeacher":"رسالة قصيرة للمعلمة: ما الذي تعيد شرحه وكيف"}
 الإحصاءات:
 ${s}`
-  const models = ['gemini-pro-latest', Deno.env.get('GEMINI_MODEL'), 'gemini-flash-latest', 'gemini-2.5-flash'].filter(Boolean) as string[]
-  let last = ''
-  for (const m of [...new Set(models)]) {
-    const left = deadline - Date.now()
-    if (left < 8_000) break
-    try {
-      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`, {
-        method: 'POST', signal: AbortSignal.timeout(m.includes('pro') ? Math.min(left - 30_000, 75_000) : left - 2_000),
-        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-        body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { responseMimeType: 'application/json', temperature: 0.3 } }),
-      })
-      if (!res.ok) { last = String(res.status); console.error('report', m, res.status, (await res.text()).slice(0, 200)); continue }
-      const out = await res.json()
-      const t: string = out?.candidates?.[0]?.content?.parts?.map((p: { text?: string; thought?: boolean }) => (p.thought ? '' : p.text ?? '')).join('') ?? ''
-      return { ...JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1)), model: m, at: new Date().toISOString() }
-    } catch (e) { last = String(e); console.error('report', m, last) }
+  try {
+    const r = await gemini(prompt, { pro: true, timeout: Math.max(20_000, deadline - Date.now()), temperature: 0.3 })
+    return { ...r, at: new Date().toISOString() }
+  } catch (e) {
+    throw new UserError(e instanceof QuotaError ? 'انتهت حصة Gemini المجانية لليوم (استُهلكت في توليد المواد). تتجدد تلقائيًا، أو فعّل الدفع في Google AI Studio لتعمل دون انقطاع.' : 'تعذّر إعداد التحليل الآن. أعد المحاولة بعد دقيقة.')
   }
-  throw new UserError(last === '429' ? 'انتهت الحصة المتاحة لمحرك التحليل حاليًا. أعد المحاولة بعد دقيقة.' : 'تعذّر إعداد التحليل الآن. أعد المحاولة.')
 }
