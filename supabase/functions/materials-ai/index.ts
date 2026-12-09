@@ -84,7 +84,7 @@ async function slice(src: PDFDocument, from: number, to: number) {
 
 /* اختيار النماذج: نسأل Google عن النماذج المتاحة لهذا المفتاح (مرة كل ٦ ساعات) بدل أسماء ثابتة قد تُلغى.
    الترتيب: المحدد في الإعدادات ← أحدث Flash ← Flash الأحدث ← أحدث Flash-Lite. لكل نموذج حصة مجانية مستقلة. */
-let modelCache: { at: number; list: string[] } | null = null
+let modelCache: { at: number; list: string[]; pro?: string[] } | null = null
 const ver = (n: string) => (n.match(/gemini-([\d.]+)/)?.[1] ?? '0').split('.').map(Number)
 const newer = (a: string, b: string) => { const x = ver(a), y = ver(b); for (let i = 0; i < 3; i++) if ((x[i] ?? 0) !== (y[i] ?? 0)) return (y[i] ?? 0) - (x[i] ?? 0); return 0 }
 async function pickModels(): Promise<string[]> {
@@ -105,22 +105,39 @@ async function pickModels(): Promise<string[]> {
     }
   } catch (e) { console.error('models list', String(e)) }
   const out = [...new Set(list.filter(Boolean) as string[])].slice(0, 6)
-  modelCache = { at: Date.now(), list: out }
+  modelCache = { at: Date.now(), list: out, pro: proCache }
   return out
+}
+/* نماذج Pro (أدق في الفهم والقراءة والأسئلة العميقة) — تُجرَّب أولًا للقراءة والامتحانات، ثم Flash احتياطًا */
+let proCache: string[] = []
+async function pickPro(): Promise<string[]> {
+  if (modelCache?.pro?.length) return modelCache.pro
+  const key = Deno.env.get('GEMINI_API_KEY') ?? ''
+  try {
+    const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=300', { headers: { 'x-goog-api-key': key }, signal: AbortSignal.timeout(6000) })
+    const j = await res.json()
+    const names: string[] = (j.models ?? []).filter((m: { supportedGenerationMethods?: string[] }) => m.supportedGenerationMethods?.includes('generateContent')).map((m: { name: string }) => m.name.replace(/^models\//, ''))
+    const pro = names.filter((n) => /^gemini-[\d.]+-pro$/.test(n)).sort(newer)
+    proCache = [...new Set([pro[0], names.includes('gemini-pro-latest') ? 'gemini-pro-latest' : undefined].filter(Boolean) as string[])].slice(0, 1)
+  } catch (e) { console.error('pro list', String(e)) }
+  if (modelCache) modelCache.pro = proCache
+  return proCache
 }
 
 // يجرّب النماذج بالترتيب: الازدحام (503) يُعاد مرة، والحصة (429) ننتقل فورًا للنموذج التالي أو ننتظر قليلًا إن كانت حصة الدقيقة
-async function gemini(parts: unknown[], deadline = Date.now() + 115_000) {
+async function gemini(parts: unknown[], deadline = Date.now() + 115_000, pro = false) {
   const key = Deno.env.get('GEMINI_API_KEY')
   if (!key) throw new UserError('لم يُضبط مفتاح Gemini بعد في إعدادات النظام.')
-  const models = await pickModels()
+  const flash = await pickModels()
+  const pros = pro ? await pickPro() : []
+  const models = [...pros, ...flash.filter((m) => !pros.includes(m))]
   let last: 'busy' | 'quota' | 'timeout' | 'other' = 'other'
   for (const model of models) {
     for (let attempt = 0; attempt < 2; attempt++) {
       const left = deadline - Date.now()
       if (left < 10_000) { if (last === 'other') last = 'timeout'; break }
       const ctl = new AbortController()
-      const timer = setTimeout(() => ctl.abort(), Math.min(left - 1_500, 90_000))
+      const timer = setTimeout(() => ctl.abort(), Math.min(left - 1_500, pros.includes(model) ? Math.max(20_000, left - 45_000) : 90_000)) // نترك لـ Flash وقتًا إن تأخر Pro
       try {
         const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
           method: 'POST', signal: ctl.signal,
@@ -285,6 +302,16 @@ const FORMATS: Record<string, string> = {
 /* قراءة وفهم: فقرة يقرأها الطالب ثم يجيب عن أسئلة عليها.
    مصدر النص: الصفحات المختارة (book) أو نص تلصقه المعلمة (paste) أو نص يكتبه النظام حسب المواصفات (ai) */
 type ReadSpec = { src: 'book' | 'paste' | 'ai'; passage: string; topic: string; type: string; lines: number; goals: string[]; extract: string }
+/* مخطط أسئلة الفهم القرائي: مستويات فهم متدرجة، لا أسئلة حفظ */
+const READ_BLUEPRINT = `COMPREHENSION BLUEPRINT (this decides quality — follow it strictly):
+- Cover ALL comprehension levels, roughly: literal 30% (explicit facts: who, where, what happened), inferential 35% (why a character acted, cause and effect, feelings and traits, what a sentence implies, predicting), main idea / lesson / title 15%, vocabulary in context 20% (meaning of a word AS USED in this passage, synonym, opposite).
+- The questions must span the WHOLE passage (beginning, middle AND end). Always include: one main-idea or best-title question, one question on the lesson/value or moral, one cause-and-effect question, and at least one question about the ending.
+- NEVER copy a sentence from the passage and blank one word of it (that tests memory, not comprehension). "fill" items must test meaning: e.g. a paraphrased sentence, a synonym/opposite, or a conclusion — the student should need to UNDERSTAND the passage.
+- Questions must be impossible to answer from general knowledge alone; the answer must depend on this passage.
+- mcq distractors: 3 plausible options of similar length and form, drawn from the passage's world (other characters, events, places, words in it), each clearly wrong for a reader who understood the text. No joke or absurd options, no "all of the above".
+- tf statements: paraphrase (do not copy) the passage; false statements must be close to the truth (a changed cause, person, order or detail), and give "fix".
+- Order from easy to harder. Clear, short, age-appropriate Fusha.
+- "skill" on every item, choose EXACTLY from: «الفهم الحرفي»، «الاستنتاج»، «السبب والنتيجة»، «الفكرة الرئيسة»، «القيمة والعبرة»، «المفردات في السياق»، «ترتيب الأحداث»، «إبداء الرأي». Tag honestly (a literal question is «الفهم الحرفي», not «الاستنتاج»).`
 const READING = (r: ReadSpec, grade: string) => `READING COMPREHENSION TASK. Add to the JSON: "passage":{"title":"…","text":"…"} (paragraphs separated by \\n).
 ${r.src === 'paste' ? `The passage is given by the teacher below. Copy it into "passage.text" EXACTLY as written (fix nothing), and give it a short title if it has none.
 TEACHER'S PASSAGE:
@@ -294,8 +321,9 @@ ${r.passage}
   : r.src === 'ai' ? `WRITE an ORIGINAL passage in correct, vivid الفصحى, fully suited in vocabulary and sentence length to students of ${grade}.
 Topic: ${r.topic}. Text type: ${r.type || 'قصة قصيرة'}. Length: about ${r.lines} lines (≈ ${r.lines * 11} words). Put diacritics (تشكيل) only on words a child might misread.
 It must be accurate, age-appropriate, with positive values, and rich enough to support the required questions.`
-  : `Take ONE reading passage from the attached pages and copy it EXACTLY as printed (same words, no summarising), at most ~350 words.${r.topic ? ` Choose the passage that best matches: ${r.topic}.` : ' If the pages are long choose the most important passage.'}`}
-QUESTIONS — all answerable from the passage only.${r.goals.length ? ` Focus on these skills: ${r.goals.join('، ')}.` : ' Mix: about half literal (who/what/where), then inference and main idea, plus 1–2 vocabulary-in-context questions.'}
+  : `Take the reading passage (the main text/story of the lesson) from the attached pages and copy it EXACTLY as printed (same words and diacritics, no summarising, no skipping). Copy the WHOLE text from its first line to its LAST line, including its ending — a story must be complete (up to ~900 words). Do not include exercises, instructions or captions.${r.topic ? ` Choose the passage that best matches: ${r.topic}.` : ''}`}
+QUESTIONS — all answerable from the passage only.${r.goals.length ? ` The teacher's focus skills (give them most of the questions, still following the blueprint): ${r.goals.join('، ')}.` : ''}
+${READ_BLUEPRINT}
 Use section types mcq, tf, fill and "pick". A "pick" section asks the student to TAP a word in the passage:
   pick item {"q":"اضغط في النص على …","answer":["EVERY word of the passage that is a correct answer, copied exactly as written in the passage (one word each, without punctuation)"]}
   Use pick for word-extraction tasks (e.g. a past verb, a plural, an opposite of a given word, a word meaning …); each item must have at least one answer that really appears in the passage.
@@ -418,15 +446,19 @@ function checkPicks(sections: Record<string, unknown>[], text: string) {
 /* مراجعة ثانية للامتحان: نتحقق من كل سؤال وجوابه مقابل الصفحات ونصحح الأخطاء فقط (مخرجات صغيرة وسريعة) */
 async function verify(pdf: unknown | null, r: Record<string, unknown>, deadline: number) {
   const secs = r.sections as Record<string, unknown>[] | undefined
-  if (!Array.isArray(secs) || deadline - Date.now() < 45_000) return
+  if (!Array.isArray(secs) || deadline - Date.now() < 35_000) return
   try {
     const ps = r.passage as { text?: unknown } | undefined
-    const out = await gemini([...(pdf ? [pdf] : []), { text: `You are reviewing an exam ${pdf ? 'built from the attached textbook pages' : 'for primary students'}. Check EVERY item:
+    const reading = !!(ps && typeof ps.text === 'string')
+    const out = await gemini([...(pdf && !reading ? [pdf] : []), { text: `You are a strict senior Arabic-language supervisor reviewing ${reading ? 'a READING COMPREHENSION quiz on the passage below' : `an exam ${pdf ? 'built from the attached textbook pages' : 'for primary students'}`}. Check EVERY item:
+${reading ? `- REPLACE (same type, same shape) any item that: copies a sentence of the passage with one blank word (memory, not comprehension); can be answered without reading the passage; has weak, silly or obviously wrong distractors; or repeats another item. Replacements must test understanding (inference, cause-and-effect, main idea, lesson, vocabulary in context) and keep the set covering the beginning, middle and end of the passage.
+- fix any wrong "skill" tag (use exactly: «الفهم الحرفي»، «الاستنتاج»، «السبب والنتيجة»، «الفكرة الرئيسة»، «القيمة والعبرة»، «المفردات في السياق»، «ترتيب الأحداث»، «إبداء الرأي»).
+` : ''}
 - the marked answer is truly correct ${pdf ? 'according to the pages' : '(compute every arithmetic item yourself, carefully; check spelling and grammar rules; reading items must follow the passage)'} (mcq "answer" is the 0-based index of the ONE correct option; tf answer matches the facts; fill answer fits the blank; match pairs are correct);
 - the question is clear, has exactly one correct answer, and is in correct Arabic.
 Return JSON only: {"fixes":[{"s":sectionIndex,"i":itemIndex,"item":{FULL corrected item, same type and shape}}]} — include ONLY items that need a fix; return {"fixes":[]} if all are correct.
-${!pdf && ps && typeof ps.text === 'string' ? `PASSAGE:\n${ps.text}\n` : ''}EXAM JSON:
-${JSON.stringify(secs.map((x) => ({ type: x.type, items: x.items, pairs: x.pairs })))}` }], deadline - 5_000)
+${reading ? `PASSAGE:\n${ps!.text}\n` : ''}EXAM JSON:
+${JSON.stringify(secs.map((x) => ({ type: x.type, items: x.items, pairs: x.pairs })))}` }], deadline - 4_000)
     let n = 0
     for (const f of Array.isArray(out.fixes) ? out.fixes : []) {
       const sec = secs[Number(f?.s)]
@@ -478,7 +510,8 @@ Skills (labels «المجال: المهارة»): ${skills.map((k) => `«${k}»`
 For EACH skill write EXACTLY ${per} items that measure ONLY that skill, and set "skill" on every item to the EXACT label above.
 ${needsPassage ? `Write ONE original passage "passage":{"title":"…","text":"…"} (paragraphs separated by \\n) in vivid, correct الفصحى suited to this age: about ${lines} lines (≈ ${lines * 11} words), type: ${s(b.textType, 40) || 'قصة قصيرة'}, topic: ${s(b.topic, 200) || 'a topic close to children\'s lives with positive values'}.${s(b.goal, 300) ? ` Special goal for the passage: ${s(b.goal, 300)}.` : ''}
 If spelling skills are listed, the passage must contain many words using those spelling rules. If vocabulary skills are listed, include 6–8 rich age-appropriate words whose meaning is clear from context and list them in "words":[{"w":"…","m":"simple meaning"}].
-Base the reading, vocabulary, grammar and extraction items on the passage (use "pick" items to tap words in it).` : 'No passage is needed.'}
+Base the reading, vocabulary, grammar and extraction items on the passage (use "pick" items to tap words in it).
+For reading-comprehension skills also follow these quality rules: questions span the whole passage; test understanding (inference, cause and effect, main idea, lesson, vocabulary in context), never copy a sentence with one blank word; plausible distractors of similar length; tf statements paraphrased and close to the truth.` : 'No passage is needed.'}
 Use ONLY auto-graded types: mcq, tf, fill (with "options"), pick, order, dict.
 - Spelling: "dict" items {"say":"sentence with FULL diacritics","answer":"the sentence"}, mcq «اختر الكتابة الصحيحة» with 4 spellings, or mcq «أين الخطأ الإملائي؟».
 - Writing: "order" items (build a correct sentence) and mcq (best connector, punctuation mark, or word choice).
@@ -487,7 +520,7 @@ Group items into sections by domain (section "title" = the domain), with integer
 Required kind: ${kind}.
 ${SCHEMA}`
   const deadline = Number(b.deadline) || Date.now() + 120_000
-  const r = clean(await gemini([{ text: prompt }], deadline), kind)
+  const r = clean(await gemini([{ text: prompt }], deadline, true), kind)
   r.kind = kind
   if (needsPassage) {
     const ps = r.passage as { text?: unknown } | undefined
@@ -562,7 +595,8 @@ async function generate(db: DB, b: Record<string, unknown>) {
   const qt = Array.isArray(b.qtypes) ? (b.qtypes as unknown[]).map(String).filter((x) => ['mcq', 'tf', 'fill', 'order'].includes(x)) : []
   const prompt = { text: rules(kind, ctx.grade, ctx.subject, note, level, count, marks, format, theme, qt.length ? qt : undefined, read, lang, diag, dSkills, dPer, dSrc, gLv, gPer) }
   const pdf = part ? await pdfInput(part) : null
-  const r = clean(await gemini(pdf ? [pdf, prompt] : [prompt], Number(b.deadline) || undefined), kind === 'auto' ? 'worksheet' : kind)
+  const quality = !!read || diag || kind === 'exam'
+  const r = clean(await gemini(pdf ? [pdf, prompt] : [prompt], Number(b.deadline) || undefined, quality), kind === 'auto' ? 'worksheet' : kind)
   if (format === 'reading') {
     const ps = r.passage as { title?: unknown; text?: unknown } | undefined
     if (!ps || typeof ps.text !== 'string' || ps.text.trim().length < 40) throw new UserError('لم يكتمل نص القراءة. أعد المحاولة.')
@@ -580,7 +614,8 @@ async function generate(db: DB, b: Record<string, unknown>) {
     r.sections = [{ type: want, title: format === 'dictation' ? 'اكتب ما تسمعه' : 'رتّب الكلمات', marks, items }]
   }
   if (diag) tagSkills(r, dSkills)
-  if (pdf && !read && !lang && (kind === 'exam' || kind === 'quiz')) await verify(pdf, r, Number(b.deadline) || Date.now() + 100_000)
+  if (!lang && (kind === 'exam' || kind === 'quiz') && (pdf || read)) await verify(pdf, r, Number(b.deadline) || Date.now() + 100_000)
+  if (format === 'reading') checkPicks(r.sections as Record<string, unknown>[], String((r.passage as { text?: unknown }).text ?? ''))
   r.level = level
   if (format) r.format = format
   if (theme) r.theme = theme
@@ -609,7 +644,7 @@ async function revise(db: DB, id: number, request: string, b: Record<string, unk
       parts.push(await pdfInput(await slice(pdf, m.page_from + book.page_offset, m.page_to + book.page_offset)))
     } catch { /* نكمل بدون الصفحات */ }
   }
-  parts.push({ text: `Here is classroom material (JSON) built from the attached textbook pages. Apply the teacher's requested change and return the FULL updated JSON in the same schema and the same kind "${m.kind}"${m.content?.format ? ` and format "${m.content.format}" (${FORMATS[m.content.format] ?? ''})` : ''}. Keep everything correct, in الفصحى, and based on the pages.
+  parts.push({ text: `Here is classroom material (JSON) built from the attached textbook pages. Apply the teacher's requested change and return the FULL updated JSON (keep "passage" and every section you were not asked to change exactly as they are) in the same schema and the same kind "${m.kind}"${m.content?.format ? ` and format "${m.content.format}" (${FORMATS[m.content.format] ?? ''})` : ''}. Keep everything correct, in الفصحى, and based on the pages.
 Teacher's request: ${request.slice(0, 500)}
 ${SCHEMA}
 
@@ -617,6 +652,15 @@ CURRENT JSON:
 ${JSON.stringify(m.content)}` })
   const r = clean(await gemini(parts, Number(b.deadline) || undefined), m.kind)
   r.kind = m.kind
+  // النص لا يضيع بالتعديل: إن لم تطلب المعلمة تغييره نعيده كما كان، ونضبط العلامة وأسئلة «اضغط على الكلمة»
+  const old = m.content ?? {}
+  if (old.passage && !/النص|الفقرة|القطعة|passage/i.test(request)) r.passage = old.passage
+  else if (old.passage && !r.passage) r.passage = old.passage
+  if (old.words && !r.words) r.words = old.words
+  const ps = r.passage as { text?: unknown } | undefined
+  if (ps && typeof ps.text === 'string') checkPicks(r.sections as Record<string, unknown>[], ps.text)
+  const oldMarks = Array.isArray(old.sections) ? (old.sections as Section[]).reduce((a, x) => a + (Number(x.marks) || 0), 0) : 0
+  if ((m.kind === 'exam' || m.kind === 'quiz') && oldMarks > 0 && !/علام|marks/i.test(request)) fixMarks(r.sections as Section[], oldMarks)
   for (const k of ['format', 'theme', 'startGame', 'level', 'track', 'purpose', 'skills']) if (m.content?.[k]) r[k] = m.content[k]
   const { data, error } = await db.from('generated_materials')
     .update({ content: r, title: r.title, updated_at: new Date().toISOString() }).eq('id', id).select('*').single()
