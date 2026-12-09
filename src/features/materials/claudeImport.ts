@@ -57,7 +57,7 @@ const pickKey = (o: Obj, keys: string[]) => { for (const k of keys) if (o[k] !==
 const LETTERS = ['أ', 'ب', 'ج', 'د', 'هـ', 'و']
 function normItem(it: Obj): Obj {
   const o: Obj = { ...it }
-  o.q = pickKey(it, ['q', 'question', 'text', 'prompt', 'stem', 'statement', 'title', 'سؤال'])
+  o.q = pickKey(it, ['q', 'question', 'prompt', 'text', 'stem', 'statement', 'title', 'سؤال'])
   const opts = pickKey(it, ['options', 'choices', 'answers_list', 'خيارات'])
   if (opts !== undefined) o.options = Array.isArray(opts) ? opts : typeof opts === 'object' ? Object.values(opts as Obj) : opts
   let ans = pickKey(it, ['answer', 'correct', 'correct_answer', 'correctAnswer', 'answer_index', 'answerIndex', 'correct_index', 'key', 'الإجابة'])
@@ -164,8 +164,9 @@ export function parseClaude(raw: string): ImportResult {
         const ans = (Array.isArray(it.answer) ? it.answer : [it.answer]).map(str).filter((x) => x && words!.has(normW(x)))
         if (!ans.length) return bad('الكلمة المطلوبة غير موجودة في النص')
         it.answer = ans
-      } else if (type === 'short') {
-        it.answer = str(it.answer)
+      } else if (type === 'short') { // قد تأتي الإجابة كائنًا (كلمات مفتاحية…): نحوّلها نصًّا مقروءًا للمعلم
+        const flat = (x: unknown): string[] => Array.isArray(x) ? x.flatMap(flat) : x && typeof x === 'object' ? Object.values(x as Obj).flatMap(flat) : x == null ? [] : [String(x)]
+        it.answer = typeof it.answer === 'string' ? it.answer.trim() : flat(it.answer).join('، ')
       }
       items.push(it)
     })
