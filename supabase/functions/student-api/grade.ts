@@ -22,8 +22,9 @@ export function toQuestions(c: Any): Q[] {
   const out: Q[] = []
   if (Array.isArray(c?.sections)) {
     c.sections.forEach((s: Any, si: number) => {
+      if (s?.removed) return // سؤال أو قسم حذفته المعلمة: يبقى مكانه حتى لا تختلط إجابات الطلاب، ولا يُعرض ولا يُصحَّح
       const items = Array.isArray(s.items) ? s.items : []
-      const n = s.type === 'match' ? 1 : Math.max(1, items.length)
+      const n = s.type === 'match' ? 1 : Math.max(1, items.filter((x: Any) => !x?.removed).length)
       const each = Number(s.marks) > 0 ? Number(s.marks) / n : 1
       const sec = s.title || ''
       if (s.type === 'match' && Array.isArray(s.pairs) && s.pairs.length) {
@@ -31,6 +32,7 @@ export function toQuestions(c: Any): Q[] {
         return
       }
       items.forEach((it: Any, ii: number) => {
+        if (it?.removed) return
         const id = `s${si}-${ii}`
         if (s.type === 'mcq' && Array.isArray(it.options)) out.push({ id, type: 'mcq', q: it.q, options: it.options.map(String), answer: Number(it.answer), points: each, section: sec })
         else if (s.type === 'tf') out.push({ id, type: 'tf', q: it.q, answer: !!it.answer, points: each, section: sec })
@@ -59,6 +61,7 @@ export function toQuestions(c: Any): Q[] {
   }
   if (Array.isArray(c?.levels)) {
     c.levels.forEach((l: Any, li: number) => (l.questions ?? []).forEach((it: Any, ii: number) => {
+      if (it?.removed) return
       const id = `l${li}-${ii}`, sec = l.name || ''
       if ((it.type === 'mcq' || it.type === 'fill') && Array.isArray(it.options) && it.options[it.answer] != null)
         out.push({ id, type: it.type === 'fill' ? 'fill' : 'mcq', q: it.q, options: it.options.map(String), answer: Number(it.answer), points: 1, section: sec, stage: it.stage })

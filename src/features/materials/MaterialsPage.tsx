@@ -20,6 +20,7 @@ import { PagePicker } from './PagePicker'
 import { CLAUDE_PROMPT, parseClaude } from './claudeImport'
 import type { ImportResult } from './claudeImport'
 import { SENDABLE, SendToStudents } from '../students/StaffStudents'
+import { assignApi } from '../students/api'
 import type { ExamType, MaterialKind } from './templates'
 import './materials.css'
 
@@ -586,6 +587,8 @@ export function Viewer({ m, onClose, onChange, canEdit }: { m: Material; onClose
   const [req, setReq] = useState('')
   const [busy, setBusy] = useState(false)
   const [send, setSend] = useState(false)
+  const [qm, setQm] = useState(false)
+  const hasQs = Array.isArray(m.content.sections) && ['exam', 'quiz', 'worksheet'].includes(m.kind)
   const doc = useMemo(() => buildMaterialDoc(m.content, { ...opts, preview: true }), [m, key, version, screen]) // eslint-disable-line react-hooks/exhaustive-deps
   const fullDoc = () => new Blob([buildMaterialDoc(m.content, { ...opts, preview: false })], { type: 'text/html;charset=utf-8' })
   const openFull = () => { const u = URL.createObjectURL(fullDoc()); window.open(u, '_blank'); setTimeout(() => URL.revokeObjectURL(u), 60000) }
@@ -612,6 +615,7 @@ export function Viewer({ m, onClose, onChange, canEdit }: { m: Material; onClose
             {printable && <Checkbox checked={key} onChange={setKey} label="مع مفتاح الإجابة" />}
             <button type="button" className="btn btn-soft" onClick={openFull}><ExternalLink size={17} /> {printable ? 'فتح للطباعة' : 'فتح بشاشة كاملة'}</button>
             <button type="button" className="btn btn-ghost" onClick={download}><Download size={17} /> تنزيل</button>
+            {canEdit && hasQs && <button type="button" className="btn btn-soft" onClick={() => setQm(true)}><Trash2 size={17} /> حذف أسئلة</button>}
             {SENDABLE.has(m.kind) && <button type="button" className="btn btn-primary" onClick={() => setSend(true)}><Send size={17} /> أرسل للطلاب</button>}
           </div>
         </div>
@@ -622,6 +626,7 @@ export function Viewer({ m, onClose, onChange, canEdit }: { m: Material; onClose
             <button type="button" className="btn btn-primary" disabled={busy || !req.trim()} onClick={revise}>{busy ? 'جارٍ التعديل…' : 'طبّق التعديل'}</button>
           </div>
         )}
+        {qm && <QuestionsManager m={m} onClose={() => setQm(false)} onChange={onChange} />}
         {send && <SendToStudents material={{ id: m.id, title: m.title, kind: m.kind, classId: m.classId, subjectId: m.subjectId, content: m.content }} onClose={() => setSend(false)} />}
         <small className="muted">راجع المادة قبل استخدامها مع الطلاب. الملف المنزَّل يعمل وحده على أي جهاز أو شاشة صف.</small>
       </div>
@@ -629,6 +634,64 @@ export function Viewer({ m, onClose, onChange, canEdit }: { m: Material; onClose
     </Dialog>
   )
 }
+
+/* ================= حذف أسئلة من مادة (حتى بعد إرسالها) ================= */
+/* eslint-disable @typescript-eslint/no-explicit-any */
+const TYPE_AR: Record<string, string> = { mcq: 'اختيار من متعدد', tf: 'صح أو خطأ', fill: 'أكمل الفراغ', match: 'صِل', order: 'رتّب', pick: 'اضغط على الكلمة', short: 'سؤال مفتوح', dict: 'إملاء' }
+function answerText(sec: any, it: any): string {
+  if (sec.type === 'mcq' && Array.isArray(it.options)) return String(it.options[Number(it.answer)] ?? '')
+  if (sec.type === 'tf') return it.answer ? 'صح' : 'خطأ'
+  if (sec.type === 'order') return (it.items ?? []).join(' ← ')
+  if (Array.isArray(it.answer)) return it.answer.join('، ')
+  return String(it.answer ?? '')
+}
+export function QuestionsManager({ m, onClose, onChange }: { m: Material; onClose: () => void; onChange: (m: Material) => void }) {
+  const toast = useToast()
+  const [cur, setCur] = useState(m)
+  const [del, setDel] = useState<{ si: number; ii: number | null; label: string } | null>(null)
+  const [busy, setBusy] = useState(false)
+  const secs = (cur.content.sections as any[]) ?? []
+  let n = 0
+  const doDelete = async () => {
+    if (!del) return
+    setBusy(true)
+    try {
+      const next = await materialsApi.removeQuestion(cur, del.si, del.ii)
+      setCur(next); onChange(next)
+      const k = await assignApi.regradeMaterial(next.id, next.content).catch(() => 0)
+      toast.ok(k ? `حُذف السؤال، وأُعيد تصحيح ${num(k)} تسليمًا` : 'حُذف السؤال')
+    } catch (e) { toast.fail(e) } finally { setBusy(false); setDel(null) }
+  }
+  return (
+    <Dialog open title="حذف أسئلة من الامتحان" onClose={onClose}>
+      <div className="mg-qm">
+        <Notice tone="info">السؤال المحذوف يختفي من الامتحان عند الطلاب (حتى لو أُرسل)، ولا يُحسب في علامة أحد، وتُعاد علامات من سلّم تلقائيًا. علامة القسم تُوزَّع على أسئلته الباقية.</Notice>
+        {secs.map((sec, si) => sec.removed ? null : (
+          <section key={si} className="mg-qm-sec">
+            <header>
+              <b>{sec.title || `القسم ${num(si + 1)}`}</b>
+              <small>{TYPE_AR[sec.type] ?? sec.type} · {num(Number(sec.marks) || 0)} علامة</small>
+              <button type="button" className="btn btn-sm btn-danger-soft" disabled={busy} onClick={() => setDel({ si, ii: null, label: `القسم كله «${sec.title || ''}»` })}><Trash2 size={15} /> حذف القسم</button>
+            </header>
+            {sec.type === 'match'
+              ? <ul>{(sec.pairs ?? []).map((p: any, k: number) => <li key={k}>{p.a} ← {p.b}</li>)}</ul>
+              : (sec.items ?? []).map((it: any, ii: number) => it.removed ? null : (
+                <div key={ii} className="mg-qm-item">
+                  <span className="mg-qm-n">{num(++n)}</span>
+                  <div><p>{it.q || (it.items ?? []).join(' ')}</p><small>✓ {answerText(sec, it) || '—'}</small></div>
+                  <button type="button" className="icon-btn" aria-label="حذف السؤال" disabled={busy} onClick={() => setDel({ si, ii, label: `السؤال: «${String(it.q ?? '').slice(0, 80)}»` })}><Trash2 size={17} /></button>
+                </div>
+              ))}
+          </section>
+        ))}
+      </div>
+      <ConfirmDialog open={!!del} title="حذف من الامتحان" danger confirmLabel={busy ? 'جارٍ الحذف…' : 'احذف'} message={`سيُحذف ${del?.label ?? ''} من الامتحان ومن كل المهام المرسلة منه، وتُعاد علامات الطلاب.`}
+        onClose={() => setDel(null)} onConfirm={doDelete} />
+      {toast.node}
+    </Dialog>
+  )
+}
+/* eslint-enable @typescript-eslint/no-explicit-any */
 
 /* ================= كتب المادة (الإدارة) ================= */
 function BooksPanel({ d, grade, subjectId, reload }: { d: MgData; grade: number; subjectId: number; reload: () => void }) {

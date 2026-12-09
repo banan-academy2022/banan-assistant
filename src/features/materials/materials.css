@@ -117,3 +117,14 @@
 .mg-paste-sum small { color: var(--muted, #6b7a72); }
 .mg-paste-sum b { font-size: 1.05rem; }
 .mg-paste-pick { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+
+/* حذف أسئلة */
+.mg-qm { display: grid; gap: 14px; }
+.mg-qm-sec { border: 1px solid var(--line, #e3ece6); border-radius: 14px; padding: 10px 12px; display: grid; gap: 8px; }
+.mg-qm-sec > header { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.mg-qm-sec > header small { color: var(--muted, #6b7a72); flex: 1; }
+.mg-qm-sec ul { margin: 0; padding-inline-start: 18px; line-height: 1.9; }
+.mg-qm-item { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: start; padding: 8px 0; border-top: 1px dashed var(--line, #e3ece6); }
+.mg-qm-item p { margin: 0 0 2px; line-height: 1.7; }
+.mg-qm-item small { color: #2e7d4f; }
+.mg-qm-n { background: #2e7d4f; color: #fff; border-radius: 99px; min-width: 26px; height: 26px; display: grid; place-items: center; font-weight: 800; font-size: 13px; }

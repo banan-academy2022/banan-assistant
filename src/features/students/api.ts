@@ -1,5 +1,6 @@
 /** طبقة بيانات «بنان للطلاب» من جهة الطاقم: الحسابات، إرسال المهام، والنتائج. */
 import { supabase } from '../../lib/supabase'
+import { grade, toQuestions } from './grade'
 
 const sb = () => {
   if (!supabase) throw new Error('هذه الميزة تعمل في النسخة المتصلة بقاعدة البيانات فقط.')
@@ -94,6 +95,27 @@ export const assignApi = {
     await q(sb().from('assignments').update({ show_results: show }).eq('id', id).select('id').single())
   },
   async remove(id: number) { await q(sb().from('assignments').delete().eq('id', id).select('id')) },
+  /** بعد حذف سؤال من المادة: نعيد تصحيح كل تسليمات المهام المرسلة منها (مع إبقاء ما صحّحته المعلمة يدويًا) */
+  async regradeMaterial(materialId: number, content: Record<string, unknown>): Promise<number> {
+    const as = await q<{ id: number }[]>(sb().from('assignments').select('id').eq('material_id', materialId))
+    if (!as.length) return 0
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const subs = await q<any[]>(sb().from('submissions').select('id, answers, detail').in('assignment_id', as.map((a) => a.id)).not('submitted_at', 'is', null))
+    const qs = toQuestions(content)
+    let n = 0
+    for (const s of subs) {
+      const g = grade(qs, s.answers ?? {})
+      const old = (s.detail ?? {}) as Record<string, { ok: boolean | null; got: number; of: number }>
+      let score = g.score, review = false
+      for (const qq of qs) if (qq.type === 'short') {
+        const o = old[qq.id]
+        if (o && o.ok !== null) { g.detail[qq.id] = o; score += Number(o.got) || 0 } else review = true
+      }
+      const { error } = await sb().from('submissions').update({ score: Math.round(score * 100) / 100, max_score: g.max, needs_review: review, detail: g.detail }).eq('id', s.id)
+      if (!error) n++
+    }
+    return n
+  },
   /** كل مهام صف مع محتوى موادها وتسليماتها — لتقرير المهارات التراكمي */
   async forClass(classId: number): Promise<{ a: Assignment; content: Record<string, unknown>; subs: Submission[] }[]> {
     const rows = await q<any[]>(sb().from('assignments').select('*, generated_materials(kind, content)').eq('class_id', classId).order('created_at', { ascending: false }).limit(200)) // eslint-disable-line @typescript-eslint/no-explicit-any

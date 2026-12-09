@@ -43,7 +43,13 @@ export function buildMaterialDoc(content: Record<string, unknown> & { kind: Mate
   const k = asGame ? 'game' : content.kind === 'print' ? 'print' : sheetKinds.includes(content.kind) ? 'sheet' : 'aid'
   const css = baseCss + ({ sheet: sheetCss, aid: aidCss, game: gameCss, print: printCss })[k]
   const js = commonJs + ({ sheet: sheetJs, aid: aidJs, game: gameJs, print: printJs })[k]
-  const data = JSON.stringify(content).replace(/</g, '\\u003c').replace(/[\u2028\u2029]/g, ' ')
+  // الأسئلة المحذوفة لا تظهر في المعاينة ولا الطباعة
+  /* eslint-disable @typescript-eslint/no-explicit-any */
+  const clean = (c: any) => ({ ...c,
+    ...(Array.isArray(c.sections) ? { sections: c.sections.filter((x: any) => !x?.removed).map((x: any) => (Array.isArray(x.items) ? { ...x, items: x.items.filter((i: any) => !i?.removed) } : x)) } : {}),
+    ...(Array.isArray(c.levels) ? { levels: c.levels.map((l: any) => ({ ...l, questions: (l.questions ?? []).filter((i: any) => !i?.removed) })) } : {}) })
+  /* eslint-enable @typescript-eslint/no-explicit-any */
+  const data = JSON.stringify(clean(content)).replace(/</g, '\\u003c').replace(/[\u2028\u2029]/g, ' ')
   const o = JSON.stringify({
     kind: content.kind, key: !!opt.key, preview: !!opt.preview,
     logo: k === 'sheet' || k === 'print' ? LOGO_DATA_URI : undefined,

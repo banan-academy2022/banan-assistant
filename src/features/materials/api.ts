@@ -181,6 +181,19 @@ export const materialsApi = {
       kind: p.content.kind, title: p.content.title.slice(0, 200), page_from: null, page_to: null, content: p.content,
     }).select('*').single()))
   },
+  async get(id: number): Promise<Material> {
+    return toMaterial(await q(sb().from('generated_materials').select('*').eq('id', id).single()))
+  },
+  /** حذف سؤال (أو قسم) من المادة: نُعلّمه محذوفًا بدل إزالته، فتبقى أرقام الأسئلة وإجابات الطلاب كما هي */
+  async removeQuestion(m: Material, si: number, ii: number | null): Promise<Material> {
+    const c = JSON.parse(JSON.stringify(m.content)) as Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
+    const sec = c.sections?.[si]
+    if (!sec) throw new Error('السؤال غير موجود.')
+    if (ii == null || sec.type === 'match') sec.removed = true
+    else if (sec.items?.[ii]) { sec.items[ii].removed = true; if (sec.items.every((x: { removed?: boolean }) => x.removed)) sec.removed = true }
+    // مجموع العلامات: نُبقي علامة القسم إن بقي فيه أسئلة (توزَّع على الباقي)، ونُسقطها إن حُذف القسم كله
+    return toMaterial(await q(sb().from('generated_materials').update({ content: c, updated_at: new Date().toISOString() }).eq('id', m.id).select('*').single()))
+  },
   async remove(id: number) {
     await q(sb().from('generated_materials').delete().eq('id', id).select('id'))
   },

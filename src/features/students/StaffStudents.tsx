@@ -14,6 +14,9 @@ import { num } from '../../lib/dates'
 import { accountsApi, assignApi } from './api'
 import type { Account, Assignment, Credential, Mode, Submission } from './api'
 import { grade, toQuestions } from './grade'
+import { QuestionsManager } from '../materials/MaterialsPage'
+import { materialsApi } from '../materials/api'
+import type { Material } from '../materials/api'
 import { ClassWeak, SkillMatrix, StudentProfile } from './SkillsReport'
 import { aggregate, pctOf, splitSkill } from './skills'
 import './students.css'
@@ -201,6 +204,7 @@ function Results({ a, d, onBack }: { a: Assignment; d: AcademicData; onBack: () 
   const [cur, setCur] = useState(a)
   const [del, setDel] = useState(false)
   const [timeDlg, setTimeDlg] = useState(false)
+  const [qmMat, setQmMat] = useState<Material | null>(null)
   const [view, setView] = useState<'students' | 'questions' | 'skills'>('students')
   const [prof, setProf] = useState<number | null>(null)
   const [focus, setFocus] = useState<number | null>(null)
@@ -250,6 +254,7 @@ function Results({ a, d, onBack }: { a: Assignment; d: AcademicData; onBack: () 
             ? <button type="button" className={'btn btn-sm ' + (cur.showResults ? 'btn-soft' : 'btn-primary')} onClick={async () => { await assignApi.setShow(a.id, !cur.showResults); setCur({ ...cur, showResults: !cur.showResults }) }}>
                 {cur.showResults ? <><EyeOff size={16} /> أخفِ العلامة عن الطلاب</> : <><Eye size={16} /> أظهر العلامة للطلاب</>}</button>
             : <span className="muted">{cur.showResults ? 'العلامة ظاهرة للطلاب' : 'العلامة مخفية عن الطلاب'}</span>}
+          {canEdit && <button type="button" className="btn btn-soft btn-sm" onClick={() => materialsApi.get(a.materialId).then(setQmMat).catch((e) => toast.fail(e))}><Trash2 size={16} /> حذف أسئلة</button>}
           {canEdit && <button type="button" className="btn btn-soft btn-sm" onClick={() => setTimeDlg(true)}><Clock size={16} /> تعديل الوقت</button>}
           {canEdit && <button type="button" className="btn btn-sm btn-danger-soft" onClick={() => setDel(true)}><Trash2 size={16} /> حذف المهمة</button>}
         </div>
@@ -301,6 +306,7 @@ function Results({ a, d, onBack }: { a: Assignment; d: AcademicData; onBack: () 
       )}
       {prof != null && <StudentProfile name={name(prof)} m={agg.per.get(prof)} onClose={() => setProf(null)} />}
       {focus != null && byStudent.get(focus) && <StudentAnswers name={name(focus)} sub={byStudent.get(focus)!} qs={qs} onClose={() => setFocus(null)} />}
+      {qmMat && <QuestionsManager m={qmMat} onClose={() => { setQmMat(null); load(); assignApi.material(a.materialId).then(setContent).catch(() => {}) }} onChange={setQmMat} />}
       {timeDlg && <TimeDialog cur={cur} onClose={() => setTimeDlg(false)} onSaved={(p) => { setCur({ ...cur, ...p, ...(!p.closesAt || Date.parse(p.closesAt) > Date.now() ? { status: 'open' as const } : {}) }); setTimeDlg(false); toast.ok('عُدّل الوقت، ويصل للطلاب خلال ثوانٍ') }} />}
       <ConfirmDialog open={del} title="حذف المهمة" danger confirmLabel="حذف" message="ستختفي المهمة من أجهزة الطلاب فورًا، وتُحذف كل تسليماتهم وعلاماتهم فيها نهائيًا. الامتحان نفسه يبقى محفوظًا في المواد." onClose={() => setDel(false)}
         onConfirm={async () => { try { await assignApi.remove(a.id); onBack() } catch (e) { toast.fail(e) } }} />
