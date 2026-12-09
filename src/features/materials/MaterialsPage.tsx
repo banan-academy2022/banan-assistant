@@ -248,10 +248,13 @@ function Maker({ books, classId, subjectName, manager, onCreated }: { books: Tex
   useEffect(() => { setLessonId(null); setLessons([]); if (book) lessonsApi.list([book.id]).then((l) => { setLessons(l); setByPages(!l.length) }).catch(() => setByPages(true)) }, [book?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const graded = kind === 'exam' || kind === 'quiz'
-  const defCount = pick.format === 'dictation' ? 6 : kind === 'quiz' ? 8 : 12
-  const defMarks = kind === 'quiz' ? 10 : 20
   const lesson = lessons.find((l) => l.id === lessonId)
   const range = byPages ? { a: Number(from), b: Number(to || from) } : lesson ? { a: lesson.pageFrom, b: lesson.pageTo } : null
+  // العدد الافتراضي يكبر مع عدد الصفحات: امتحان ٢٠–٤٠ سؤالًا، كويز ١٢–٢٠
+  const nPages = range && range.b >= range.a ? range.b - range.a + 1 : 6
+  const defCount = pick.format === 'dictation' ? 8 : pick.format === 'wordorder' ? 8 : pick.format === 'reading' ? 12
+    : kind === 'quiz' ? Math.min(20, Math.max(12, 8 + nPages)) : Math.min(40, Math.max(20, 14 + Math.round(nPages * 1.2)))
+  const defMarks = kind === 'quiz' ? 20 : 40
   const isReading = pick.format === 'reading'
   const isDiag = pick.format === 'diagnostic'
   const isLang = pick.format === 'dictation' || pick.format === 'wordorder'
@@ -400,7 +403,7 @@ function Maker({ books, classId, subjectName, manager, onCreated }: { books: Tex
             {graded && (
               <div className="mg-range" style={{ marginBottom: 12 }}>
                 {!isDiag && <div className="field"><label htmlFor="mg-qc">عدد الأسئلة</label>
-                  <input id="mg-qc" className="input" type="number" min={3} max={40} inputMode="numeric" placeholder={String(defCount)} value={qCount} onChange={(e) => setQCount(e.target.value)} /></div>}
+                  <input id="mg-qc" className="input" type="number" min={3} max={50} inputMode="numeric" placeholder={String(defCount)} value={qCount} onChange={(e) => setQCount(e.target.value)} /></div>}
                 <div className="field"><label htmlFor="mg-mk">العلامة من</label>
                   <input id="mg-mk" className="input" type="number" min={1} max={100} inputMode="numeric" placeholder={String(defMarks)} value={marks} onChange={(e) => setMarks(e.target.value)} /></div>
                 <div className="chips">

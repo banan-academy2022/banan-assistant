@@ -258,8 +258,8 @@ Find the table of contents (الفهرس / المحتويات) and return JSON o
 const SCHEMA = `Return ONE JSON object only. Shapes:
 COMMON: {"kind":"aid|game|worksheet|exam|quiz|print","title":"…","subject":"…","grade":"…"}
 worksheet: + {"instructions":"short note to the student (optional)","wordBox":["new words from the lesson"],"sections":[SECTION…]} (4–6 sections, varied types)
-exam: + {"duration":"…","sections":[SECTION with integer "marks"…]} (varied section types, graded from easy to hard)
-quiz: + {"duration":"10 دقائق","sections":[SECTION with integer "marks"…]} (a quick quiz: 2–3 sections of mcq/tf/fill only, short questions)
+exam: + {"duration":"…","sections":[SECTION with integer "marks"…]} (5–7 sections like a real Palestinian school exam paper: section titles «السؤال الأول: …», «السؤال الثاني: …», varied types, from easy to hard)
+quiz: + {"duration":"15 دقيقة","sections":[SECTION with integer "marks"…]} (a quiz of 3–4 sections: mcq, tf, fill and match; full, clear question stems)
 SECTION: {"type":"mcq|tf|fill|match|short|pick|dict|order","title":"…","instructions":"…","marks":0,"items":[…]}
   mcq item {"q":"…","options":["4 options"],"answer":indexFrom0}; tf item {"q":"…","answer":true|false,"fix":"correction if false"};
   fill item {"q":"sentence with ________ blank","answer":"ONE word or a short term (max 2 words) exactly as written in the book","options":["4 short options in random order, one of them is the answer"]}; short item {"q":"…","answer":"model answer","lines":2};
@@ -303,6 +303,19 @@ const FORMATS: Record<string, string> = {
    مصدر النص: الصفحات المختارة (book) أو نص تلصقه المعلمة (paste) أو نص يكتبه النظام حسب المواصفات (ai) */
 type ReadSpec = { src: 'book' | 'paste' | 'ai'; passage: string; topic: string; type: string; lines: number; goals: string[]; extract: string }
 /* مخطط أسئلة الفهم القرائي: مستويات فهم متدرجة، لا أسئلة حفظ */
+/* مخطط جودة الامتحانات والكويزات وأوراق العمل: عمق معرفي، تنوع، تغطية، ولا تكرار */
+const EXAM_BLUEPRINT = `QUALITY BLUEPRINT (follow strictly — the teacher expects the quality of an experienced teacher's own exam):
+- Depth (Bloom): about 30% remember (facts, terms), 35% understand (explain, classify, give the reason «علّل», compare, interpret a table/figure described in the pages), 35% apply and think (use the idea in a NEW real-life situation, solve, predict, choose the best action, spot the error). In "easy" level shift to 50/35/15, in "hard" to 15/35/50.
+- Every item tests a DIFFERENT idea. Never ask the same fact twice in different forms (e.g. as mcq and again as fill).
+- Coverage: list the lessons/topics in the pages and give each a fair share of the questions, in book order.
+- Stems are complete, clear sentences that give context (a short situation, an example, a number, a picture description); avoid one-line "what is X?" for more than a third of the items.
+- mcq: 4 options, ONE correct, three plausible distractors built from common student mistakes or related concepts, similar length; never "all of the above"/"none".
+- tf: statements are paraphrased (not copied from the book); false ones change one key detail; give "fix".
+- fill: test a key term or result in a NEW sentence (not a textbook sentence copied with a hole).
+- match: 5–6 pairs of the same category (term ↔ definition, cause ↔ result, tool ↔ use).
+- short (exams only): 2–4 items that need explaining, giving a reason, an example or the steps of a solution; model answer in "answer".
+- Math: include multi-step word problems from children's daily life and questions that ask for the reasoning; all numbers checked.
+- Languages (Arabic/English): include grammar in context, vocabulary in context and a short reading or sentence-level comprehension — in the language of the subject.`
 const READ_BLUEPRINT = `COMPREHENSION BLUEPRINT (this decides quality — follow it strictly):
 - Cover ALL comprehension levels, roughly: literal 30% (explicit facts: who, where, what happened), inferential 35% (why a character acted, cause and effect, feelings and traits, what a sentence implies, predicting), main idea / lesson / title 15%, vocabulary in context 20% (meaning of a word AS USED in this passage, synonym, opposite).
 - The questions must span the WHOLE passage (beginning, middle AND end). Always include: one main-idea or best-title question, one question on the lesson/value or moral, one cause-and-effect question, and at least one question about the ending.
@@ -362,6 +375,7 @@ ${kind === 'auto' ? 'Choose the most suitable kind (aid, game, worksheet, quiz o
 ${LEVELS[level] ?? LEVELS.normal}
 ${(kind === 'exam' || kind === 'worksheet' || kind === 'quiz') && !read && !lang ? 'COVERAGE: spread the questions over ALL the attached pages and every lesson/topic in them, in proportion to their length, in the same order as the book. Do not concentrate on the first pages.' : ''}
 ${(kind === 'exam' || kind === 'worksheet' || kind === 'quiz') ? 'SKILLS: tag EVERY item (and every match section) with "skill": a short Arabic label (2–4 words) of the specific sub-skill it measures, e.g. «حقائق الضرب», «الضرب مع إعادة التجميع», «المسائل الكلامية», «الاستنتاج», «الهمزة المتوسطة», «الجملة الاسمية». Reuse the SAME labels for items that measure the same skill (aim for 3–8 distinct skills).' : ''}
+${(kind === 'exam' || kind === 'quiz' || kind === 'worksheet') && !read && !lang && !diag ? EXAM_BLUEPRINT : ''}
 ${kind === 'exam' || kind === 'quiz' ? `Write EXACTLY ${count} questions in total (each item and each match pair counts as one question). The section "marks" must add up to EXACTLY ${marks}. Suggest a suitable "duration".` : ''}
 ${kind === 'print' ? `Format: "${format}". ${FORMATS[format] ?? ''}` : ''}
 ${read ? READING(read, grade) : ''}
@@ -453,7 +467,8 @@ async function verify(pdf: unknown | null, r: Record<string, unknown>, deadline:
     const out = await gemini([...(pdf && !reading ? [pdf] : []), { text: `You are a strict senior Arabic-language supervisor reviewing ${reading ? 'a READING COMPREHENSION quiz on the passage below' : `an exam ${pdf ? 'built from the attached textbook pages' : 'for primary students'}`}. Check EVERY item:
 ${reading ? `- REPLACE (same type, same shape) any item that: copies a sentence of the passage with one blank word (memory, not comprehension); can be answered without reading the passage; has weak, silly or obviously wrong distractors; or repeats another item. Replacements must test understanding (inference, cause-and-effect, main idea, lesson, vocabulary in context) and keep the set covering the beginning, middle and end of the passage.
 - fix any wrong "skill" tag (use exactly: «الفهم الحرفي»، «الاستنتاج»، «السبب والنتيجة»، «الفكرة الرئيسة»، «القيمة والعبرة»، «المفردات في السياق»، «ترتيب الأحداث»، «إبداء الرأي»).
-` : ''}
+` : `- REPLACE (same type, same shape) any item that repeats an idea already tested by another item, or copies a textbook sentence with one blank word; replacements must test a different idea from the pages at the understand/apply level.
+`}
 - the marked answer is truly correct ${pdf ? 'according to the pages' : '(compute every arithmetic item yourself, carefully; check spelling and grammar rules; reading items must follow the passage)'} (mcq "answer" is the 0-based index of the ONE correct option; tf answer matches the facts; fill answer fits the blank; match pairs are correct);
 - the question is clear, has exactly one correct answer, and is in correct Arabic.
 Return JSON only: {"fixes":[{"s":sectionIndex,"i":itemIndex,"item":{FULL corrected item, same type and shape}}]} — include ONLY items that need a fix; return {"fixes":[]} if all are correct.
@@ -584,8 +599,8 @@ async function generate(db: DB, b: Record<string, unknown>) {
   const ctx = await context(db, book, classId)
   const note = String(b.note ?? '').slice(0, 500)
   const level = ['easy', 'normal', 'hard'].includes(String(b.difficulty)) ? String(b.difficulty) : 'normal'
-  const count = diag ? Math.min(48, dSkills.length * dPer) : Math.min(40, Math.max(3, Math.round(Number(b.questionCount) || (kind === 'quiz' ? 8 : 12))))
-  const marks = Math.min(100, Math.max(1, Math.round(Number(b.totalMarks) || (kind === 'quiz' ? 10 : 20))))
+  const count = diag ? Math.min(48, dSkills.length * dPer) : Math.min(50, Math.max(3, Math.round(Number(b.questionCount) || (kind === 'quiz' ? 12 : 25))))
+  const marks = Math.min(100, Math.max(1, Math.round(Number(b.totalMarks) || (kind === 'quiz' ? 20 : 40))))
   const format = kind === 'print' && FORMATS[String(b.format)] ? String(b.format) : kind === 'quiz' && ['reading', 'dictation', 'wordorder'].includes(format0) ? format0 : diag ? 'diagnostic' : ''
   if (kind === 'print' && !format) throw new UserError('نوع المطبوعة غير معروف.')
   const theme = kind === 'game' && THEMES[String(b.theme)] ? String(b.theme) : ''
@@ -595,7 +610,7 @@ async function generate(db: DB, b: Record<string, unknown>) {
   const qt = Array.isArray(b.qtypes) ? (b.qtypes as unknown[]).map(String).filter((x) => ['mcq', 'tf', 'fill', 'order'].includes(x)) : []
   const prompt = { text: rules(kind, ctx.grade, ctx.subject, note, level, count, marks, format, theme, qt.length ? qt : undefined, read, lang, diag, dSkills, dPer, dSrc, gLv, gPer) }
   const pdf = part ? await pdfInput(part) : null
-  const quality = !!read || diag || kind === 'exam'
+  const quality = !!read || diag || kind === 'exam' || kind === 'quiz' || kind === 'worksheet'
   const r = clean(await gemini(pdf ? [pdf, prompt] : [prompt], Number(b.deadline) || undefined, quality), kind === 'auto' ? 'worksheet' : kind)
   if (format === 'reading') {
     const ps = r.passage as { title?: unknown; text?: unknown } | undefined
