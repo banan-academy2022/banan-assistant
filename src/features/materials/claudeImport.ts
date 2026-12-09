@@ -43,6 +43,47 @@ const toNum = (x: unknown) => typeof x === 'number' ? x : Number(String(x ?? '')
 const str = (x: unknown) => (typeof x === 'string' ? x : x == null ? '' : String(x)).trim()
 const normW = (w: string) => w.normalize('NFKC').replace(/[ً-ْٰـ]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[^\p{L}\p{N}]/gu, '')
 
+/* Claude وChatGPT أحيانًا يغيّران أسماء المفاتيح؛ نوحّدها قبل الفحص */
+const TYPE_ALIAS: Record<string, string> = {
+  mcq: 'mcq', multiple_choice: 'mcq', multiplechoice: 'mcq', choice: 'mcq', choose: 'mcq', select: 'mcq', 'اختيار': 'mcq', 'اختيار من متعدد': 'mcq',
+  tf: 'tf', true_false: 'tf', truefalse: 'tf', boolean: 'tf', 'صح وخطأ': 'tf', 'صح أو خطأ': 'tf',
+  fill: 'fill', fill_blank: 'fill', fill_in_the_blank: 'fill', fill_in_blank: 'fill', blank: 'fill', complete: 'fill', 'أكمل': 'fill', 'أكمل الفراغ': 'fill',
+  match: 'match', matching: 'match', pairs: 'match', 'صل': 'match', 'صِل': 'match', 'توصيل': 'match',
+  order: 'order', ordering: 'order', sequence: 'order', sort: 'order', arrange: 'order', 'رتب': 'order', 'ترتيب': 'order',
+  pick: 'pick', tap: 'pick', select_word: 'pick', highlight: 'pick',
+  short: 'short', short_answer: 'short', open: 'short', essay: 'short', written: 'short', 'مفتوح': 'short', 'سؤال مفتوح': 'short',
+}
+const pickKey = (o: Obj, keys: string[]) => { for (const k of keys) if (o[k] !== undefined && o[k] !== null && o[k] !== '') return o[k]; return undefined }
+const LETTERS = ['أ', 'ب', 'ج', 'د', 'هـ', 'و']
+function normItem(it: Obj): Obj {
+  const o: Obj = { ...it }
+  o.q = pickKey(it, ['q', 'question', 'text', 'prompt', 'stem', 'statement', 'title', 'سؤال'])
+  const opts = pickKey(it, ['options', 'choices', 'answers_list', 'خيارات'])
+  if (opts !== undefined) o.options = Array.isArray(opts) ? opts : typeof opts === 'object' ? Object.values(opts as Obj) : opts
+  let ans = pickKey(it, ['answer', 'correct', 'correct_answer', 'correctAnswer', 'answer_index', 'answerIndex', 'correct_index', 'key', 'الإجابة'])
+  if (typeof ans === 'string' && Array.isArray(o.options)) {
+    const t = ans.trim().replace(/[).\s]/g, '')
+    const li = LETTERS.indexOf(t), ei = 'abcdef'.indexOf(t.toLowerCase())
+    if (t.length <= 2 && (li >= 0 || ei >= 0)) ans = li >= 0 ? li : ei
+  }
+  o.answer = ans
+  const seq = pickKey(it, ['items', 'words', 'steps', 'correct_order', 'order', 'sequence'])
+  if (Array.isArray(seq)) o.items = seq
+  return o
+}
+function normSection(s0: Obj): Obj {
+  const t = String(pickKey(s0, ['type', 'kind', 'question_type', 'نوع']) ?? '').trim().toLowerCase().replace(/[\s-]+/g, '_')
+  const s: Obj = { ...s0, type: TYPE_ALIAS[t] ?? TYPE_ALIAS[t.replace(/_/g, ' ')] ?? t }
+  s.title = pickKey(s0, ['title', 'name', 'heading', 'instructions', 'عنوان'])
+  s.marks = pickKey(s0, ['marks', 'points', 'score', 'mark', 'grade', 'علامة'])
+  const items = pickKey(s0, ['items', 'questions', 'list', 'أسئلة'])
+  if (s.type === 'match') {
+    const pr = pickKey(s0, ['pairs', 'matches', 'items', 'questions'])
+    s.pairs = Array.isArray(pr) ? (pr as Obj[]).map((p) => ({ a: pickKey(p, ['a', 'left', 'term', 'word', 'question', 'q', 'from']), b: pickKey(p, ['b', 'right', 'definition', 'meaning', 'answer', 'to', 'match']) })) : []
+  } else s.items = Array.isArray(items) ? (items as Obj[]).map(normItem) : []
+  return s
+}
+
 export interface ImportResult { content: Obj & { kind: 'exam' | 'quiz' | 'worksheet'; title: string }; count: number; total: number; warnings: string[] }
 
 /** يقرأ رد Claude ويعيد مادة صالحة، أو يرمي رسالة خطأ واضحة */
@@ -55,11 +96,26 @@ export function parseClaude(raw: string): ImportResult {
     throw new Error('النص الملصق ناقص أو فيه خلل في الصيغة. اطلب من Claude: «أعد كتابة الـ JSON كاملًا في كتلة كود واحدة» ثم انسخه من جديد.')
   }
   const warnings: string[] = []
-  const kind = (KINDS.includes(str(r.kind)) ? str(r.kind) : 'quiz') as ImportResult['content']['kind']
-  const ps0 = r.passage as Obj | undefined
+  const kind = (KINDS.includes(str(r.kind)) ? str(r.kind) : /امتحان|اختبار/.test(str(r.title)) ? 'exam' : 'quiz') as ImportResult['content']['kind']
+  const psRaw = pickKey(r, ['passage', 'reading', 'text', 'story', 'نص'])
+  const ps0 = (typeof psRaw === 'string' ? { title: '', text: psRaw } : psRaw) as Obj | undefined
   const passage = ps0 && typeof ps0 === 'object' && str(ps0.text).length > 20 ? { title: str(ps0.title), text: str(ps0.text) } : null
   const words = passage ? new Set(passage.text.split(/\s+/).map(normW).filter(Boolean)) : null
-  const secsIn = Array.isArray(r.sections) ? (r.sections as Obj[]) : []
+  // الأقسام: sections أو questions؛ وإن كانت الأسئلة مسطّحة كل منها بنوعه نجمعها في أقسام حسب النوع
+  let secRaw = (pickKey(r, ['sections', 'parts', 'أقسام']) ?? []) as Obj[]
+  if (!Array.isArray(secRaw) || !secRaw.length) {
+    const flat = pickKey(r, ['questions', 'items']) as Obj[] | undefined
+    if (Array.isArray(flat) && flat.length) {
+      const looksSections = flat.every((x) => Array.isArray(x.items) || Array.isArray(x.questions) || Array.isArray(x.pairs))
+      if (looksSections) secRaw = flat
+      else {
+        const groups = new Map<string, Obj[]>()
+        for (const q of flat) { const t = String(q.type ?? 'mcq'); groups.set(t, [...(groups.get(t) ?? []), q]) }
+        secRaw = [...groups].map(([type, items]) => ({ type, items }))
+      }
+    }
+  }
+  const secsIn = Array.isArray(secRaw) ? secRaw.map(normSection) : []
   if (!secsIn.length) throw new Error('لا توجد أسئلة في النص الملصق (القائمة "sections" فارغة أو غير موجودة).')
 
   const sections: Obj[] = []
@@ -116,7 +172,7 @@ export function parseClaude(raw: string): ImportResult {
     if (!items.length) { warnings.push(`حُذف «${name}»: لم يبقَ فيه أسئلة صالحة.`); return }
     sections.push({ ...s, type, title: name, items })
   })
-  if (!sections.length) throw new Error('لم يبقَ أي سؤال صالح بعد الفحص. راجع رد Claude واطلب منه الالتزام بالصيغة.')
+  if (!sections.length) throw new Error('لم يبقَ أي سؤال صالح بعد الفحص. السبب: ' + (warnings.slice(0, 3).join(' ') || 'غير معروف') + ' اطلب من Claude: «أعد كتابة الـ JSON بالصيغة نفسها تمامًا كما في البرومبت».')
 
   // العلامات: نحافظ على ما كتبه Claude ونصلح الأقسام التي بلا علامة
   const size = (s: Obj) => ((s.items as unknown[] | undefined)?.length ?? 0) + ((s.pairs as unknown[] | undefined)?.length ?? 0)
