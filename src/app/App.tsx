@@ -7,7 +7,7 @@ import { MentalReport } from '../features/mental/MentalReport'
 import { AuthProvider, useAuth } from '../auth/AuthContext'
 import { LoginPage } from '../pages/LoginPage'
 import { ForcedPasswordPage } from '../pages/ChangePasswordPage'
-import { LibraryPage, MaterialsPage } from '../features/materials/MaterialsPage'
+import { LibraryPage, MaterialsPage, PastePage } from '../features/materials/MaterialsPage'
 import { EmptyState, LoadingState, Tabs } from '../components/ui'
 import { ROLES } from '../config/roles'
 import { ACADEMY_NAME, SITE_NAME } from './brand'
@@ -16,10 +16,10 @@ import logoMark from '../assets/logo-mark.webp'
 /** الأدوار المسموح لها باستخدام موقع الطاقم */
 const ALLOWED = new Set(['admin', 'assistant', 'teacher'])
 
-type Page = 'materials' | 'tasks' | 'skills' | 'admin'
+type Page = 'materials' | 'paste' | 'tasks' | 'skills' | 'admin'
 type AdminTab = 'core' | 'library' | 'accounts'
 // أقسام المعلمة: أنشئ، المهام والنتائج، تقدّم الطلاب — والإدارة تضيف «الإدارة» (العلاج والإثراء، حسابات الطلاب)
-const readPage = (): Page => (/^#tasks/.test(location.hash) ? 'tasks' : /^#skills/.test(location.hash) ? 'skills' : /^#(admin|core|accounts)/.test(location.hash) ? 'admin' : 'materials')
+const readPage = (): Page => (/^#paste/.test(location.hash) ? 'paste' : /^#tasks/.test(location.hash) ? 'tasks' : /^#skills/.test(location.hash) ? 'skills' : /^#(admin|core|accounts)/.test(location.hash) ? 'admin' : 'materials')
 const readAdmin = (): AdminTab => (/^#(admin-accounts|accounts)/.test(location.hash) ? 'accounts' : /^#admin-library/.test(location.hash) ? 'library' : 'core')
 
 function Shell() {
@@ -46,13 +46,14 @@ function Shell() {
       {allowed && (
         <nav className="st-nav" role="tablist">
           <button type="button" className="mg-cat" aria-selected={page === 'materials'} onClick={() => go('materials')}>أنشئ</button>
+          <button type="button" className="mg-cat" aria-selected={page === 'paste'} onClick={() => go('paste')}>📋 الصق امتحانًا</button>
           <button type="button" className="mg-cat" aria-selected={page === 'tasks'} onClick={() => go('tasks')}>المهام والنتائج</button>
           <button type="button" className="mg-cat" aria-selected={page === 'skills'} onClick={() => go('skills')}>تقدّم الطلاب</button>
           {manager && <button type="button" className="mg-cat" aria-selected={page === 'admin'} onClick={() => go('admin')}>الإدارة</button>}
         </nav>
       )}
       <main className="st-main">
-        {allowed ? (page === 'tasks' ? <AssignmentsPage /> : page === 'skills' ? <Progress /> : page === 'admin' && manager ? (
+        {allowed ? (page === 'paste' ? <PastePage /> : page === 'tasks' ? <AssignmentsPage /> : page === 'skills' ? <Progress /> : page === 'admin' && manager ? (
           <>
             <Tabs tabs={[{ id: 'core' as const, label: 'العلاج والإثراء' }, { id: 'library' as const, label: 'الكتب والمصادر' }, { id: 'accounts' as const, label: 'حسابات الطلاب' }]} value={adm} onChange={goAdm} />
             <div style={{ marginTop: 14 }}>{adm === 'core' ? <CorePage /> : adm === 'library' ? <LibraryPage /> : <AccountsPage />}</div>

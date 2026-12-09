@@ -800,3 +800,111 @@ export function LibraryPage() {
     </div>
   )
 }
+
+/* ================= «الصق امتحانًا»: من Claude أو ChatGPT أو أي مكان ← يصل للطلاب على الآيباد ================= */
+export function PastePage() {
+  const { user, can } = useAuth()
+  const manager = user?.role === 'admin' || user?.role === 'assistant' || can('library.add')
+  const loader = useLoader(loadAll)
+  const d = loader.data
+  const toast = useToast()
+  const pairs = useMemo(() => {
+    if (!d) return []
+    const raw = manager ? d.links : d.teaching.filter((t) => t.teacherId === user?.id && !t.endDate).map((t) => ({ classId: t.classId, subjectId: t.subjectId }))
+    const seen = new Set<string>()
+    return raw.filter((p) => { const k = `${p.classId}-${p.subjectId}`; if (seen.has(k)) return false; seen.add(k); return true })
+  }, [d, manager, user])
+  const [text, setText] = useState('')
+  const [res, setRes] = useState<ImportResult | null>(null)
+  const [err, setErr] = useState('')
+  const [classId, setClassId] = useState<number | null>(null)
+  const [subjectId, setSubjectId] = useState<number | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [saved, setSaved] = useState<Material | null>(null)
+  const [help, setHelp] = useState(false)
+  const [view, setView] = useState(false)
+  const classes = d ? d.classes.filter((c) => pairs.some((p) => p.classId === c.id)) : []
+  const subjects = d && classId ? d.subjects.filter((s) => pairs.some((p) => p.classId === classId && p.subjectId === s.id)) : []
+  const cls = d?.classes.find((c) => c.id === classId)
+  const check = (v: string) => {
+    setText(v); setRes(null); setErr(''); setSaved(null)
+    if (!v.trim()) return
+    try { setRes(parseClaude(v)) } catch (e) { setErr(e instanceof Error ? e.message : String(e)) }
+  }
+  const pasteNow = async () => { try { check(await navigator.clipboard.readText()) } catch { toast.fail(new Error('اضغط مطوّلًا داخل المربع واختر «لصق».')) } }
+  const copyPrompt = async () => { try { await navigator.clipboard.writeText(CLAUDE_PROMPT); toast.ok('نُسخ البرومبت') } catch { setHelp(true) } }
+  const preview = useMemo(() => (res ? buildMaterialDoc(res.content as Material['content'], { key: true, version: 'A', interactive: false, preview: true }) : ''), [res])
+  const save = async () => {
+    if (!res || !classId || !subjectId || !cls?.gradeLevel) return
+    setBusy(true)
+    try { setSaved(await materialsApi.importContent({ classId, subjectId, gradeLevel: cls.gradeLevel, content: res.content })) }
+    catch (e) { toast.fail(e) } finally { setBusy(false) }
+  }
+  const reset = () => { setText(''); setRes(null); setSaved(null); setErr('') }
+  return (
+    <>
+      <PageHeader title="الصق امتحانًا" subtitle="جهّز الامتحان في Claude أو ChatGPT، الصقه هنا، فيصل للطلاب على الآيباد ويُصحَّح تلقائيًا." icon={FileText} />
+      <LiveOnly>
+        {loader.loading ? <LoadingState rows={3} height={110} /> : loader.error ? <ErrorMessage message={loader.error} onRetry={loader.reload} /> : (
+          <div className="mg-paste">
+            <Panel title="١. الصق الامتحان">
+              <div className="chips" style={{ marginBottom: 10 }}>
+                <button type="button" className="btn btn-primary" onClick={pasteNow}>📋 الصق من الحافظة</button>
+                {text && <button type="button" className="btn btn-ghost" onClick={reset}>مسح</button>}
+                <button type="button" className="btn btn-ghost" onClick={() => setHelp((x) => !x)}>{help ? 'إخفاء الشرح' : 'كيف أجهّز الامتحان؟'}</button>
+              </div>
+              {help && (
+                <Notice tone="info">
+                  <div style={{ lineHeight: 1.9 }}>
+                    اعمل الامتحان في Claude أو ChatGPT كما تريد. في آخر المحادثة الصق «برومبت الصيغة» واكتب تحته: «حوّل الامتحان الذي عملناه إلى هذه الصيغة دون تغيير الأسئلة». انسخ الرد وارجع هنا.
+                    <div className="chips" style={{ marginTop: 8 }}><button type="button" className="btn btn-soft" onClick={copyPrompt}>انسخ برومبت الصيغة</button></div>
+                    <textarea className="input" readOnly rows={6} value={CLAUDE_PROMPT} style={{ marginTop: 8, fontSize: 12 }} onFocus={(e) => e.target.select()} />
+                  </div>
+                </Notice>
+              )}
+              <textarea className="input" rows={7} dir="auto" placeholder="أو الصق هنا يدويًا: النص الذي يبدأ بـ { وينتهي بـ }" value={text} onChange={(e) => check(e.target.value)} style={{ resize: 'vertical', fontFamily: 'monospace', fontSize: 13 }} />
+              {err && <div style={{ marginTop: 10 }}><Notice tone="warn">{err}</Notice></div>}
+            </Panel>
+
+            {res && !saved && (
+              <>
+                <Panel title="٢. تأكّد من الامتحان">
+                  <div className="mg-paste-sum">
+                    <div><small>العنوان</small><b>{res.content.title}</b></div>
+                    <div><small>الأسئلة</small><b>{num(res.count)}</b></div>
+                    <div><small>العلامة</small><b>{num(res.total)}</b></div>
+                    <div><small>النوع</small><b>{KIND_LABEL[res.content.kind as MaterialKind] ?? res.content.kind}{res.content.passage ? ' + نص قراءة' : ''}</b></div>
+                  </div>
+                  {res.warnings.length > 0 && <Notice tone="warn"><ul style={{ margin: 0, paddingInlineStart: 18 }}>{res.warnings.map((w, i) => <li key={i}>{w}</li>)}</ul></Notice>}
+                  <div className="chips" style={{ marginTop: 10 }}><button type="button" className="btn btn-soft" onClick={() => setView((x) => !x)}>{view ? 'إخفاء المعاينة' : 'معاينة مع الإجابات'}</button></div>
+                  {view && <iframe className="mg-frame" title="معاينة" srcDoc={preview} sandbox="allow-scripts" style={{ marginTop: 10 }} />}
+                </Panel>
+                <Panel title="٣. لأي صف؟">
+                  <div className="mg-paste-pick">
+                    <SelectField id="pp-c" label="الصف" placeholder="اختر الصف" value={classId ?? ''} onChange={(e) => { setClassId(Number(e.target.value) || null); setSubjectId(null) }}
+                      options={classes.map((c) => ({ value: String(c.id), label: c.name }))} />
+                    <SelectField id="pp-s" label="المادة" placeholder={classId ? 'اختر المادة' : 'اختر الصف أولًا'} value={subjectId ?? ''} disabled={!classId} onChange={(e) => setSubjectId(Number(e.target.value) || null)}
+                      options={subjects.map((s) => ({ value: String(s.id), label: s.name }))} />
+                  </div>
+                  {cls && cls.gradeLevel == null && <Notice tone="warn">لم يُحدَّد مستوى هذا الصف في إعدادات نظام بنان.</Notice>}
+                  <button type="button" className="btn btn-primary" style={{ marginTop: 12 }} disabled={busy || !classId || !subjectId || cls?.gradeLevel == null} onClick={save}>
+                    <Send size={17} /> {busy ? 'جارٍ الحفظ…' : 'احفظ وأرسل للطلاب'}
+                  </button>
+                </Panel>
+              </>
+            )}
+
+            {saved && (
+              <>
+                <Notice tone="ok">حُفظ «{saved.title}». حدّد الآن موعد المهمة وأرسلها، فتظهر للطلاب على الآيباد في «مهامي».</Notice>
+                <div className="chips"><button type="button" className="btn btn-ghost" onClick={reset}>الصق امتحانًا آخر</button></div>
+                <SendToStudents material={{ id: saved.id, title: saved.title, kind: saved.kind, classId: saved.classId, subjectId: saved.subjectId, content: saved.content }} onClose={reset} />
+              </>
+            )}
+          </div>
+        )}
+      </LiveOnly>
+      {toast.node}
+    </>
+  )
+}
