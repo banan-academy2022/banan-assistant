@@ -111,6 +111,17 @@ Deno.serve(async (req) => {
       })
     }
 
+    if (b.action === 'ping') { // أثناء الحل: آخر موعد (قد تغيّره المعلمة)، وإن أُغلقت المهمة نصحّح ما وصل
+      if (sub?.submitted_at) return json(result(sub))
+      if (!isOpen) {
+        if (!sub) throw new UserError('انتهى وقت هذه المهمة.')
+        const recent = endsAt != null && now - endsAt < 3 * 60_000 || a.status === 'closed' && now - Date.parse(a.closes_at ?? a.opens_at) < 3 * 60_000
+        const answers = recent && typeof b.answers === 'object' && b.answers ? b.answers : sub.answers ?? {}
+        return json(result(await finalize(answers)))
+      }
+      return json({ done: false, closesAt: endsAt != null ? new Date(endsAt).toISOString() : null })
+    }
+
     if (b.action === 'save') { // حفظ مؤقت أثناء الحل حتى لا تضيع الإجابات
       if (!isOpen || sub?.submitted_at) return json({ ok: false })
       const answers = typeof b.answers === 'object' && b.answers ? b.answers : {}

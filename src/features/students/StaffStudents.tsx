@@ -200,6 +200,7 @@ function Results({ a, d, onBack }: { a: Assignment; d: AcademicData; onBack: () 
   const [content, setContent] = useState<Record<string, unknown> | null>(null)
   const [cur, setCur] = useState(a)
   const [del, setDel] = useState(false)
+  const [timeDlg, setTimeDlg] = useState(false)
   const [view, setView] = useState<'students' | 'questions' | 'skills'>('students')
   const [prof, setProf] = useState<number | null>(null)
   const [focus, setFocus] = useState<number | null>(null)
@@ -216,8 +217,9 @@ function Results({ a, d, onBack }: { a: Assignment; d: AcademicData; onBack: () 
   const qs = useMemo(() => (content ? toQuestions(content) : []), [content])
   // من انتهت مدته الشخصية ولم يسلّم: نصحّح ما حفظه تلقائيًا حتى تكتمل النتائج دون انتظار عودته
   useEffect(() => {
-    if (!subs || !qs.length || !canEdit || cur.timeLimit == null) return
-    const late = subs.filter((s) => !s.submittedAt && Date.now() > Date.parse(s.startedAt) + cur.timeLimit! * 60000 + 120000)
+    if (!subs || !qs.length || !canEdit) return
+    const closedAt = cur.status === 'closed' ? Date.parse(cur.closesAt ?? '') || Date.now() : cur.closesAt ? Date.parse(cur.closesAt) : Infinity
+    const late = subs.filter((s) => !s.submittedAt && (Date.now() > closedAt + 180000 || (cur.timeLimit != null && Date.now() > Date.parse(s.startedAt) + cur.timeLimit * 60000 + 120000)))
     if (!late.length) return
     Promise.all(late.map((s) => { const g = grade(qs, s.answers ?? {}); return assignApi.finalize(a.id, s.studentId, { answers: s.answers ?? {}, score: g.score, max_score: g.max, needs_review: g.review, detail: g.detail }) }))
       .then(load).catch(() => {})
@@ -242,12 +244,13 @@ function Results({ a, d, onBack }: { a: Assignment; d: AcademicData; onBack: () 
           <StatusBadge tone={st.tone}>{st.label}</StatusBadge>
           <span className="muted">{cur.mode === 'live' ? 'في الحصة' : 'مهمة'} · يُغلق {fmt(cur.closesAt)}{cur.timeLimit ? ` · ${num(cur.timeLimit)} دقيقة لكل طالب` : ''}</span>
           {canEdit && (st.id === 'open'
-            ? <button type="button" className="btn btn-soft btn-sm" onClick={async () => { await assignApi.setStatus(a.id, 'closed'); setCur({ ...cur, status: 'closed', closesAt: new Date().toISOString() }) }}><XCircle size={16} /> إنهاء الآن</button>
+            ? <button type="button" className="btn btn-soft btn-sm" onClick={async () => { await assignApi.setStatus(a.id, 'closed'); setCur({ ...cur, status: 'closed', closesAt: new Date().toISOString() }) }}><XCircle size={16} /> سكّر الامتحان الآن</button>
             : <button type="button" className="btn btn-soft btn-sm" onClick={async () => { await assignApi.setStatus(a.id, 'open'); setCur({ ...cur, status: 'open', closesAt: null }) }}><RefreshCw size={16} /> إعادة فتح</button>)}
           {canEdit
             ? <button type="button" className={'btn btn-sm ' + (cur.showResults ? 'btn-soft' : 'btn-primary')} onClick={async () => { await assignApi.setShow(a.id, !cur.showResults); setCur({ ...cur, showResults: !cur.showResults }) }}>
                 {cur.showResults ? <><EyeOff size={16} /> أخفِ العلامة عن الطلاب</> : <><Eye size={16} /> أظهر العلامة للطلاب</>}</button>
             : <span className="muted">{cur.showResults ? 'العلامة ظاهرة للطلاب' : 'العلامة مخفية عن الطلاب'}</span>}
+          {canEdit && <button type="button" className="btn btn-soft btn-sm" onClick={() => setTimeDlg(true)}><Clock size={16} /> تعديل الوقت</button>}
           {canEdit && <button type="button" className="btn btn-sm btn-danger-soft" onClick={() => setDel(true)}><Trash2 size={16} /> حذف المهمة</button>}
         </div>
       </div>
@@ -298,6 +301,7 @@ function Results({ a, d, onBack }: { a: Assignment; d: AcademicData; onBack: () 
       )}
       {prof != null && <StudentProfile name={name(prof)} m={agg.per.get(prof)} onClose={() => setProf(null)} />}
       {focus != null && byStudent.get(focus) && <StudentAnswers name={name(focus)} sub={byStudent.get(focus)!} qs={qs} onClose={() => setFocus(null)} />}
+      {timeDlg && <TimeDialog cur={cur} onClose={() => setTimeDlg(false)} onSaved={(p) => { setCur({ ...cur, ...p, ...(!p.closesAt || Date.parse(p.closesAt) > Date.now() ? { status: 'open' as const } : {}) }); setTimeDlg(false); toast.ok('عُدّل الوقت، ويصل للطلاب خلال ثوانٍ') }} />}
       <ConfirmDialog open={del} title="حذف المهمة" danger confirmLabel="حذف" message="ستختفي المهمة من أجهزة الطلاب فورًا، وتُحذف كل تسليماتهم وعلاماتهم فيها نهائيًا. الامتحان نفسه يبقى محفوظًا في المواد." onClose={() => setDel(false)}
         onConfirm={async () => { try { await assignApi.remove(a.id); onBack() } catch (e) { toast.fail(e) } }} />
       {toast.node}
@@ -413,6 +417,47 @@ function CredCards({ creds, onClose }: { creds: Credential[]; onClose: () => voi
         ))}
         {ok.length > 0 && <button type="button" className="btn btn-primary" onClick={print}><Printer size={18} /> اطبع البطاقات</button>}
       </div>
+    </Dialog>
+  )
+}
+
+/* تعديل الوقت أثناء الامتحان */
+function TimeDialog({ cur, onClose, onSaved }: { cur: Assignment; onClose: () => void; onSaved: (p: { closesAt: string | null; timeLimit: number | null }) => void }) {
+  const toast = useToast()
+  const base = cur.status === 'open' && cur.closesAt && Date.parse(cur.closesAt) > Date.now() ? Date.parse(cur.closesAt) : Date.now()
+  const [closes, setCloses] = useState(cur.closesAt && cur.status === 'open' ? localInput(new Date(cur.closesAt)) : localInput(new Date(Date.now() + 15 * 60000)))
+  const [noEnd, setNoEnd] = useState(!cur.closesAt && cur.status === 'open')
+  const [limit, setLimit] = useState(cur.timeLimit ? String(cur.timeLimit) : '')
+  const [busy, setBusy] = useState(false)
+  const add = (m: number) => { setNoEnd(false); setCloses(localInput(new Date(base + m * 60000))); if (limit) setLimit(String(Number(limit) + m)) }
+  const save = async () => {
+    const p = { closesAt: noEnd ? null : new Date(closes).toISOString(), timeLimit: Number(limit) > 0 ? Math.min(300, Math.round(Number(limit))) : null }
+    setBusy(true)
+    try { await assignApi.setTime(cur.id, p); onSaved(p) } catch (e) { toast.fail(e) } finally { setBusy(false) }
+  }
+  return (
+    <Dialog open title="تعديل وقت الامتحان" onClose={onClose}>
+      <div style={{ display: 'grid', gap: 14 }}>
+        <div>
+          <b>تمديد سريع</b>
+          <div className="chips" style={{ marginTop: 8 }}>
+            {[5, 10, 15, 30].map((m) => <button key={m} type="button" className="btn btn-soft btn-sm" onClick={() => add(m)}>+ {num(m)} دقائق</button>)}
+          </div>
+        </div>
+        <div className="field">
+          <label htmlFor="td-c">يُغلق الامتحان في</label>
+          <input id="td-c" className="input" type="datetime-local" value={closes} disabled={noEnd} onChange={(e) => setCloses(e.target.value)} />
+          <Checkbox checked={noEnd} onChange={setNoEnd} label="بلا موعد إغلاق" />
+        </div>
+        <div className="field">
+          <label htmlFor="td-l">مدة كل طالب من لحظة فتحه الامتحان (دقائق)</label>
+          <input id="td-l" className="input" type="number" min={1} max={300} inputMode="numeric" placeholder="بلا حدّ" value={limit} onChange={(e) => setLimit(e.target.value)} />
+        </div>
+        <small className="muted">يصل التعديل لأجهزة الطلاب خلال ١٥ ثانية دون أن يفقدوا إجاباتهم.{cur.status === 'closed' ? ' تمديد امتحان مغلق يعيد فتحه.' : ''}</small>
+        <div className="chips"><button type="button" className="btn btn-primary" disabled={busy} onClick={save}>{busy ? 'جارٍ الحفظ…' : 'احفظ الوقت'}</button>
+          <button type="button" className="btn btn-ghost" onClick={onClose}>إلغاء</button></div>
+      </div>
+      {toast.node}
     </Dialog>
   )
 }

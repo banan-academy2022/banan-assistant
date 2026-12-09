@@ -155,6 +155,22 @@ function Player({ item, young, onExit }: { item: Item; young: boolean; onExit: (
     setBusy(true)
     try { const r = await api<Result>({ action: 'submit', assignmentId: item.id, answers: ans }); SND.win(); setData(r) } catch (e) { setErr(e instanceof Error ? e.message : String(e)) } finally { setBusy(false) }
   }, [ans, busy, item.id])
+  // كل ١٥ ثانية: نتحقق من آخر موعد (قد تمدّده المعلمة أو تُنهي الامتحان أو تحذفه)
+  const ansRef = useRef(ans); ansRef.current = ans
+  const playing = !!data && !data.done
+  useEffect(() => {
+    if (!playing) return
+    const t = setInterval(() => {
+      if (document.hidden) return
+      api<{ done: false; closesAt: string | null } | Result>({ action: 'ping', assignmentId: item.id, answers: ansRef.current })
+        .then((r) => {
+          if (r.done) { setData(r); return }
+          setData((d) => (d && !d.done && d.closesAt !== r.closesAt ? { ...d, closesAt: r.closesAt } : d))
+        })
+        .catch((e) => { if (/غير متاحة|غير موجودة/.test(String(e?.message))) setErr('أُلغيت هذه المهمة من المعلم.') })
+    }, 15000)
+    return () => clearInterval(t)
+  }, [playing, item.id])
   // عدّاد الوقت والتسليم التلقائي عند انتهائه
   useEffect(() => {
     if (!data || data.done || !data.closesAt) return

@@ -85,6 +85,11 @@ export const assignApi = {
   async setStatus(id: number, status: 'open' | 'closed') {
     await q(sb().from('assignments').update({ status, ...(status === 'closed' ? { closes_at: new Date().toISOString() } : { closes_at: null }) }).eq('id', id).select('id').single())
   },
+  /** تعديل الوقت أثناء الامتحان: موعد الإغلاق والمدة لكل طالب؛ تمديد مهمة مغلقة يعيد فتحها */
+  async setTime(id: number, p: { closesAt: string | null; timeLimit: number | null }) {
+    const open = !p.closesAt || Date.parse(p.closesAt) > Date.now()
+    await q(sb().from('assignments').update({ closes_at: p.closesAt, time_limit_min: p.timeLimit, ...(open ? { status: 'open' } : {}) }).eq('id', id).select('id').single())
+  },
   async setShow(id: number, show: boolean) {
     await q(sb().from('assignments').update({ show_results: show }).eq('id', id).select('id').single())
   },
