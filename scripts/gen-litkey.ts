@@ -16,10 +16,10 @@ for (const p of SPEED) { COUNT[p.id] = p.q.length; p.q.forEach((q, i) => { K[`${
 for (const s of SPELL) { COUNT[s.id] = s.items.length; for (const it of s.items) K[it.id] = it.t === 'choose' ? E(it.o[0]) : it.t === 'write' ? 's:' + H(strip(it.a)) : it.x }
 for (const x of [...XSETS, ...VOCAB]) { COUNT[x.id] = x.items.length; for (const it of x.items) K[it.id] = it.t === 'mcq' ? E(it.o[0]) : it.t === 'odd' ? it.x : A(it.t === 'order' ? it.s : it.a) }
 // 🧭 رحلة المهارات: JP عدد أسئلة كلّ درجة، JL عدد درجات كلّ مهارة
-const JP: Record<string, number> = {}, JL: Record<string, number> = {}
-for (const sk of JSKILLS) { JL[sk.id] = sk.levels.length; for (const l of sk.levels) { JP[`${sk.id}${l.n}`] = l.items.length; for (const it of l.items) K[it.id] = it.t === 'odd' ? it.x : it.t === 'order' ? A(it.s) : E(it.o[0]) } }
+const JP: Record<string, number> = {}, JL: Record<string, number> = {}, JT: Record<string, Record<number, string>> = {}
+for (const sk of JSKILLS) { JL[sk.id] = sk.levels.length; if (sk.tasks) JT[sk.id] = sk.tasks; for (const l of sk.levels) { JP[`${sk.id}${l.n}`] = l.items.length; for (const it of l.items) K[it.id] = it.t === 'odd' ? it.x : it.t === 'order' ? A(it.s) : it.t === 'gap' ? A(it.a) : E(it.o[0]) } }
 const TEXT = Object.fromEntries(SPEED.map((p) => [p.id, p.text]))
 // يُنشر مع الموقع (public/litkey.json) وتقرؤه دالة الخادم lit وتحفظه مؤقتًا؛ فتعديل المحتوى لا يحتاج إعادة نشر الدالة.
-const out = JSON.stringify({ v: Date.now(), K, COUNT, SKILL, SPEED_TEXT: TEXT, WRITE_IDS: [...STEPS.map((s) => s.id), ...PROMPTS.map((p) => p.id)], STEP_IDS: STEPS.map((s) => s.id), PRACT: Object.fromEntries(STEPS.map((s) => [s.id, s.practice])), REQ: PROMPT_REQ, MS: MASTER_STARS, MM: MASTER_MARK, J: { P: JP, L: JL, n: JPRACT, t: JTEST, pp: JPRACT_PASS, tp: JTEST_PASS, box: JBOX_DAYS } })
+const out = JSON.stringify({ v: Date.now(), K, COUNT, SKILL, SPEED_TEXT: TEXT, WRITE_IDS: [...STEPS.map((s) => s.id), ...PROMPTS.map((p) => p.id)], STEP_IDS: STEPS.map((s) => s.id), PRACT: Object.fromEntries(STEPS.map((s) => [s.id, s.practice])), REQ: PROMPT_REQ, MS: MASTER_STARS, MM: MASTER_MARK, J: { P: JP, L: JL, n: JPRACT, t: JTEST, pp: JPRACT_PASS, tp: JTEST_PASS, box: JBOX_DAYS, T: JT } })
 writeFileSync('public/litkey.json', out)
 console.log('public/litkey.json', out.length)

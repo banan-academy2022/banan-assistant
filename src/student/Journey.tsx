@@ -5,18 +5,30 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { JSKILLS, JPRACT, JTEST, JPRACT_PASS, jFind, judgeJ } from '../features/lit/journey'
 import type { JItemId, JLevel } from '../features/lit/journey'
+import { STEPS } from '../features/lit/bank'
 import type { XItemId } from '../features/lit/bank'
 import { N } from './core'
 import { shuffle } from './Spelling'
-import { QBar, REV, S, TM, XQ, call, dur, resetT0, useCountdown } from './Lit'
+import { Model, QBar, REV, S, TM, XQ, call, dur, resetT0, useCountdown } from './Lit'
 
-export interface JSkillState { lv: number; placed: boolean; best: Record<string, number>; ups?: { n: number; at: string }[] }
-export interface JState { c?: JSkillState; bank?: Record<string, { b: number; due: string }>; days?: Record<string, number> }
-interface JRes { lv: number; placed: boolean; up: boolean; passed: boolean; kind: string; n: number; hidden?: boolean; correct: number; total: number; pct: number | null; res: { id: string; ok: boolean }[] }
+export interface JSkillState { lv: number; placed: boolean; best: Record<string, number>; tp?: Record<string, boolean>; ups?: { n: number; at: string }[] }
+export interface JState { c?: JSkillState; w?: JSkillState; bank?: Record<string, { b: number; due: string }>; days?: Record<string, number> }
+interface JWr { prompt_id: string; status: string; pass?: boolean }
+interface JRes { tp?: boolean; lv: number; placed: boolean; up: boolean; passed: boolean; kind: string; n: number; hidden?: boolean; correct: number; total: number; pct: number | null; res: { id: string; ok: boolean }[] }
 type Mode = 'place' | 'practice' | 'test' | 'review'
 type V = { k: 'map' } | { k: 'lesson'; n: number } | { k: 'play'; mode: Mode; n: number; items: JItemId[] } | { k: 'res'; r: JRes; items: JItemId[]; given: Record<string, unknown> }
 
-const SK = JSKILLS[0]
+let SK = JSKILLS[0]
+let SKID: 'c' | 'w' = 'c'
+const HEAD = { c: { t: '📖 فهم المقروء خطوة بخطوة', s: 'أفهم ما أقرأ… درجة درجة', done: 'أنت قارئ ماهر. تابع بنصوص التحدّي لتبقى في القمّة.' }, w: { t: '✍️ التعبير خطوة بخطوة', s: 'من الجملة التامّة إلى المقالة المقنعة', done: 'صرت كاتبًا! تابع في ورشة الكتابة الحرّة.' } }
+/** حالة مهمّة الكتابة لدرجة من درجات التعبير */
+export function taskState(n: number, ws: JWr[], st: JSkillState) {
+  const id = SK.tasks?.[n]; if (!id) return null
+  const mine = ws.filter((w) => w.prompt_id === id), last = mine[0]
+  const pass = mine.some((w) => w.pass), pending = last?.status === 'new'
+  const open = !!st.tp?.[n] || n < st.lv
+  return { id, pass, pending, open, rewrite: !!last && !pass && !pending, label: pass ? '🏅 أتقنت الكتابة' : pending ? '⏳ كتابتك عند معلّمتك للتصحيح' : last ? '✏️ أعد الكتابة بعد ملاحظات معلّمتك' : open ? '✍️ اكتب مهمّة الدرجة' : '🔒 تُفتح بعد اختبار الإتقان' }
+}
 const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Hebron' }).format(new Date())
 const pctTxt = (p: number) => `${N(p)}٪`
 const streakOf = (days: Record<string, number> = {}) => {
@@ -26,16 +38,17 @@ const streakOf = (days: Record<string, number> = {}) => {
   return n
 }
 
-export function Journey({ jr, blocked, reload, onBack, onChallenge }: { jr: JState; blocked: boolean; reload: () => Promise<void> | void; onBack: () => void; onChallenge?: () => void }) {
-  const [v, setV] = useState<V>({ k: 'map' })
-  const st: JSkillState = jr.c ?? { lv: 1, placed: false, best: {} }
+export function Journey({ skill = 'c', jr, writings = [], start, blocked, reload, onBack, onChallenge, onWrite }: { skill?: 'c' | 'w'; jr: JState; writings?: JWr[]; start?: number; blocked: boolean; reload: () => Promise<void> | void; onBack: () => void; onChallenge?: () => void; onWrite?: (n: number) => void }) {
+  SK = JSKILLS.find((x) => x.id === skill)!; SKID = skill
+  const [v, setV] = useState<V>(start ? { k: 'lesson', n: start } : { k: 'map' })
+  const st: JSkillState = jr[skill] ?? { lv: 1, placed: false, best: {} }
   const go = (x: V) => { S.key(); resetT0(); window.scrollTo({ top: 0 }); setV(x) }
-  const due = Object.entries(jr.bank ?? {}).filter(([, c]) => c.due <= today()).map(([id]) => jFind(id)).filter(Boolean) as JItemId[]
+  const due = Object.entries(jr.bank ?? {}).filter(([id, c]) => id.startsWith(`j${skill}`) && c.due <= today()).map(([id]) => jFind(id)).filter(Boolean) as JItemId[]
   const done = async (r: JRes, items: JItemId[], given: Record<string, unknown>) => { await reload(); setV({ k: 'res', r, items, given }) }
 
   if (v.k === 'play') return <Play mode={v.mode} n={v.n} items={v.items} onQuit={() => go(v.mode === 'place' || v.mode === 'review' ? { k: 'map' } : { k: 'lesson', n: v.n })} onDone={done} />
-  if (v.k === 'res') return <Result r={v.r} items={v.items} given={v.given} onMap={() => go({ k: 'map' })} onLesson={(n) => go({ k: 'lesson', n })} onTest={(n) => go({ k: 'play', mode: 'test', n, items: shuffle(SK.levels[n - 1].items).slice(0, JTEST) })} />
-  if (v.k === 'lesson') return <Lesson L={SK.levels[v.n - 1]} st={st} blocked={blocked} onBack={() => go({ k: 'map' })}
+  if (v.k === 'res') return <Result r={v.r} items={v.items} given={v.given} onWrite={onWrite} onMap={() => go({ k: 'map' })} onLesson={(n) => go({ k: 'lesson', n })} onTest={(n) => go({ k: 'play', mode: 'test', n, items: shuffle(SK.levels[n - 1].items).slice(0, JTEST) })} />
+  if (v.k === 'lesson') return <Lesson L={SK.levels[v.n - 1]} st={st} writings={writings} onWrite={onWrite} blocked={blocked} onBack={() => go({ k: 'map' })}
     onPlay={(mode) => go({ k: 'play', mode, n: v.n, items: shuffle(SK.levels[v.n - 1].items).slice(0, mode === 'test' ? JTEST : JPRACT) })} />
 
   // 🗺️ الخريطة
@@ -46,7 +59,7 @@ export function Journey({ jr, blocked, reload, onBack, onChallenge }: { jr: JSta
     <div className="lt jr">
       <header className="sl-top">
         <button type="button" className="sl-x" onClick={onBack}>→ رجوع</button>
-        <div className="sl-brand"><b>📖 فهم المقروء خطوة بخطوة</b><small>أفهم ما أقرأ… درجة درجة</small></div>
+        <div className="sl-brand"><b>{HEAD[skill].t}</b><small>{HEAD[skill].s}</small></div>
         {streak > 0 && <span className="sl-chip">🔥 {streak === 2 ? 'يومان' : `${N(streak)} ${streak > 2 && streak < 11 ? 'أيّام' : 'يوم'}`}</span>}
       </header>
       {blocked && <div className="lt-lock">🔒 <b>التدريب مغلق الآن</b> أو انتهى وقتك لليوم.</div>}
@@ -61,13 +74,13 @@ export function Journey({ jr, blocked, reload, onBack, onChallenge }: { jr: JSta
       ) : (
         <>
           <div className="jr-top">
-            <div className="jr-ring" style={{ ['--p' as string]: `${(Math.min(st.lv - 1, 8) / 8) * 100}%` }}><b>{N(Math.min(st.lv - 1, 8))}</b><small>من {N(8)}</small></div>
+            <div className="jr-ring" style={{ ['--p' as string]: `${(Math.min(st.lv - 1, SK.levels.length) / SK.levels.length) * 100}%` }}><b>{N(Math.min(st.lv - 1, SK.levels.length))}</b><small>من {N(SK.levels.length)}</small></div>
             <div className="jr-top-tx">
-              {finished ? <><b>🏆 أتممت درجات الفهم الثماني!</b><small>أنت قارئ ماهر. تابع بنصوص التحدّي لتبقى في القمّة.</small></>
+              {finished ? <><b>🏆 أتممت كلّ الدرجات!</b><small>{HEAD[skill].done}</small></>
                 : <><b>درجتك الآن: {SK.levels[st.lv - 1].icon} {SK.levels[st.lv - 1].title}</b><small>{SK.levels[st.lv - 1].goal}</small></>}
               <div className="jr-top-btns">
                 {!finished && <button type="button" className="sl-go sm" disabled={blocked} onClick={() => go({ k: 'lesson', n: st.lv })}>تابع درجتي ←</button>}
-                {finished && onChallenge && <button type="button" className="sl-go sm" onClick={onChallenge}>نصوص التحدّي ←</button>}
+                {finished && onChallenge && <button type="button" className="sl-go sm" onClick={onChallenge}>{skill === 'w' ? 'ورشة الكتابة الحرّة ←' : 'نصوص التحدّي ←'}</button>}
               </div>
             </div>
           </div>
@@ -83,7 +96,7 @@ export function Journey({ jr, blocked, reload, onBack, onChallenge }: { jr: JSta
                 <li key={l.n} className={s}>
                   <button type="button" disabled={s === 'lock' || blocked} onClick={() => go({ k: 'lesson', n: l.n })}>
                     <span className="jr-node">{s === 'done' ? '✓' : s === 'lock' ? '🔒' : l.icon}</span>
-                    <span className="jr-lt"><b>الدرجة {N(l.n)}: {l.title}</b><small>{s === 'cur' ? (st.best[l.n] ? `أفضل تدريب: ${pctTxt(st.best[l.n])}` : 'أنت هنا ✨') : s === 'done' ? 'أتقنتها 🏅' : l.goal}</small></span>
+                    <span className="jr-lt"><b>الدرجة {N(l.n)}: {l.title}</b><small>{s === 'cur' ? (st.tp?.[l.n] ? taskState(l.n, writings, st)?.label : st.best[l.n] ? `أفضل تدريب: ${pctTxt(st.best[l.n])}` : 'أنت هنا ✨') : s === 'done' ? 'أتقنتها 🏅' : l.goal}</small></span>
                   </button>
                 </li>
               )
@@ -96,10 +109,12 @@ export function Journey({ jr, blocked, reload, onBack, onChallenge }: { jr: JSta
 }
 
 /* ===== 📘 الدرس: الاستراتيجيّة + نموذج محلول بتفكير بصوت عالٍ ===== */
-function Lesson({ L, st, blocked, onBack, onPlay }: { L: JLevel; st: JSkillState; blocked: boolean; onBack: () => void; onPlay: (m: Mode) => void }) {
+function Lesson({ L, st, writings, blocked, onBack, onPlay, onWrite }: { L: JLevel; st: JSkillState; writings: JWr[]; blocked: boolean; onBack: () => void; onPlay: (m: Mode) => void; onWrite?: (n: number) => void }) {
   const [k, setK] = useState(0)
   const best = st.best[L.n] ?? 0, cur = L.n === st.lv
-  const testOpen = cur && best >= JPRACT_PASS
+  const tk = taskState(L.n, writings, st), tp = !!st.tp?.[L.n]
+  const testOpen = cur && best >= JPRACT_PASS && !tp
+  const step = SKID === 'w' ? STEPS[L.n - 1] : null
   const m = L.model
   const text = m.ev && m.text.includes(m.ev) && k >= m.think.length ? m.text.split(m.ev) : null
   return (
@@ -121,12 +136,26 @@ function Lesson({ L, st, blocked, onBack, onPlay }: { L: JLevel; st: JSkillState
           ? <button type="button" className="sl-go sm ghost" onClick={() => { S.key(); setK(k + 1) }}>{k === 0 ? 'كيف أفكّر؟ 🤔' : 'الخطوة التالية ←'}</button>
           : <div className="jr-ans">✔️ الجواب: <b>{m.a}</b></div>}
       </section>
+      {step && <section className="jr-card"><h3>📄 نموذج كامل ملوّن</h3><Model s={step} /></section>}
+      {tk && (
+        <section className="jr-card jr-stages">
+          <h3>🎯 طريقك لإتقان الدرجة</h3>
+          <ol>
+            <li className={best >= JPRACT_PASS || tp || !cur ? 'on' : ''}><i>١</i>تدريب {pctTxt(JPRACT_PASS)} فأكثر</li>
+            <li className={tp || !cur ? 'on' : ''}><i>٢</i>اختبار الإتقان {N(9)} من {N(10)}</li>
+            <li className={tk.pass ? 'on' : tk.pending ? 'wait' : ''}><i>٣</i>مهمّة كتابة تصحّحها معلّمتك ({N(7)} من {N(10)} فأكثر)</li>
+          </ol>
+          {tk.open && onWrite && !tk.pass && <button type="button" className="sl-go" disabled={blocked || tk.pending} onClick={() => onWrite(L.n)}>{tk.label}</button>}
+          {(!tk.open || tk.pass) && <p className="jr-rule">{tk.label}</p>}
+        </section>
+      )}
       <section className="jr-card jr-go">
         <div className="jr-go-row">
           <button type="button" className="sl-go" disabled={blocked} onClick={() => onPlay('practice')}>✍️ تدرّب ({N(JPRACT)} أسئلة)</button>
           {cur && <button type="button" className={'sl-go' + (testOpen ? ' gold' : ' ghost')} disabled={!testOpen || blocked} onClick={() => onPlay('test')}>🏅 اختبار الإتقان ({N(JTEST)})</button>}
         </div>
         <p className="jr-rule">{!cur ? 'أتقنت هذه الدرجة 🏅 تدرّب عليها متى شئت للمراجعة.'
+          : tp ? 'اجتزت اختبار الإتقان ✔️ بقيت مهمّة الكتابة.'
           : testOpen ? `أحسنت! وصلت ${pctTxt(best)} في التدريب. الاختبار ${N(JTEST)} أسئلة، وتنتقل إذا أجبت ${N(9)} منها صحيحة.`
           : `يُفتح اختبار الإتقان حين تصل إلى ${pctTxt(JPRACT_PASS)} في التدريب${best ? ` (أفضل نتيجة لك: ${pctTxt(best)})` : ''}.`}</p>
       </section>
@@ -147,7 +176,7 @@ function Play({ mode, n, items, onQuit, onDone }: { mode: Mode; n: number; items
   const place = mode === 'place', test = mode === 'test'
   const instant = REV.instant && !place && !test // في الاختبار وتحديد المستوى لا نكشف الصواب أثناء الحلّ
   const it = asked[i]
-  const lvl = jFind(it.id) ? Number(/^jc(\d+)/.exec(it.id)?.[1]) : 0
+  const lvl = jFind(it.id) ? Number(/^j[a-z](\d+)/.exec(it.id)?.[1]) : 0
   const check = (val: unknown) => {
     if (shown) return
     const j = judgeJ(it.id, val)!; setGiven((g) => ({ ...g, [it.id]: val })); setShown(j)
@@ -157,7 +186,7 @@ function Play({ mode, n, items, onQuit, onDone }: { mode: Mode; n: number; items
   const submit = async (list: JItemId[], g: Record<string, unknown>) => {
     setBusy(true)
     try {
-      const r = await call<JRes>({ action: 'journey', skill: 'c', kind: mode, level: n, dur: dur(), ans: list.map((y) => ({ id: y.id, given: g[y.id] ?? '' })) })
+      const r = await call<JRes>({ action: 'journey', skill: SKID, kind: mode, level: n, dur: dur(), ans: list.map((y) => ({ id: y.id, given: g[y.id] ?? '' })) })
       if (r.up || r.passed) S.up()
       onDone(r, list, g)
     } catch (e) { setErr(e instanceof Error ? e.message : String(e)); setBusy(false) }
@@ -203,7 +232,7 @@ function Play({ mode, n, items, onQuit, onDone }: { mode: Mode; n: number; items
 function JQ({ it, disabled, instant, onAnswer }: { it: JItemId; disabled: boolean; instant: boolean; onAnswer: (v: unknown) => void }) {
   const [pick, setPick] = useState<string | null>(null)
   const opts = useMemo(() => ('o' in it ? shuffle(it.o) : []), [it.id]) // eslint-disable-line react-hooks/exhaustive-deps
-  if (it.t === 'odd' || it.t === 'order') return <XQ it={it as unknown as XItemId} disabled={disabled} onAnswer={onAnswer} />
+  if (it.t === 'odd' || it.t === 'order' || it.t === 'gap') return <XQ it={it as unknown as XItemId} disabled={disabled} onAnswer={onAnswer} />
   return (
     <>
       {it.t === 'read' && <div className="jr-text">{it.s}</div>}
@@ -218,14 +247,15 @@ function JQ({ it, disabled, instant, onAnswer }: { it: JItemId; disabled: boolea
 }
 
 /* ===== 🏁 النتيجة ===== */
-function Result({ r, items, given, onMap, onLesson, onTest }: { r: JRes; items: JItemId[]; given: Record<string, unknown>; onMap: () => void; onLesson: (n: number) => void; onTest: (n: number) => void }) {
+function Result({ r, items, given, onMap, onLesson, onTest, onWrite }: { r: JRes; items: JItemId[]; given: Record<string, unknown>; onWrite?: (n: number) => void; onMap: () => void; onLesson: (n: number) => void; onTest: (n: number) => void }) {
   const wrong = r.hidden ? [] : items.filter((it) => r.res.find((x) => x.id === it.id && !x.ok))
   const L = SK.levels[Math.min(r.lv, SK.levels.length) - 1]
   let big = '💪', head = '', sub = ''
-  if (r.kind === 'place') { big = '🧭'; head = r.lv > SK.levels.length ? 'رائع! أتقنت كلّ الدرجات' : `ستبدأ من الدرجة ${N(r.lv)}: ${L.title}`; sub = 'هذه درجتك الحقيقيّة. سنبني منها خطوة خطوة حتّى تصبح قارئًا ماهرًا.' }
+  if (r.kind === 'place') { big = '🧭'; head = r.lv > SK.levels.length ? 'رائع! أتقنت كلّ الدرجات' : `ستبدأ من الدرجة ${N(r.lv)}: ${L.title}`; sub = `هذه درجتك الحقيقيّة. سنبني منها خطوة خطوة حتّى تصبح ${SKID === 'w' ? 'كاتبًا' : 'قارئًا'} ماهرًا.` }
   else if (r.kind === 'test') { big = r.passed ? '🎉' : '📚'; head = r.passed ? (r.lv > SK.levels.length ? 'أتممت كلّ الدرجات! 🏆' : `ارتقيت إلى الدرجة ${N(r.lv)}!`) : 'لم تصل إلى الإتقان بعد'; sub = r.passed ? 'أتقنت هذه المهارة بجدارة.' : `تحتاج ${N(9)} من ${N(10)}. ارجع إلى الدرس، وتدرّب حتّى تصل ${pctTxt(JPRACT_PASS)} ثمّ أعد الاختبار.` }
   else if (r.kind === 'practice') { big = r.passed ? '🎯' : '💪'; head = r.passed ? 'أحسنت! أنت جاهز لاختبار الإتقان' : 'تدرّب مرّة أخرى'; sub = r.passed ? `وصلت إلى ${pctTxt(JPRACT_PASS)} فأكثر.` : `هدفك ${pctTxt(JPRACT_PASS)} لتفتح اختبار الإتقان. راجع الاستراتيجيّة وحاول من جديد.` }
   else { big = r.passed ? '🌟' : '🔁'; head = r.passed ? 'ثبّتّ أخطاءك السابقة' : 'سنعود إليها غدًا'; sub = 'الأسئلة الصحيحة تعود بعد مدّة أطول حتّى تثبت، والخاطئة تعود غدًا.' }
+  if (r.kind === 'test' && r.passed && r.tp) { big = '🎉'; head = 'اجتزت اختبار الإتقان!'; sub = `بقيت الخطوة الأخيرة: اكتب مهمّة الدرجة، وحين تصحّحها معلّمتك بعلامة ${N(7)} من ${N(10)} فأكثر تنتقل إلى الدرجة التالية.` }
   return (
     <div className="lt jr">
       <div className={'sl-card jr-res' + (r.up ? ' party' : '')}>
@@ -242,7 +272,8 @@ function Result({ r, items, given, onMap, onLesson, onTest }: { r: JRes; items: 
         <div className="sl-btns">
           {r.kind === 'practice' && r.passed && r.n === r.lv && <button type="button" className="sl-go gold" onClick={() => onTest(r.n)}>🏅 ادخل اختبار الإتقان</button>}
           {r.kind === 'practice' && !r.passed && <button type="button" className="sl-go" onClick={() => onLesson(r.n)}>راجع الدرس وتدرّب</button>}
-          {(r.kind === 'place' || r.kind === 'test') && r.lv <= SK.levels.length && <button type="button" className="sl-go" onClick={() => onLesson(r.lv)}>ابدأ الدرجة {N(r.lv)} ←</button>}
+          {r.tp && onWrite && <button type="button" className="sl-go gold" onClick={() => onWrite(r.n)}>✍️ اكتب مهمّة الدرجة الآن</button>}
+          {(r.kind === 'place' || (r.kind === 'test' && !r.tp)) && r.lv <= SK.levels.length && <button type="button" className="sl-go" onClick={() => onLesson(r.lv)}>ابدأ الدرجة {N(r.lv)} ←</button>}
           <button type="button" className="sl-go ghost" onClick={onMap}>الخريطة</button>
         </div>
       </div>

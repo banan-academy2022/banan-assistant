@@ -11,7 +11,7 @@ const CORS = {
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 }
 class UserError extends Error {}
-interface Key { K: Record<string, string | number>; COUNT: Record<string, number>; SKILL: Record<string, string>; SPEED_TEXT: Record<string, string>; WRITE_IDS: string[]; STEP_IDS: string[]; PRACT: Record<string, string[]>; REQ: Record<string, string>; MS: number; MM: number; J: { P: Record<string, number>; L: Record<string, number>; n: number; t: number; pp: number; tp: number; box: number[] } }
+interface Key { K: Record<string, string | number>; COUNT: Record<string, number>; SKILL: Record<string, string>; SPEED_TEXT: Record<string, string>; WRITE_IDS: string[]; STEP_IDS: string[]; PRACT: Record<string, string[]>; REQ: Record<string, string>; MS: number; MM: number; J: { P: Record<string, number>; L: Record<string, number>; n: number; t: number; pp: number; tp: number; box: number[]; T?: Record<string, Record<string, string>> } }
 const KEY_URL = Deno.env.get('LIT_KEY_URL') ?? 'https://banan-academy2022.github.io/banan-assistant/litkey.json'
 let KEY: Key | null = null, keyAt = 0
 async function loadKey(): Promise<Key> {
@@ -85,6 +85,21 @@ Deno.serve(async (req) => {
       return data ?? { read: {}, skills: {}, spell: {}, ex: {}, steps: {}, speed: [], best_wpm: 0, day: {}, journey: {} }
     }
 
+    /** ✍️ الانتقال في درجات التعبير: اختبار الإتقان + مهمّة كتابة صحّحتها المعلّمة بعلامة الإتقان */
+    const promoteJ = (jr: Record<string, unknown>, pass: Set<string>) => {
+      let ch = false
+      for (const [sk, T] of Object.entries(KEYS.J?.T ?? {})) {
+        const st = jr[sk] as { lv: number; placed: boolean; tp?: Record<string, boolean>; ups?: unknown[] } | undefined
+        if (!st?.placed) continue
+        while (T[String(st.lv)] && st.tp?.[String(st.lv)] && pass.has(T[String(st.lv)])) { st.ups = [...(st.ups ?? []), { n: st.lv, at: new Date().toISOString() }].slice(-30); st.lv++; ch = true }
+      }
+      return ch
+    }
+    const passSet = async () => {
+      const { data } = await db.from('lit_writing').select('prompt_id').eq('student_id', sid).eq('status', 'reviewed').gte('mark', MM)
+      return new Set((data ?? []).map((x) => x.prompt_id as string))
+    }
+
     if (b.action === 'get') {
       const [cfg, p] = await Promise.all([cfgOf(), load()])
       const [{ data: ws }, { data: al }] = await Promise.all([
@@ -96,6 +111,12 @@ Deno.serve(async (req) => {
       const t = cfg.timing
       const time = { open: openNow(t), dailyLeft: t.daily ? Math.max(0, t.daily * 60 - used) : null, used }
       // إتقان الكتابة: علامة المعلّمة ٧ من ١٠ فأكثر. إن أخفت المعلّمة العلامات نُخفي الأرقام ونُبقي «أتقن/أعد الكتابة»
+      if (p.journey && KEYS.J?.T) {
+        const jr = JSON.parse(JSON.stringify(p.journey)) as Record<string, unknown>
+        if (promoteJ(jr, new Set((ws ?? []).filter((w) => w.status === 'reviewed' && Number(w.mark ?? 0) >= MM).map((w) => w.prompt_id as string)))) {
+          p.journey = jr; await db.from('lit_progress').update({ journey: jr }).eq('student_id', sid)
+        }
+      }
       const wsOut = (ws ?? []).map((w) => ({ ...w, pass: w.status === 'reviewed' && Number(w.mark ?? 0) >= MM, ...(cfg.reveal.marks ? {} : { mark: null, scores: null }) }))
       return json({ cfg, time, mm: MM, ms: MS, prog: { read: p.read, skills: p.skills, spell: p.spell, ex: p.ex, steps: p.steps, speed: p.speed, best: p.best_wpm, journey: p.journey ?? {} }, writings: wsOut, aloud: al ?? [] })
     }
@@ -170,7 +191,7 @@ Deno.serve(async (req) => {
       const today = hebronNow().date
       const addDays = (k: number) => new Date(Date.parse(today + 'T12:00:00Z') + k * 86400_000).toISOString().slice(0, 10)
       const p = await load()
-      type St = { lv: number; placed: boolean; best: Record<string, number>; ups: { n: number; at: string }[] }
+      type St = { lv: number; placed: boolean; best: Record<string, number>; tp?: Record<string, boolean>; ups: { n: number; at: string }[] }
       const jr = { ...((p.journey as Record<string, unknown>) ?? {}) } as Record<string, unknown> & { bank?: Record<string, { b: number; due: string }>; days?: Record<string, number>; hist?: unknown[] }
       const st: St = { lv: 1, placed: false, best: {}, ups: [], ...((jr[sk] as St) ?? {}) }
       const bank = { ...(jr.bank ?? {}) }
@@ -209,7 +230,13 @@ Deno.serve(async (req) => {
           if ((st.best[n] ?? 0) < J.pp) throw new UserError(`أتقن التدريب أوّلًا (${J.pp}٪ فأكثر) ثمّ ادخل الاختبار.`)
           if (total < Math.min(J.t, P)) throw new UserError('الاختبار غير مكتمل.')
           passed = pct >= J.tp
-          if (passed) { st.lv = n + 1; st.ups = [...(st.ups ?? []), { n, at: new Date().toISOString() }].slice(-30); up = true }
+          const task = J.T?.[sk]?.[String(n)]
+          if (passed && task) {
+            // درجات التعبير: الاختبار يفتح مهمّة الكتابة، والانتقال بعد تصحيحها بعلامة الإتقان
+            st.tp = { ...(st.tp ?? {}), [n]: true }
+            const tmp = { [sk]: st } as Record<string, unknown>
+            if (promoteJ(tmp, await passSet())) up = true
+          } else if (passed) { st.lv = n + 1; st.ups = [...(st.ups ?? []), { n, at: new Date().toISOString() }].slice(-30); up = true }
           else st.best = { ...st.best, [n]: 0 } // بحزم: من يرسب في الاختبار يعود إلى التدريب
         }
         wrongToBank()
@@ -229,7 +256,7 @@ Deno.serve(async (req) => {
       await db.from('lit_progress').upsert({ student_id: sid, journey: out, day: g.day, updated_at: new Date().toISOString() })
       try { await db.from('lit_sessions').insert({ student_id: sid, track: 'journey', item: `${sk}${n}:${kind}`, correct, total, stars: passed ? 1 : 0, wrong: ans.filter((a) => res.find((r) => r.id === String(a.id) && !r.ok)).map((a) => ({ id: a.id, given: typeof a.given === 'string' ? a.given.slice(0, 200) : a.given })) }) } catch { /* سجلّ اختياريّ */ }
       const rv = (await cfgOf()).reveal
-      const base = { lv: st.lv, placed: st.placed, up, passed, kind, n }
+      const base = { lv: st.lv, placed: st.placed, up, passed, kind, n, tp: kind === 'test' && passed && !up && !!J.T?.[sk]?.[String(n)] }
       if (!rv.score && kind !== 'place') return json({ ...base, hidden: true, res: [], correct: 0, total, pct: null })
       return json({ ...base, correct, total, pct, res })
     }
@@ -244,11 +271,16 @@ Deno.serve(async (req) => {
         const { data } = await db.from('lit_writing').select('mark').eq('student_id', sid).eq('prompt_id', sidOf).eq('status', 'reviewed').gte('mark', MM).limit(1)
         return !!data?.length
       }
-      if (step) {
+      const jw = (prog.journey as Record<string, { lv: number; placed: boolean; tp?: Record<string, boolean> }> | null)?.w
+      if (step && jw?.placed) {
+        // ✍️ التعبير خطوة بخطوة: مهمّة الدرجة تُفتح بعد اجتياز اختبار إتقانها
+        const n = STEP_IDS.indexOf(pid) + 1
+        if (!(n < jw.lv || jw.tp?.[String(n)])) throw new UserError('اجتز اختبار الإتقان في هذه الدرجة أوّلًا، ثمّ اكتب مهمّتها.')
+      } else if (step) {
         const ix = STEP_IDS.indexOf(pid)
         if (ix > 0 && !(await mastered(STEP_IDS[ix - 1]))) throw new UserError('أتقن الخطوة السابقة أوّلًا (علامة ٧ من ١٠ فأكثر من معلّمتك).')
         if (!(PRACT?.[pid] ?? []).every((x) => Number((prog.ex as Record<string, number>)?.[x] ?? 0) >= MS)) throw new UserError('أتقن تدريب هذه الخطوة أوّلًا (نجمتان على الأقلّ).')
-      } else if (REQ?.[pid] && !(await mastered(REQ[pid]))) throw new UserError('هذا الموضوع يُفتح بعد إتقان خطوته في طريق الكاتب.')
+      } else if (REQ?.[pid] && !(jw?.placed && jw.lv > STEP_IDS.indexOf(REQ[pid]) + 1) && !(await mastered(REQ[pid]))) throw new UserError('هذا الموضوع يُفتح بعد إتقان خطوته في طريق الكاتب.')
       const { data: pend } = await db.from('lit_writing').select('id').eq('student_id', sid).eq('prompt_id', pid).eq('status', 'new').limit(1)
       if (pend?.length) throw new UserError('كتابتك السابقة عند معلّمتك، انتظر تصحيحها ثمّ أكمل.')
       const blocks = (Array.isArray(b.blocks) ? b.blocks : []).slice(0, 8).map((x: unknown) => String(x ?? '').trim().slice(0, 1500))

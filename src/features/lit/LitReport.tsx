@@ -33,7 +33,7 @@ export function LitReport() {
   const [classId, setClassId] = useState<number | null>(null)
   const [cfg, setCfg] = useState<Cls>(DEF), [saved, setSaved] = useState<Cls>(DEF)
   const [rows, setRows] = useState<{ p: Prog[]; w: W[]; a: A[] } | null>(null)
-  const [tab, setTab] = useState<'inbox' | 'journey' | 'board' | 'skills' | 'cfg'>('inbox')
+  const [tab, setTab] = useState<'inbox' | 'journey' | 'wjourney' | 'board' | 'skills' | 'cfg'>('inbox')
   const [ver, setVer] = useState(0)
   const [ew, setEw] = useState<W | null>(null)
   const [ea, setEa] = useState<A | null>(null)
@@ -97,7 +97,7 @@ export function LitReport() {
       {classId == null ? <EmptyState icon={Trophy} title="اختر صفًّا" text="ستظهر الكتابات والتسجيلات بانتظار التصحيح، ولوحة الصفّ." />
         : !rows ? <LoadingState rows={4} /> : (
           <>
-            <Tabs tabs={[{ id: 'inbox' as const, label: '📥 للتصحيح', count: pendW.length + pendA.length }, { id: 'journey' as const, label: '🧭 درجات الفهم' }, { id: 'board' as const, label: '📊 لوحة الصفّ' }, { id: 'skills' as const, label: '🎯 مهارات الفهم' }, { id: 'cfg' as const, label: '⚙️ إعدادات الصفّ' }]} value={tab} onChange={setTab} />
+            <Tabs tabs={[{ id: 'inbox' as const, label: '📥 للتصحيح', count: pendW.length + pendA.length }, { id: 'journey' as const, label: '📖 درجات الفهم' }, { id: 'wjourney' as const, label: '✍️ درجات التعبير' }, { id: 'board' as const, label: '📊 لوحة الصفّ' }, { id: 'skills' as const, label: '🎯 مهارات الفهم' }, { id: 'cfg' as const, label: '⚙️ إعدادات الصفّ' }]} value={tab} onChange={setTab} />
             <div style={{ marginTop: 14 }}>
               {tab === 'inbox' && (
                 <div className="lsr-inbox">
@@ -128,6 +128,7 @@ export function LitReport() {
                 </div>
               )}
               {tab === 'journey' && <JourneyBoard rows={(rows?.p ?? []) as unknown as { student_id: number; journey?: Record<string, unknown> }[]} studs={studs.map((x) => ({ id: x.id, name: x.fullName }))} />}
+              {tab === 'wjourney' && <JourneyBoard skill="w" ws={(rows?.w ?? []) as unknown as { student_id: number; prompt_id: string; status: string; mark: number | null }[]} rows={(rows?.p ?? []) as unknown as { student_id: number; journey?: Record<string, unknown> }[]} studs={studs.map((x) => ({ id: x.id, name: x.fullName }))} />}
               {tab === 'board' && (
                 <div className="lsr-table-wrap">
                   <table className="lsr-table">
