@@ -11,7 +11,7 @@ const CORS = {
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 }
 class UserError extends Error {}
-interface Key { K: Record<string, string | number>; COUNT: Record<string, number>; SKILL: Record<string, string>; SPEED_TEXT: Record<string, string>; WRITE_IDS: string[]; STEP_IDS: string[]; PRACT: Record<string, string[]>; REQ: Record<string, string>; MS: number; MM: number }
+interface Key { K: Record<string, string | number>; COUNT: Record<string, number>; SKILL: Record<string, string>; SPEED_TEXT: Record<string, string>; WRITE_IDS: string[]; STEP_IDS: string[]; PRACT: Record<string, string[]>; REQ: Record<string, string>; MS: number; MM: number; J: { P: Record<string, number>; L: Record<string, number>; n: number; t: number; pp: number; tp: number; box: number[] } }
 const KEY_URL = Deno.env.get('LIT_KEY_URL') ?? 'https://banan-academy2022.github.io/banan-assistant/litkey.json'
 let KEY: Key | null = null, keyAt = 0
 async function loadKey(): Promise<Key> {
@@ -29,7 +29,7 @@ const strip = (s: string) => String(s ?? '').normalize('NFC').replace(/[\u064B-\
 /** الخادم يكتفي بالصحّ/الخطأ؛ الموقع يعرض الجواب الصحيح من بنكه */
 function judge(K: Key['K'], id: string, given: unknown): { ok: boolean } | null {
   const k = K[id]; if (k == null) return null
-  if (typeof k === 'number') return { ok: Number(given) === k }
+  if (typeof k === 'number') return { ok: given !== '' && given != null && Number(given) === k }
   const t = k.slice(0, 1), h = k.slice(2)
   if (t === 'e') return { ok: H(nf(given)) === h }
   if (t === 's') return { ok: H(strip(String(given ?? ''))) === h }
@@ -78,11 +78,11 @@ Deno.serve(async (req) => {
       const { data } = st.class_id ? await db.from('lit_class').select('device, grades, speed_target, tracks, ai_aloud, timing, reveal').eq('class_id', st.class_id).maybeSingle() : { data: null }
       const g = gradeOf(className)
       const grades = ((data?.grades as number[] | null)?.length ? data!.grades : g ? [g] : [5, 6, 7]) as number[]
-      return { device: data?.device ?? 'tablet', grades, grade: g ?? grades[grades.length - 1], target: Number(data?.speed_target ?? 100), tracks: (data?.tracks ?? ['read', 'speed', 'vocab', 'spell', 'write']) as string[], aiAloud: !!data?.ai_aloud, timing: (data?.timing ?? {}) as Timing, reveal: { instant: data?.reveal?.instant !== false, score: data?.reveal?.score !== false, marks: data?.reveal?.marks !== false } }
+      return { device: data?.device ?? 'tablet', grades, grade: g ?? grades[grades.length - 1], target: Number(data?.speed_target ?? 100), tracks: (data?.tracks ?? ['read', 'speed', 'vocab', 'spell', 'write']) as string[], aiAloud: !!data?.ai_aloud, timing: (data?.timing ?? {}) as Timing, junior: /ثالث|رابع/.test(className), reveal: { instant: data?.reveal?.instant !== false, score: data?.reveal?.score !== false, marks: data?.reveal?.marks !== false } }
     }
     const load = async () => {
       const { data } = await db.from('lit_progress').select('*').eq('student_id', sid).maybeSingle()
-      return data ?? { read: {}, skills: {}, spell: {}, ex: {}, steps: {}, speed: [], best_wpm: 0, day: {} }
+      return data ?? { read: {}, skills: {}, spell: {}, ex: {}, steps: {}, speed: [], best_wpm: 0, day: {}, journey: {} }
     }
 
     if (b.action === 'get') {
@@ -97,7 +97,7 @@ Deno.serve(async (req) => {
       const time = { open: openNow(t), dailyLeft: t.daily ? Math.max(0, t.daily * 60 - used) : null, used }
       // إتقان الكتابة: علامة المعلّمة ٧ من ١٠ فأكثر. إن أخفت المعلّمة العلامات نُخفي الأرقام ونُبقي «أتقن/أعد الكتابة»
       const wsOut = (ws ?? []).map((w) => ({ ...w, pass: w.status === 'reviewed' && Number(w.mark ?? 0) >= MM, ...(cfg.reveal.marks ? {} : { mark: null, scores: null }) }))
-      return json({ cfg, time, mm: MM, ms: MS, prog: { read: p.read, skills: p.skills, spell: p.spell, ex: p.ex, steps: p.steps, speed: p.speed, best: p.best_wpm }, writings: wsOut, aloud: al ?? [] })
+      return json({ cfg, time, mm: MM, ms: MS, prog: { read: p.read, skills: p.skills, spell: p.spell, ex: p.ex, steps: p.steps, speed: p.speed, best: p.best_wpm, journey: p.journey ?? {} }, writings: wsOut, aloud: al ?? [] })
     }
 
     /** قبل أيّ نشاط: أوقات الفتح والحدّ اليوميّ (مع سماح ١٥ دقيقة لإكمال ما بدأه)، ثمّ نضيف مدّته إلى رصيد اليوم */
@@ -160,6 +160,78 @@ Deno.serve(async (req) => {
       const rv = (await cfgOf()).reveal
       if (!rv.score) return json({ hidden: true, passed, res: [], correct: 0, total, stars: 0, wpm: null, secs, counted, best: 0 })
       return json({ correct, total, stars, passed, res, wpm, secs, counted, best: upd.best_wpm ?? p.best_wpm })
+    }
+
+    if (b.action === 'journey') {
+      // 🧭 رحلة المهارات: تحديد المستوى، تدريب الدرجة، اختبار الإتقان، مراجعة الأخطاء — الخادم يصحّح ويقرّر الانتقال
+      const g = await guard()
+      const J = KEYS.J, sk = String(b.skill ?? ''), kind = String(b.kind ?? '')
+      const L = J?.L?.[sk]; if (!L) throw new UserError('مهارة غير معروفة.')
+      const today = hebronNow().date
+      const addDays = (k: number) => new Date(Date.parse(today + 'T12:00:00Z') + k * 86400_000).toISOString().slice(0, 10)
+      const p = await load()
+      type St = { lv: number; placed: boolean; best: Record<string, number>; ups: { n: number; at: string }[] }
+      const jr = { ...((p.journey as Record<string, unknown>) ?? {}) } as Record<string, unknown> & { bank?: Record<string, { b: number; due: string }>; days?: Record<string, number>; hist?: unknown[] }
+      const st: St = { lv: 1, placed: false, best: {}, ups: [], ...((jr[sk] as St) ?? {}) }
+      const bank = { ...(jr.bank ?? {}) }
+      const ans = (Array.isArray(b.ans) ? b.ans : []).slice(0, 40) as { id: string; given: unknown }[]
+      const seen = new Set<string>(), res: { id: string; ok: boolean }[] = []
+      const okId = (id: string) => kind === 'review' ? !!bank[id] && bank[id].due <= today : new RegExp(`^j${sk}\\d+-\\d+$`).test(id)
+      for (const a of ans) {
+        const id = String(a.id); if (seen.has(id) || !okId(id)) continue
+        const j = judge(K, id, a.given); if (!j) continue
+        seen.add(id); res.push({ id, ...j })
+      }
+      const lvOf = (id: string) => Number(/^j[a-z](\d+)-/.exec(id)?.[1] ?? 0)
+      const wrongToBank = () => { for (const r of res) if (!r.ok) bank[r.id] = { b: 0, due: addDays(1) } }
+      let n = Number(b.level) || 0, passed = false, up = false
+      const correct = res.filter((r) => r.ok).length, total = res.length, pct = total ? Math.round((correct / total) * 100) : 0
+      if (kind === 'place') {
+        if (st.placed) throw new UserError('حُدّد مستواك في هذه المهارة من قبل.')
+        let lv = 1
+        while (lv <= L) {
+          const a0 = res.find((r) => r.id === `j${sk}${lv}-0`), a1 = res.find((r) => r.id === `j${sk}${lv}-1`)
+          if (a0?.ok && a1?.ok) lv++; else break
+        }
+        if (lv <= L && !res.some((r) => lvOf(r.id) === lv)) throw new UserError('اختبار تحديد المستوى غير مكتمل.')
+        st.lv = lv; st.placed = true; n = lv; passed = true
+      } else if (kind === 'practice' || kind === 'test') {
+        if (!st.placed) throw new UserError('أكمل اختبار تحديد المستوى أوّلًا.')
+        const P = J.P[`${sk}${n}`]
+        if (!P || n > Math.min(st.lv, L)) throw new UserError('هذه الدرجة لم تُفتح بعد.')
+        if (res.some((r) => lvOf(r.id) !== n)) throw new UserError('أسئلة من درجة أخرى.')
+        if (kind === 'practice') {
+          if (total < Math.min(J.n, P) - 2) throw new UserError('التدريب غير مكتمل.')
+          passed = pct >= J.pp
+          st.best = { ...st.best, [n]: Math.max(st.best[n] ?? 0, pct) }
+        } else {
+          if (n !== st.lv) throw new UserError('اختبار الإتقان لدرجتك الحاليّة فقط.')
+          if ((st.best[n] ?? 0) < J.pp) throw new UserError(`أتقن التدريب أوّلًا (${J.pp}٪ فأكثر) ثمّ ادخل الاختبار.`)
+          if (total < Math.min(J.t, P)) throw new UserError('الاختبار غير مكتمل.')
+          passed = pct >= J.tp
+          if (passed) { st.lv = n + 1; st.ups = [...(st.ups ?? []), { n, at: new Date().toISOString() }].slice(-30); up = true }
+          else st.best = { ...st.best, [n]: 0 } // بحزم: من يرسب في الاختبار يعود إلى التدريب
+        }
+        wrongToBank()
+      } else if (kind === 'review') {
+        if (!total) throw new UserError('لا أسئلة للمراجعة الآن.')
+        for (const r of res) {
+          const c = bank[r.id]; if (!c) continue
+          if (!r.ok) bank[r.id] = { b: 0, due: addDays(1) }
+          else if (c.b + 1 >= J.box.length) delete bank[r.id]
+          else bank[r.id] = { b: c.b + 1, due: addDays(J.box[c.b + 1]) }
+        }
+        passed = pct >= J.pp
+      } else throw new UserError('طلب غير معروف.')
+      const days = { ...(jr.days ?? {}), [today]: ((jr.days ?? {})[today] ?? 0) + total }
+      const keep = Object.keys(days).sort().slice(-60)
+      const out = { ...jr, [sk]: st, bank, days: Object.fromEntries(keep.map((k) => [k, days[k]])), hist: [...((jr.hist as unknown[]) ?? []), { k: kind, s: sk, n, c: correct, t: total, at: new Date().toISOString() }].slice(-60) }
+      await db.from('lit_progress').upsert({ student_id: sid, journey: out, day: g.day, updated_at: new Date().toISOString() })
+      try { await db.from('lit_sessions').insert({ student_id: sid, track: 'journey', item: `${sk}${n}:${kind}`, correct, total, stars: passed ? 1 : 0, wrong: ans.filter((a) => res.find((r) => r.id === String(a.id) && !r.ok)).map((a) => ({ id: a.id, given: typeof a.given === 'string' ? a.given.slice(0, 200) : a.given })) }) } catch { /* سجلّ اختياريّ */ }
+      const rv = (await cfgOf()).reveal
+      const base = { lv: st.lv, placed: st.placed, up, passed, kind, n }
+      if (!rv.score && kind !== 'place') return json({ ...base, hidden: true, res: [], correct: 0, total, pct: null })
+      return json({ ...base, correct, total, pct, res })
     }
 
     if (b.action === 'write') {

@@ -11,17 +11,19 @@ import {
 import type { Grade, Passage, Prompt, Skill, SpeedP, SpStage, WStep, XItemId, XSet } from '../features/lit/bank'
 import { DEVICE, N, sb, tone } from './core'
 import { Question, shuffle, speak } from './Spelling'
+import { Journey } from './Journey'
+import type { JState } from './Journey'
 import './spelling.css'
 import './lit.css'
 
-interface Cfg { device: string; grades: number[]; grade: number; target: number; tracks: string[]; aiAloud: boolean; timing?: Timing; reveal?: typeof REV }
+interface Cfg { junior?: boolean; device: string; grades: number[]; grade: number; target: number; tracks: string[]; aiAloud: boolean; timing?: Timing; reveal?: typeof REV }
 interface Writing { id: number; prompt_id: string; blocks: string[]; status: 'new' | 'reviewed' | 'redo'; pass?: boolean; scores: Record<string, number> | null; mark: number | null; feedback: string | null; words: number; created_at: string; reviewed_at: string | null }
 interface Aloud { id: number; passage_id: string; secs: number; status: string; wcpm: number | null; acc: number | null; note: string | null; created_at: string }
-interface Prog { read: Record<string, number>; skills: Record<string, [number, number]>; spell: Record<string, number>; ex: Record<string, number>; steps: Record<string, { sent?: boolean }>; speed: { id: string; wpm: number; acc: number; at: string }[]; best: number }
+interface Prog { journey?: JState; read: Record<string, number>; skills: Record<string, [number, number]>; spell: Record<string, number>; ex: Record<string, number>; steps: Record<string, { sent?: boolean }>; speed: { id: string; wpm: number; acc: number; at: string }[]; best: number }
 interface Data { cfg: Cfg; ms?: number; mm?: number; time?: { open: boolean; dailyLeft: number | null; used: number }; prog: Prog; writings: Writing[]; aloud: Aloud[] }
 interface Fin { hidden?: boolean; passed?: boolean; correct: number; total: number; stars: number; res: { id: string; ok: boolean; right: string }[]; wpm: number | null; secs: number | null; counted: boolean; best: number }
 
-async function call<T>(body: Record<string, unknown>): Promise<T> {
+export async function call<T>(body: Record<string, unknown>): Promise<T> {
   if (!sb) throw new Error('الموقع غير متصل.')
   const { data, error } = await sb.functions.invoke('lit', { body })
   if (error) {
@@ -34,7 +36,7 @@ async function call<T>(body: Record<string, unknown>): Promise<T> {
 }
 /** الخادم يعيد صحّ/خطأ فقط، والصواب نعرضه من البنك */
 const finish = (b: Record<string, unknown>) => call<Fin>({ ...b, dur: dur() }).then((r) => ({ ...r, res: r.res.map((x) => ({ ...x, right: x.right ?? judgeLit(x.id, null)?.right ?? '' })) }))
-const S = {
+export const S = {
   key: () => tone(700, 0.035, 0, 'sine'),
   ok: () => { tone(784, 0.09, 0, 'sine'); tone(1175, 0.12, 0.07, 'sine') },
   no: () => tone(196, 0.22, 0, 'square'),
@@ -45,15 +47,16 @@ const mmss = (s: number) => `${N(Math.floor(s / 60))}:${String(Math.floor(s % 60
 const isL = () => DEVICE === 'laptop'
 /* ===== ⏱️ التحكم بالوقت (من إعدادات الصفّ) ===== */
 interface Timing { read?: number; write?: number; silent?: number; aloud?: number; q?: { spell?: number; ex?: number; read?: number }; open?: { days: number[]; from: string; to: string } | null; daily?: number }
-let TM: Timing = {}
+export let TM: Timing = {}
 /** 👁️ ما يظهر للطالب (تحدّده المعلّمة)، وعتبات الإتقان */
-let REV = { instant: true, score: true, marks: true }
+export let REV = { instant: true, score: true, marks: true }
 let MS = 2, MM = 7
-let T0 = Date.now()
+export let T0 = Date.now()
+export const resetT0 = () => { T0 = Date.now() }
 /** مدّة النشاط الحاليّ بالثواني (تُحسب من الحدّ اليوميّ) */
-const dur = () => { const s = Math.round((Date.now() - T0) / 1000); T0 = Date.now(); return s }
+export const dur = () => { const s = Math.round((Date.now() - T0) / 1000); T0 = Date.now(); return s }
 /** عدّاد تنازليّ: total بالثواني (صفر = بلا حدّ)، ويُعاد عند تغيّر key، وينادي onEnd عند الصفر */
-function useCountdown(total: number | undefined, key: unknown, onEnd: () => void, run = true) {
+export function useCountdown(total: number | undefined, key: unknown, onEnd: () => void, run = true) {
   const [left, setLeft] = useState(total ?? 0)
   const end = useRef(onEnd); end.current = onEnd
   useEffect(() => {
@@ -68,7 +71,7 @@ function Clock({ left, total }: { left: number | null; total?: number }) {
   if (left == null || !total) return null
   return <span className={'lt-timer' + (left < Math.max(10, total * 0.2) ? ' low' : '')}>⏳ {mmss(Math.ceil(left))}</span>
 }
-function QBar({ left, total }: { left: number | null; total?: number }) {
+export function QBar({ left, total }: { left: number | null; total?: number }) {
   if (left == null || !total) return null
   return <div className={'lt-qbar' + (left < total * 0.3 ? ' low' : '')}><i style={{ width: `${(left / total) * 100}%` }} /><span>{N(Math.ceil(left))} ث</span></div>
 }
@@ -78,7 +81,7 @@ const draftKey = (id: string) => `lit-draft-${id}`
 type View =
   | { k: 'hub' } | { k: 'readList' } | { k: 'read'; p: Passage } | { k: 'speedList' } | { k: 'silent'; p: SpeedP } | { k: 'aloud'; p: SpeedP }
   | { k: 'spellList' } | { k: 'vocabList' } | { k: 'spell'; s: SpStage } | { k: 'path' } | { k: 'step'; s: WStep } | { k: 'ex'; x: XSet; back: View }
-  | { k: 'write'; s: WStep } | { k: 'freeList' } | { k: 'free'; p: Prompt } | { k: 'mine' }
+  | { k: 'journey' } | { k: 'write'; s: WStep } | { k: 'freeList' } | { k: 'free'; p: Prompt } | { k: 'mine' }
 
 export function Lit({ onExit }: { onExit: () => void }) {
   const [d, setD] = useState<Data | null>(null)
@@ -94,6 +97,7 @@ export function Lit({ onExit }: { onExit: () => void }) {
   const mine = <T extends { g: Grade }>(xs: T[]) => xs.filter((x) => g.includes(x.g))
   const back = (to: View = { k: 'hub' }) => () => { load(); setV(to) }
 
+  if (v.k === 'journey' || (d.cfg.junior && v.k === 'hub')) return <Journey jr={d.prog.journey ?? {}} blocked={!!d.time && (!d.time.open || d.time.dailyLeft === 0)} reload={load} onBack={d.cfg.junior ? onExit : back()} onChallenge={d.cfg.junior ? undefined : () => go({ k: 'readList' })} />
   if (v.k === 'read') return <ReadPlay p={v.p} onBack={back({ k: 'readList' })} />
   if (v.k === 'silent') return <Silent p={v.p} target={d.cfg.target} history={d.prog.speed} onBack={back({ k: 'speedList' })} />
   if (v.k === 'aloud') return <AloudRec p={v.p} ai={d.cfg.aiAloud} onBack={back({ k: 'speedList' })} />
@@ -139,6 +143,13 @@ export function Lit({ onExit }: { onExit: () => void }) {
         {closed && <div className="lt-lock">🔒 <b>الأنشطة مغلقة الآن.</b> تفتح: {openTxt}</div>}
         {dayDone && <div className="lt-lock">🌙 <b>انتهى وقت تدريبك لليوم ({N(TM.daily ?? 0)} دقيقة).</b> أحسنت! أكمل غدًا.</div>}
         {!blocked && T?.dailyLeft != null && <div className="lt-left">⏳ بقي لك اليوم <b>{N(Math.ceil(T.dailyLeft / 60))}</b> دقيقة من التدريب</div>}
+        <button type="button" className="lt-hero jr-heroBtn" disabled={blocked} onClick={() => go({ k: 'journey' })}>
+            <div className="lt-hero-ic">📖</div>
+            <div className="lt-hero-tx"><b>فهم المقروء خطوة بخطوة</b><small>٨ درجات: من «من؟ وماذا؟» حتّى الاستنتاج · تبدأ من درجتك</small>
+              <div className="lt-road">{Array.from({ length: 8 }, (_, k) => <i key={k} className={(P.journey?.c?.lv ?? 1) > k + 1 ? 'on' : (P.journey?.c?.lv ?? 1) === k + 1 && P.journey?.c?.placed ? 'cur' : ''} />)}</div>
+            </div>
+            <span className="lt-hero-n">{P.journey?.c?.placed ? `${N(Math.min(8, (P.journey.c.lv ?? 1) - 1))}/${N(8)}` : 'ابدأ'}</span>
+          </button>
         {on('write') && (
           <button type="button" className="lt-hero" disabled={blocked} onClick={() => go({ k: 'path' })}>
             <div className="lt-hero-ic">🧭</div>
@@ -741,7 +752,7 @@ function ExPlay({ x, onBack }: { x: XSet; onBack: () => void }) {
     </div>
   )
 }
-function XQ({ it, disabled, onAnswer }: { it: XItemId; disabled: boolean; onAnswer: (v: unknown) => void }) {
+export function XQ({ it, disabled, onAnswer }: { it: XItemId; disabled: boolean; onAnswer: (v: unknown) => void }) {
   const [pick, setPick] = useState<unknown>(null)
   const opts = useMemo(() => (it.t === 'mcq' ? shuffle(it.o) : []), [it.id]) // eslint-disable-line react-hooks/exhaustive-deps
   const pool = useMemo(() => (it.t === 'order' ? shuffle(it.s.map((s, k) => ({ s, k }))) : it.t === 'gap' ? shuffle(it.box.map((s, k) => ({ s, k }))) : []), [it.id]) // eslint-disable-line react-hooks/exhaustive-deps

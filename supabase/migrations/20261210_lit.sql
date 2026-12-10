@@ -100,3 +100,8 @@ alter table public.lit_progress add column if not exists day jsonb not null defa
 
 -- 👁️ ما يظهر للطالب: reveal = {instant: الصحّ/الخطأ بعد كلّ سؤال, score: العلامة والنجوم آخر الجولة, marks: علامات الكتابة} — الافتراضيّ إظهار الكلّ
 alter table public.lit_class add column if not exists reveal jsonb not null default '{}'::jsonb;
+
+-- 🧭 رحلة المهارات (lit_journey)
+alter table public.lit_progress add column if not exists journey jsonb not null default '{}'::jsonb;
+alter table public.lit_sessions drop constraint if exists lit_sessions_track_check;
+alter table public.lit_sessions add constraint lit_sessions_track_check check (track in ('read', 'speed', 'spell', 'ex', 'journey'));
