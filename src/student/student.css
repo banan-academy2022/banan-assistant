@@ -105,3 +105,12 @@ button{cursor:pointer}
 .sp-marked .sp-dots{margin-top:12px}
 
 .sp-mm.sp-sl{background:linear-gradient(135deg,#7a5ae0,#9d7ff0)}
+
+/* 🏆 لغتي المتقدمة */
+.sp-mm.sp-lit { background: linear-gradient(135deg, #1f7a8c, #2e9db3); }
+/* 💻 وضع اللاب توب: تخطيط أعرض والنصّ بجانب الأسئلة */
+body.dev-laptop .sp-main { max-width: 1180px; }
+.sp-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 18px; align-items: start; }
+.sp-side { position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow: auto; }
+.sp-col { display: grid; gap: 14px; min-width: 0; }
+@media (max-width: 900px) { .sp-split { grid-template-columns: 1fr; } .sp-side { position: static; max-height: none; } }

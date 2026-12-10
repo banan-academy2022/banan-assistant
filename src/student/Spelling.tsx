@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { CAT_LABEL, ITEM, LEVELS, PLACEMENT_STAGES, STAGES, judge, starsOf } from '../features/spelling/bank'
 import type { BItem, Cat } from '../features/spelling/bank'
-import { N, sb, tone } from './core'
+import { DEVICE, N, sb, tone } from './core'
 import './spelling.css'
 
 interface Task { id: number; stage: number; rounds: number; minStars: number; dueAt: string | null; note: string | null; done: number }
@@ -31,11 +31,11 @@ const S = {
   up: () => [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, 0.32, i * 0.11)),
 }
 const starsTxt = (n: number) => '★'.repeat(n) + '☆'.repeat(3 - n)
-const shuffle = <T,>(a: T[]) => { const b = a.slice(); for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]] } return b }
+export const shuffle = <T,>(a: T[]) => { const b = a.slice(); for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]] } return b }
 
 /* ===== الصوت ===== */
 const arVoice = () => { try { return window.speechSynthesis?.getVoices().find((v) => v.lang?.toLowerCase().startsWith('ar')) ?? null } catch { return null } }
-function speak(text: string, rate = 0.8) {
+export function speak(text: string, rate = 0.8) {
   try {
     const ss = window.speechSynthesis; if (!ss) return
     ss.cancel()
@@ -134,7 +134,7 @@ function Intro({ n, size, pass, onBack, onGo }: { n: number; size: number; pass:
         <h2>{s ? `${N(n)}. ${s.title}` : 'امتحان تحديد المستوى'}</h2>
         {s ? (<><p className="sl-tip">💡 {s.tip}</p><div className="sl-ex">{s.example}</div><p className="muted">جولة من {N(Math.min(size, s.items.length))} أسئلة · الإتقان {N(pass)}٪</p></>)
           : <p className="sl-tip">أسئلة قصيرة من كل الدرجات: اقرأ، اسمع، واكتب. لا تقلق من الخطأ، فهو يدلّنا من أين تبدأ 🌱</p>}
-        <p className="muted">🔊 شغّل صوت الآيباد واستعمل السماعة إن وُجدت.</p>
+        <p className="muted">🔊 شغّل الصوت واستعمل السمّاعة إن وُجدت.{DEVICE === 'laptop' ? ' ⌨️ اختر بالأرقام ١–٤، واكتب بلوحة المفاتيح.' : ''}</p>
         <button type="button" className="sl-go" onClick={onGo}>ابدأ</button>
       </div>
     </div>
@@ -198,7 +198,7 @@ function Play({ n, size, pass, onQuit, onDone }: { n: number; size: number; pass
 }
 
 /* ===== عرض السؤال حسب نوعه ===== */
-function Question({ it, disabled, onAnswer }: { it: BItem; disabled: boolean; onAnswer: (v: unknown) => void }) {
+export function Question({ it, disabled, onAnswer }: { it: BItem; disabled: boolean; onAnswer: (v: unknown) => void }) {
   const say = 'say' in it ? it.say : null
   const Ear = say ? (
     <div className="sl-ear">
@@ -217,6 +217,11 @@ function Choose({ it, ear, disabled, onAnswer }: { it: Extract<BItem, { t: 'choo
   const opts = useMemo(() => shuffle(it.o), [it.id]) // eslint-disable-line react-hooks/exhaustive-deps
   const [pick, setPick] = useState<string | null>(null)
   const emoji = it.t === 'read' && !it.q
+  useEffect(() => {
+    if (DEVICE !== 'laptop') return
+    const h = (e: KeyboardEvent) => { const k = Number(e.key); if (!disabled && k >= 1 && k <= opts.length) { const o = opts[k - 1]; S.key(); setPick(o); onAnswer(o) } }
+    window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h)
+  }, [disabled, opts]) // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <>
       <p className="sl-ask">{it.t === 'read' ? (it.q ? '📖 اقرأ الجملة ثم أجب:' : '👀 اقرأ الكلمة واختر صورتها:') : it.q ?? '🔊 اسمع واختر الكتابة الصحيحة:'}</p>
@@ -226,7 +231,7 @@ function Choose({ it, ear, disabled, onAnswer }: { it: Extract<BItem, { t: 'choo
       <div className={'sl-opts' + (emoji ? ' emo' : '')}>
         {opts.map((o) => (
           <button type="button" key={o} disabled={disabled} className={pick === o ? (o === it.o[0] ? 'ok' : 'no') : disabled && o === it.o[0] ? 'ok' : ''}
-            onClick={() => { S.key(); setPick(o); onAnswer(o) }}>{o}</button>
+            onClick={() => { S.key(); setPick(o); onAnswer(o) }}>{DEVICE === 'laptop' && <kbd>{opts.indexOf(o) + 1}</kbd>}{o}</button>
         ))}
       </div>
     </>
@@ -242,13 +247,22 @@ function Write({ it, ear, disabled, onAnswer }: { it: Extract<BItem, { t: 'write
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
-      if (disabled) return
+      if (disabled || DEVICE === 'laptop') return
       if (e.key === 'Backspace') { setV((x) => x.slice(0, -1)); e.preventDefault() }
       else if (e.key === 'Enter') { if (v.trim()) onAnswer(v) }
       else if (/^[\u0621-\u064A ]$/.test(e.key)) add(e.key)
     }
     window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h)
   }, [disabled, v]) // eslint-disable-line react-hooks/exhaustive-deps
+  if (DEVICE === 'laptop') return (
+    <>
+      <p className="sl-ask">✍️ اسمع واكتب {sentence ? 'الجملة' : 'الكلمة'} بلوحة المفاتيح، ثمّ اضغط Enter:</p>
+      {ear}
+      <input className="sl-native" dir="rtl" lang="ar" autoFocus autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false} disabled={disabled}
+        value={v} onChange={(e) => setV(e.target.value.slice(0, 80))} onKeyDown={(e) => { if (e.key === 'Enter' && v.trim()) { e.preventDefault(); onAnswer(v) } }} />
+      <button type="button" className="sl-go sm" disabled={disabled || !v.trim()} onClick={() => onAnswer(v)}>تحقّق ✓</button>
+    </>
+  )
   return (
     <>
       <p className="sl-ask">✍️ اسمع واكتب {sentence ? 'الجملة' : 'الكلمة'}:</p>

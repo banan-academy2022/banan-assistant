@@ -62,3 +62,6 @@
 .sl-review .no { color: #b03a2e; } .sl-review .ok { color: #2e7d4f; font-weight: 700; }
 .sl-btns { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
 @media (max-width: 600px) { .sl-kb button { font-size: 1.05rem; padding: 10px 0; } .sl-text { font-size: 2rem; } }
+.sl-native { width: min(100%, 520px); font: inherit; font-size: 2rem; font-weight: 700; text-align: center; border: 0; border-bottom: 3px solid #2e7d4f; background: #f7faf8; border-radius: 12px 12px 0 0; padding: 10px; outline: none; }
+.sl-opts kbd { display: inline-block; font: 700 12px/1 system-ui; background: #eef5f0; color: #2e7d4f; border-radius: 6px; padding: 3px 6px; margin-inline-end: 8px; vertical-align: middle; }
+body.dev-laptop .sl { max-width: 1040px; }

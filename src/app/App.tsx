@@ -5,6 +5,7 @@ import { SkillsPage } from '../features/students/SkillsReport'
 import { CorePage } from '../features/core/CorePage'
 import { MentalReport } from '../features/mental/MentalReport'
 import { SpellingReport } from '../features/spelling/SpellingReport'
+import { LitReport } from '../features/lit/LitReport'
 import { AuthProvider, useAuth } from '../auth/AuthContext'
 import { LoginPage } from '../pages/LoginPage'
 import { ForcedPasswordPage } from '../pages/ChangePasswordPage'
@@ -85,12 +86,12 @@ export default function App() {
 
 /** تقدّم الطلاب: المهارات من المهام، وسلّم الحساب الذهني، وسلّم القراءة والإملاء */
 function Progress() {
-  const [t, setT] = useState<'skills' | 'mental' | 'spelling'>(/mental/.test(location.hash) ? 'mental' : /spelling/.test(location.hash) ? 'spelling' : 'skills')
+  const [t, setT] = useState<'skills' | 'mental' | 'spelling' | 'lit'>(/mental/.test(location.hash) ? 'mental' : /spelling/.test(location.hash) ? 'spelling' : /lit/.test(location.hash) ? 'lit' : 'skills')
   return (
     <>
-      <Tabs tabs={[{ id: 'skills' as const, label: 'المهارات' }, { id: 'mental' as const, label: '🧠 الحساب الذهني' }, { id: 'spelling' as const, label: '✍️ القراءة والإملاء' }]} value={t}
+      <Tabs tabs={[{ id: 'skills' as const, label: 'المهارات' }, { id: 'mental' as const, label: '🧠 الحساب الذهني' }, { id: 'spelling' as const, label: '✍️ القراءة والإملاء' }, { id: 'lit' as const, label: '🏆 لغتي المتقدّمة' }]} value={t}
         onChange={(v) => { setT(v); location.hash = v === 'skills' ? 'skills' : 'skills-' + v }} />
-      <div style={{ marginTop: 14 }}>{t === 'skills' ? <SkillsPage /> : t === 'mental' ? <MentalReport /> : <SpellingReport />}</div>
+      <div style={{ marginTop: 14 }}>{t === 'skills' ? <SkillsPage /> : t === 'mental' ? <MentalReport /> : t === 'spelling' ? <SpellingReport /> : <LitReport />}</div>
     </>
   )
 }

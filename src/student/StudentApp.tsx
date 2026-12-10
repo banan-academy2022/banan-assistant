@@ -6,11 +6,12 @@ import type { Session } from '@supabase/supabase-js'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import logoMark from '../assets/logo-mark.webp'
 
-import { N, SND, api, emailOf, sb } from './core'
+import { DEVICE, N, SND, api, emailOf, sb, setDevice } from './core'
+import { Lit } from './Lit'
 import { MentalMath } from './Mental'
 import { Spelling } from './Spelling'
 
-interface Me { id: number; name: string; className: string; username: string }
+interface Me { id: number; name: string; className: string; username: string; device?: string }
 interface Item { id: number; title: string; mode: 'live' | 'task'; opensAt: string; closesAt: string | null; timeLimit: number | null; state: 'open' | 'upcoming' | 'closed'; subject: string; kind: string; submitted: boolean; started: boolean; score?: number; max?: number; review?: boolean }
 interface PQ { id: string; type: 'mcq' | 'tf' | 'fill' | 'text' | 'order' | 'match' | 'short' | 'pick' | 'dict'; say?: string; q: string; options?: string[]; items?: string[]; left?: string[]; right?: string[]; points: number; section?: string; stage?: string }
 interface Started { done: false; title: string; mode: 'live' | 'task'; closesAt: string | null; questions: PQ[]; saved: Record<string, unknown>; passage: { title: string; text: string } | null; fresh: boolean }
@@ -64,6 +65,7 @@ function Home() {
   const [ask, setAsk] = useState<Item | null>(null)
   const [mm, setMm] = useState(false)
   const [sp, setSp] = useState(false)
+  const [lit, setLit] = useState(false)
   // مهمة بمدة شخصية: ننبّه الطالب قبل أول فتح لأن العدّاد يبدأ فورًا
   const go = (i: Item) => { SND.tap(); if (i.timeLimit && !i.started && !i.submitted) setAsk(i); else setOpen(i) }
   const load = useCallback(async () => {
@@ -71,12 +73,15 @@ function Home() {
   }, [])
   useEffect(() => {
     api<Me>({ action: 'me' }).then(setMe).catch((e) => setErr(e.message))
+    // جهاز الصفّ (آيباد/لاب توب) من إعدادات «لغتي المتقدّمة» للصفّ
+    sb?.functions.invoke('lit', { body: { action: 'get' } }).then(({ data }) => { if (data?.cfg?.device) setDevice(data.cfg.device) }).catch(() => {})
     load()
     const t = setInterval(() => { if (!document.hidden) load() }, 12000) // تظهر أنشطة الحصة الجديدة تلقائيًا
     return () => clearInterval(t)
   }, [load])
   if (mm) return <MentalMath onExit={() => setMm(false)} />
   if (sp) return <Spelling onExit={() => setSp(false)} />
+  if (lit) return <Lit onExit={() => setLit(false)} />
   if (open) return <Player item={open} young={/التأسيس|الأول|الثاني|الثالث/.test(me?.className ?? '')} onExit={() => { setOpen(null); load() }} />
   if (ask) return (
     <div className="sp-app sp-result"><main className="sp-main"><div className="sp-card center">
@@ -122,6 +127,13 @@ function Home() {
               <span><b>القراءة والإملاء</b><small>اقرأ صح… اكتب صح</small></span>
               <span className="go">تدرّب</span>
             </button>
+            {/الخامس|السادس|السابع|خامس|سادس|سابع/.test(me?.className ?? '') && (
+              <button type="button" className="sp-mm sp-lit" onClick={() => { SND.tap(); setLit(true) }}>
+                <span className="ic">🏆</span>
+                <span><b>لغتي المتقدّمة</b><small>فهم المقروء · سرعة القراءة · الإملاء · طريق الكاتب</small></span>
+                <span className="go">ابدأ</span>
+              </button>
+            )}
             <section>
               <h2>📚 مهامي</h2>
               {!todo.length ? <p className="sp-empty">لا توجد مهام الآن. أحسنت! 🌟</p> : todo.map((i) => (
@@ -232,6 +244,7 @@ function Player({ item, young, onExit }: { item: Item; young: boolean; onExit: (
   )
   const answered = qs.filter((x) => isAnswered(x, ans[x.id])).length
   const paged = !young && qs.length > 3 && (['exam', 'worksheet'].includes(item.kind) || !!data.passage)
+  const wide = DEVICE === 'laptop' && !!data.passage
   const header = (sub: string) => (
     <>
       <header className="sp-top">
@@ -283,9 +296,11 @@ function Player({ item, young, onExit }: { item: Item; young: boolean; onExit: (
     return (
       <div className="sp-app sp-play">
         {header(`${data.mode === 'live' ? 'نشاط الحصة' : 'مهمة'} · صفحة ${N(p + 1)} من ${N(pages)}`)}
-        <main className="sp-main">
-          {data.passage && <button type="button" className="sp-btn ghost sp-showtext" onClick={() => setShowText((v) => !v)}>{showText ? 'أخفِ النص ▲' : '📖 ارجع للنص ▼'}</button>}
-          {showText && passage}
+        <main className={'sp-main' + (wide ? ' sp-split' : '')}>
+          {wide && <aside className="sp-side">{passage}</aside>}
+          <div className="sp-col">
+          {data.passage && !wide && <button type="button" className="sp-btn ghost sp-showtext" onClick={() => setShowText((v) => !v)}>{showText ? 'أخفِ النص ▲' : '📖 ارجع للنص ▼'}</button>}
+          {showText && !wide && passage}
           {dots}
           {qs.slice(p * PER_PAGE, p * PER_PAGE + PER_PAGE).map((q, k) => (
             <div key={q.id} id={'q-' + q.id} className={'sp-q sp-qp' + (isAnswered(q, ans[q.id]) ? ' done' : '')}>
@@ -302,6 +317,7 @@ function Player({ item, young, onExit }: { item: Item; young: boolean; onExit: (
             {p < pages - 1
               ? <button type="button" className="sp-btn" onClick={() => goP(p + 1)}>الصفحة التالية</button>
               : <button type="button" className="sp-btn gold" onClick={() => { setReview(true); window.scrollTo({ top: 0 }) }}>راجع وسلّم</button>}
+          </div>
           </div>
         </main>
       </div>

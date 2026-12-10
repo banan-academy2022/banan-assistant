@@ -1,4 +1,4 @@
-// ذكاء الامتحانات للطاقم فقط: تصحيح الأسئلة المفتوحة، وتحليل نتائج الامتحان للإدارة.
+// ذكاء الامتحانات للطاقم فقط: تصحيح الأسئلة المفتوحة، وتحليل نتائج الامتحان للإدارة، واقتراح تصحيح التعبير.
 // لا يصل إلى Gemini أي اسم أو معرّف طالب: نصوص الإجابات بمفاتيح داخلية، والتحليل من إحصاءات مجمّعة ورموز (ط١، ط٢…).
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { aiGrade, gemini, QuotaError } from './ai.ts'
@@ -34,6 +34,7 @@ Deno.serve(async (req) => {
       return json({ r: out })
     }
     if (b.action === 'report') return json(await report(b.stats, T0 + 130_000))
+    if (b.action === 'essay') return json(await essay(b, T0 + 120_000))
     throw new UserError('طلب غير معروف.')
   } catch (e) {
     const msg = e instanceof UserError ? e.message : 'حدث خطأ، أعد المحاولة.'
@@ -67,5 +68,32 @@ ${s}`
     return { ...r, at: new Date().toISOString() }
   } catch (e) {
     throw new UserError(e instanceof QuotaError ? 'انتهت حصة Gemini المجانية لليوم (استُهلكت في توليد المواد). تتجدد تلقائيًا، أو فعّل الدفع في Google AI Studio لتعمل دون انقطاع.' : 'تعذّر إعداد التحليل الآن. أعد المحاولة بعد دقيقة.')
+  }
+}
+
+/** اقتراح تصحيح لتعبير طالب (بلا اسم): علامات حسب المعيار + ملاحظات للطالب بلغة مشجّعة + أخطاء إملائية ولغوية محددة. المعلمة تعتمد أو تعدّل. */
+async function essay(b: Record<string, unknown>, deadline: number) {
+  const text = String(b.text ?? '').slice(0, 6000)
+  if (text.trim().length < 10) throw new UserError('النصّ قصير جدًّا.')
+  const prompt = `أنت معلّم لغة عربية خبير في تعليم التعبير الكتابيّ لطلّاب الصفّ ${String(b.grade ?? '')} الأساسيّ في فلسطين.
+صحّح كتابة الطالب الآتية تصحيحًا تربويًّا دقيقًا ومشجّعًا، مراعيًا مستوى صفّه وهدف المهمّة.
+المهمّة: ${String(b.task ?? '').slice(0, 600)}
+هدف الخطوة: ${String(b.goal ?? '').slice(0, 300)}
+${b.blocks ? 'المطلوب أجزاء: ' + String(b.blocks).slice(0, 400) : ''}
+المعيار (المجموع ١٠): الفكرة والمحتوى (من ٤)، التنظيم والترابط (من ٢)، اللغة والأسلوب (من ٢)، الإملاء وعلامات الترقيم (من ٢). يجوز نصف العلامة.
+أعد JSON فقط:
+{"scores":{"content":0,"org":0,"lang":0,"mech":0},
+"strengths":["نقطة قوّة محدّدة من نصّه"],
+"improve":["نصيحة محدّدة قابلة للتطبيق في المرّة القادمة"],
+"errors":[{"wrong":"الكلمة أو العبارة كما كتبها","right":"الصواب","type":"إملاء|نحو|ترقيم|أسلوب|عامّيّة"}],
+"feedback":"رسالة قصيرة للطالب (٢–٣ جمل) بالفصحى، تبدأ بما أحسن فيه ثمّ أهمّ ما يحسّنه",
+"redo":false}
+اجعل redo = true فقط إذا كان النصّ لا يحقّق المهمّة أصلًا.
+نصّ الطالب:
+${text}`
+  try {
+    return await gemini(prompt, { pro: true, timeout: Math.max(20_000, deadline - Date.now()), temperature: 0.2 })
+  } catch (e) {
+    throw new UserError(e instanceof QuotaError ? 'انتهت حصة Gemini لليوم. صحّح يدويًّا أو أعد المحاولة لاحقًا.' : 'تعذّر اقتراح التصحيح الآن. أعد المحاولة بعد دقيقة.')
   }
 }

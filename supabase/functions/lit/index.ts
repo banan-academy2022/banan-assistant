@@ -1,0 +1,216 @@
+// 🏆 لغتي المتقدمة: فهم المقروء، سرعة القراءة (صامتة وجهريّة مسجّلة)، الإملاء المتقدّم، طريق الكاتب والتعبير.
+// مفتاح الإجابات (بصمات) يُقرأ من الموقع: litkey.json المولَّد من src/features/lit/bank.ts عبر scripts/gen-litkey.ts،
+// ويُحفظ مؤقتًا ١٠ دقائق. الخادم يصحّح كلّ إجابة بنفسه.
+import { createClient } from 'npm:@supabase/supabase-js@2'
+import { gemini, QuotaError } from './ai.ts'
+import { encodeBase64 } from 'jsr:@std/encoding@1/base64'
+
+const CORS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+}
+class UserError extends Error {}
+interface Key { K: Record<string, string | number>; COUNT: Record<string, number>; SKILL: Record<string, string>; SPEED_TEXT: Record<string, string>; WRITE_IDS: string[]; STEP_IDS: string[] }
+const KEY_URL = Deno.env.get('LIT_KEY_URL') ?? 'https://banan-academy2022.github.io/banan-assistant/litkey.json'
+let KEY: Key | null = null, keyAt = 0
+async function loadKey(): Promise<Key> {
+  if (KEY && Date.now() - keyAt < 10 * 60_000) return KEY
+  try {
+    const r = await fetch(`${KEY_URL}?t=${Math.floor(Date.now() / 60_000)}`, { signal: AbortSignal.timeout(8000) })
+    if (r.ok) { KEY = await r.json(); keyAt = Date.now() }
+  } catch (e) { console.error('litkey', String(e)) }
+  if (!KEY) throw new UserError('تعذّر تحميل بنك الأسئلة، أعد المحاولة بعد قليل.')
+  return KEY
+}
+const H = (x: string) => { let h = 0x811c9dc5; for (let i = 0; i < x.length; i++) { h ^= x.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0 } return h.toString(36) }
+const nf = (x: unknown) => String(x ?? '').normalize('NFC').trim()
+const strip = (s: string) => String(s ?? '').normalize('NFC').replace(/[\u064B-\u0652\u0670\u0640]/g, '').replace(/[.,،؛:!?؟«»"'()\-]/g, ' ').replace(/\s+/g, ' ').trim()
+/** الخادم يكتفي بالصحّ/الخطأ؛ الموقع يعرض الجواب الصحيح من بنكه */
+function judge(K: Key['K'], id: string, given: unknown): { ok: boolean } | null {
+  const k = K[id]; if (k == null) return null
+  if (typeof k === 'number') return { ok: Number(given) === k }
+  const t = k.slice(0, 1), h = k.slice(2)
+  if (t === 'e') return { ok: H(nf(given)) === h }
+  if (t === 's') return { ok: H(strip(String(given ?? ''))) === h }
+  return { ok: Array.isArray(given) && H(given.map(nf).join('\u0001')) === h }
+}
+const starsOf = (correct: number, total: number) => { const p = total ? (correct / total) * 100 : 0; return p >= 100 ? 3 : p >= 85 ? 2 : p >= 70 ? 1 : 0 }
+const wordCount = (t: string) => String(t ?? '').split(/\s+/).filter((w) => /[\u0621-\u064A]/.test(w)).length
+const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...CORS, 'Content-Type': 'application/json' } })
+const gradeOf = (name: string) => /خامس|الخامس|5/.test(name) ? 5 : /سادس|السادس|6/.test(name) ? 6 : /سابع|السابع|7/.test(name) ? 7 : null
+
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS })
+  try {
+    const jwt = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '')
+    if (!jwt) throw new UserError('سجّل الدخول أولًا.')
+    const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)
+    const { data: u } = await db.auth.getUser(jwt)
+    if (!u?.user) throw new UserError('انتهت الجلسة، سجّل الدخول من جديد.')
+    const { data: acc } = await db.from('student_accounts').select('student_id').eq('user_id', u.user.id).maybeSingle()
+    if (!acc) throw new UserError('هذا الحساب ليس حساب طالب.')
+    const { data: st } = await db.from('students').select('id, status, class_id, classes(name)').eq('id', acc.student_id).single()
+    if (!st || st.status !== 'active') throw new UserError('الحساب غير مفعّل.')
+    const sid = st.id as number
+    // deno-lint-ignore no-explicit-any
+    const className = String((st as any).classes?.name ?? '')
+    const b = await req.json()
+    const { K, COUNT, SKILL, SPEED_TEXT, STEP_IDS, WRITE_IDS } = b.action === 'get' ? ({} as Key) : await loadKey()
+
+    const cfgOf = async () => {
+      const { data } = st.class_id ? await db.from('lit_class').select('device, grades, speed_target, tracks, ai_aloud').eq('class_id', st.class_id).maybeSingle() : { data: null }
+      const g = gradeOf(className)
+      const grades = ((data?.grades as number[] | null)?.length ? data!.grades : g ? [g] : [5, 6, 7]) as number[]
+      return { device: data?.device ?? 'tablet', grades, grade: g ?? grades[grades.length - 1], target: Number(data?.speed_target ?? 100), tracks: (data?.tracks ?? ['read', 'speed', 'vocab', 'spell', 'write']) as string[], aiAloud: !!data?.ai_aloud }
+    }
+    const load = async () => {
+      const { data } = await db.from('lit_progress').select('*').eq('student_id', sid).maybeSingle()
+      return data ?? { read: {}, skills: {}, spell: {}, ex: {}, steps: {}, speed: [], best_wpm: 0 }
+    }
+
+    if (b.action === 'get') {
+      const [cfg, p] = await Promise.all([cfgOf(), load()])
+      const [{ data: ws }, { data: al }] = await Promise.all([
+        db.from('lit_writing').select('id, prompt_id, blocks, status, scores, mark, feedback, words, created_at, reviewed_at').eq('student_id', sid).order('created_at', { ascending: false }).limit(40),
+        db.from('lit_aloud').select('id, passage_id, secs, status, wcpm, acc, note, created_at, attempt').eq('student_id', sid).order('created_at', { ascending: false }).limit(10),
+      ])
+      return json({ cfg, prog: { read: p.read, skills: p.skills, spell: p.spell, ex: p.ex, steps: p.steps, speed: p.speed, best: p.best_wpm }, writings: ws ?? [], aloud: al ?? [] })
+    }
+
+    if (b.action === 'finish') {
+      const track = String(b.track), item = String(b.item)
+      const ans = (Array.isArray(b.ans) ? b.ans : []).slice(0, 40) as { id: string; given: unknown }[]
+      const pre = track === 'read' ? 'r' : track === 'speed' ? 's' : track === 'spell' ? 'e' : track === 'ex' ? 'xv' : ''
+      const src = item && pre.includes(item[0]) ? COUNT[item] : undefined
+      if (!src) throw new UserError('تمرين غير معروف.')
+      const seen = new Set<string>()
+      const res: { id: string; ok: boolean }[] = []
+      for (const a of ans) {
+        const id = String(a.id); if (seen.has(id) || id.split('-')[0] !== item) continue
+        const j = judge(K, id, a.given); if (!j) continue
+        seen.add(id); res.push({ id, ...j })
+      }
+      const need = track === 'spell' ? Math.min(10, src) : src
+      if (res.length < need) throw new UserError('الجولة غير مكتملة.')
+      const correct = res.filter((r) => r.ok).length, total = res.length
+      const stars = starsOf(correct, total)
+      const p = await load()
+      let wpm: number | null = null, secs: number | null = null, counted = false
+      const upd: Record<string, unknown> = { student_id: sid, updated_at: new Date().toISOString() }
+      if (track === 'speed') {
+        const ms = Number(b.ms), words = wordCount(SPEED_TEXT[item])
+        if (!(ms > 0)) throw new UserError('لم يُسجَّل وقت القراءة.')
+        if (ms < words * 150) throw new UserError('قرأت بسرعة لا تُصدَّق 😄 اقرأ النصّ فعلًا ثمّ اضغط «انتهيت».')
+        secs = Math.round(ms / 1000); wpm = Math.round(words / (ms / 60000))
+        counted = correct / total >= 0.75 // لا تُحتسب السرعة إلّا مع الفهم
+        if (counted) {
+          upd.speed = [...((p.speed as unknown[]) ?? []), { id: item, wpm, acc: Math.round((correct / total) * 100), at: new Date().toISOString() }].slice(-40)
+          upd.best_wpm = Math.max(Number(p.best_wpm ?? 0), wpm)
+        }
+      } else {
+        const key = track === 'read' ? 'read' : track === 'spell' ? 'spell' : 'ex'
+        const m = { ...((p as Record<string, Record<string, number>>)[key] ?? {}) }
+        if (stars > (m[item] ?? 0)) m[item] = stars
+        upd[key] = m
+        if (track === 'read') {
+          const sk = { ...((p.skills as Record<string, number[]>) ?? {}) }
+          for (const r of res) { const s = SKILL[r.id]; if (!s) continue; const v = sk[s] ?? [0, 0]; sk[s] = [v[0] + (r.ok ? 1 : 0), v[1] + 1] }
+          upd.skills = sk
+        }
+      }
+      await db.from('lit_sessions').insert({ student_id: sid, track, item, correct, total, stars, wpm, secs,
+        wrong: ans.filter((a) => res.find((r) => r.id === String(a.id) && !r.ok)).map((a) => ({ id: a.id, given: typeof a.given === 'string' ? a.given.slice(0, 200) : a.given })) })
+      await db.from('lit_progress').upsert(upd)
+      return json({ correct, total, stars, res, wpm, secs, counted, best: upd.best_wpm ?? p.best_wpm })
+    }
+
+    if (b.action === 'write') {
+      const pid = String(b.prompt)
+      if (!WRITE_IDS.includes(pid)) throw new UserError('موضوع غير معروف.')
+      const step = STEP_IDS.includes(pid)
+      const blocks = (Array.isArray(b.blocks) ? b.blocks : []).slice(0, 8).map((x: unknown) => String(x ?? '').trim().slice(0, 1500))
+      const body = blocks.filter(Boolean).join(step ? '\n' : '\n\n')
+      const words = wordCount(body)
+      if (words < 8) throw new UserError('اكتب نصًّا أطول قليلًا قبل التسليم.')
+      const since = new Date(Date.now() - 86400_000).toISOString()
+      const { count } = await db.from('lit_writing').select('id', { count: 'exact', head: true }).eq('student_id', sid).gte('created_at', since)
+      if ((count ?? 0) >= 15) throw new UserError('سلّمت كثيرًا اليوم، أكمل غدًا 🌙')
+      const { data: w, error } = await db.from('lit_writing').insert({ student_id: sid, class_id: st.class_id, prompt_id: pid, blocks, body, words }).select('id').single()
+      if (error) throw error
+      if (step) {
+        const p = await load()
+        await db.from('lit_progress').upsert({ student_id: sid, steps: { ...(p.steps as Record<string, unknown>), [pid]: { sent: true, at: new Date().toISOString() } }, updated_at: new Date().toISOString() })
+      }
+      return json({ id: w.id, words })
+    }
+
+    if (b.action === 'aloud_url') {
+      const P = SPEED_TEXT[String(b.passage)] ? { id: String(b.passage), text: SPEED_TEXT[String(b.passage)] } : null; if (!P) throw new UserError('نصّ غير معروف.')
+      const ext = /mp4|m4a|aac/.test(String(b.mime)) ? 'm4a' : /ogg/.test(String(b.mime)) ? 'ogg' : 'webm'
+      const path = `${sid}/${P.id}-${Date.now()}.${ext}`
+      const { data, error } = await db.storage.from('lit-audio').createSignedUploadUrl(path)
+      if (error) throw error
+      return json({ path, token: data.token })
+    }
+    if (b.action === 'aloud_done') {
+      const P = SPEED_TEXT[String(b.passage)] ? { id: String(b.passage), text: SPEED_TEXT[String(b.passage)] } : null; if (!P) throw new UserError('نصّ غير معروف.')
+      const path = String(b.path), secs = Math.round(Number(b.secs))
+      if (!path.startsWith(`${sid}/`)) throw new UserError('تسجيل غير صالح.')
+      if (!(secs >= 5 && secs <= 900)) throw new UserError('مدّة التسجيل غير مناسبة.')
+      await db.from('lit_aloud').insert({ student_id: sid, class_id: st.class_id, passage_id: P.id, path, secs })
+      // تنظيف: تسجيلات هذا الطالب الأقدم من ٦٠ يومًا تُحذف
+      const old = new Date(Date.now() - 60 * 86400_000).toISOString()
+      const { data: olds } = await db.from('lit_aloud').select('id, path').eq('student_id', sid).lt('created_at', old).not('path', 'is', null)
+      if (olds?.length) {
+        await db.storage.from('lit-audio').remove(olds.map((o) => o.path as string))
+        await db.from('lit_aloud').update({ path: null }).in('id', olds.map((o) => o.id))
+      }
+      return json({ ok: true })
+    }
+    if (b.action === 'aloud_check') {
+      // 🤖 الذكاء يستمع إلى القراءة ويقارنها بالنصّ كلمة كلمة. لا يُرسل اسم الطالب، فقط الصوت والنصّ.
+      const cfg = await cfgOf()
+      const P = SPEED_TEXT[String(b.passage)] ? { id: String(b.passage), text: SPEED_TEXT[String(b.passage)] } : null; if (!P) throw new UserError('نصّ غير معروف.')
+      const path = String(b.path), secs = Math.round(Number(b.secs)), limit = b.limit ? Math.round(Number(b.limit)) : null
+      const attempt = Math.min(20, Math.max(1, Math.round(Number(b.attempt) || 1)))
+      if (!path.startsWith(`${sid}/`)) throw new UserError('تسجيل غير صالح.')
+      if (!(secs >= 5 && secs <= 900)) throw new UserError('مدّة التسجيل غير مناسبة.')
+      const words = P.text.split(/\s+/).filter((w) => /[\u0621-\u064A]/.test(w))
+      const base = { student_id: sid, class_id: st.class_id, passage_id: P.id, path, secs, attempt, limit_secs: limit }
+      const toTeacher = async (why: string) => { await db.from('lit_aloud').insert({ ...base, status: 'new' }); return json({ fallback: true, why }) }
+      if (!cfg.aiAloud) return await toTeacher('off')
+      const { data: file, error: dErr } = await db.storage.from('lit-audio').download(path)
+      if (dErr || !file) throw new UserError('لم يصل التسجيل كاملًا، أعد المحاولة.')
+      const mime = (file.type || 'audio/webm').split(';')[0]
+      const audio = encodeBase64(new Uint8Array(await file.arrayBuffer()))
+      const prompt = `أنت معلّم لغة عربيّة يستمع إلى طالب في الصفّ ${cfg.grade} يقرأ نصًّا بصوت عالٍ. قارن قراءته بالنصّ الأصليّ كلمةً كلمة بدقّة وإنصاف.
+النصّ الأصليّ مقسّمًا إلى كلمات مرقّمة (ابدأ من ٠):
+${words.map((w, i) => `${i}:${w}`).join(' ')}
+عُدّ خطأً: حذف كلمة، أو إبدالها بكلمة أخرى، أو قراءتها قراءة تغيّر بنيتها أو معناها (حرف ناقص أو زائد أو مبدَل). ولا تعدّ خطأً: اختلاف اللهجة الخفيف، أو التوقّف القصير، أو تصحيح الطالب نفسه فورًا، أو تحريك أواخر الكلمات بغير إعراب دقيق.
+إن كان التسجيل صامتًا أو غير مفهوم أو لنصّ آخر فاجعل invalid = true.
+أعد JSON فقط:
+{"invalid":false,"errors":[{"i":رقم الكلمة,"word":"الكلمة في النصّ","said":"ما قاله الطالب أو (حذف)","type":"حذف|إبدال|نطق|إضافة"}],"skipped_lines":false,"fluency":"متقطّعة|مقبولة|سلسة","note":"ملاحظة قصيرة مشجّعة للطالب بالفصحى (جملة أو جملتان)"}`
+      let r: Record<string, unknown>
+      try { r = await gemini(prompt, { pro: false, timeout: 60_000, temperature: 0.1, parts: [{ inline_data: { mime_type: mime, data: audio } }] }) }
+      catch (e) { console.error('aloud ai', e instanceof QuotaError ? 'quota' : String(e)); return await toTeacher('ai') }
+      const errs = (Array.isArray(r.errors) ? r.errors : []).map((x: Record<string, unknown>) => ({ i: Math.round(Number(x.i)), word: String(x.word ?? '').slice(0, 40), said: String(x.said ?? '').slice(0, 60), type: String(x.type ?? '') }))
+        .filter((x: { i: number }) => x.i >= 0 && x.i < words.length).slice(0, 60)
+      const wrong = new Set(errs.filter((x: { type: string }) => x.type !== 'إضافة').map((x: { i: number }) => x.i)).size
+      const acc = Math.round(((words.length - wrong) / words.length) * 100)
+      const allowed = Math.max(2, Math.floor(words.length * 0.04)) // ٩٦٪ دقّة على الأقلّ
+      const late = limit != null && secs > limit + 2
+      const invalid = !!r.invalid
+      const pass = !invalid && !late && wrong <= allowed
+      const wcpm = Math.round((words.length - wrong) / (secs / 60))
+      await db.from('lit_aloud').insert({ ...base, status: pass ? 'passed' : 'retry', errors: errs.map((x: { i: number }) => x.i), wcpm, acc,
+        ai: { errors: errs, fluency: r.fluency ?? null, note: String(r.note ?? '').slice(0, 300), invalid, late, model: r._model ?? null } })
+      return json({ pass, invalid, late, errors: errs, wrong, allowed, acc, wcpm, secs, fluency: r.fluency ?? null, note: String(r.note ?? '') })
+    }
+    throw new UserError('طلب غير معروف.')
+  } catch (e) {
+    const msg = e instanceof UserError ? e.message : 'حدث خطأ، أعد المحاولة.'
+    if (!(e instanceof UserError)) console.error(e)
+    return json({ error: msg }, 400)
+  }
+})

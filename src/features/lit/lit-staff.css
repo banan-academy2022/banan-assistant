@@ -1,0 +1,32 @@
+/* لوحة الطاقم: لغتي المتقدّمة */
+.lsr-inbox { display: grid; gap: 14px; }
+.lsr-row { display: grid; grid-template-columns: minmax(120px, 1fr) 2fr auto auto; gap: 10px; align-items: center; width: 100%; border: 1px solid var(--line, #e3e9e5); background: #fff; border-radius: 12px; padding: 10px 12px; font: inherit; text-align: start; cursor: pointer; margin-top: 6px; }
+.lsr-row:hover { border-color: #2e7d4f; } .lsr-row small { color: #6b7a72; } .lsr-row i { font-style: normal; color: #2e7d4f; font-weight: 700; } .lsr-row.done { opacity: .85; }
+@media (max-width: 700px) { .lsr-row { grid-template-columns: 1fr auto; } .lsr-row span, .lsr-row small { grid-column: 1 / -1; } }
+.lsr-table-wrap { overflow-x: auto; display: grid; gap: 8px; }
+.lsr-table { width: 100%; border-collapse: collapse; background: #fff; border-radius: 12px; overflow: hidden; font-size: .92rem; }
+.lsr-table th, .lsr-table td { padding: 9px 10px; border-bottom: 1px solid #eef2ef; text-align: start; white-space: nowrap; } .lsr-table th { background: #f4f8f5; font-weight: 700; color: #34493e; }
+.lsr-pc { font-weight: 800; border-radius: 99px; padding: 2px 10px; } .lsr-pc.ok { background: #e6f4ea; color: #2e7d4f; } .lsr-pc.mid { background: #fff4d6; color: #8a6200; } .lsr-pc.low { background: #fdecea; color: #9b2c22; }
+.lsr-steps { display: inline-flex; gap: 2px; vertical-align: middle; } .lsr-steps i { width: 8px; height: 8px; border-radius: 2px; background: #e3e6fb; } .lsr-steps i.on { background: #5a62e0; }
+.lsr-badge { background: #d9534f; color: #fff; border-radius: 99px; padding: 1px 9px; }
+.lsr-sk { display: grid; gap: 4px; padding: 10px 0; border-bottom: 1px solid #f0f3f1; }
+.lsr-sk-h { display: flex; align-items: center; gap: 8px; } .lsr-sk-h em { font-style: normal; font-size: .8rem; background: #fdecea; color: #9b2c22; border-radius: 99px; padding: 2px 10px; }
+.lsr-sk .bar { height: 8px; background: #edf2ee; border-radius: 99px; overflow: hidden; } .lsr-sk .bar i { display: block; height: 100%; background: #1f7a8c; }
+.lsr-sk small { color: #6b7a72; } .lsr-sk small.fix { color: #1f5f6e; background: #f1f8fa; border-radius: 8px; padding: 6px 8px; }
+.lsr-cfg { display: grid; gap: 14px; }
+.lsr-seg { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 8px; }
+.lsr-seg button { border: 2px solid #e3e9e5; background: #fff; border-radius: 14px; padding: 14px; font: inherit; font-weight: 800; font-size: 1.05rem; display: grid; gap: 4px; cursor: pointer; text-align: start; }
+.lsr-seg button small { font-weight: 400; font-size: .82rem; color: #6b7a72; } .lsr-seg button[aria-pressed='true'] { border-color: #2e7d4f; background: #f0f8f3; }
+.lsr-checks { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 8px; } .lsr-checks label, .lsr-toggle { display: flex; gap: 6px; align-items: center; cursor: pointer; }
+.lsr-checks input, .lsr-toggle input { width: 18px; height: 18px; accent-color: #2e7d4f; }
+.lsr-num { width: 120px; font: inherit; font-size: 1.1rem; padding: 8px 10px; border: 1px solid #d5ded8; border-radius: 10px; margin-top: 8px; }
+.lsr-w { display: grid; gap: 12px; }
+.lsr-wtext { background: #fffdf7; border: 1px solid #f0e6cc; border-radius: 12px; padding: 12px 14px; line-height: 2; max-height: 40vh; overflow: auto; } .lsr-wtext p { margin: 0 0 6px; } .lsr-wtext b { color: #4f5bd5; }
+.lsr-ai { display: flex; flex-wrap: wrap; gap: 6px; } .lsr-ai span { background: #fff1e6; border-radius: 10px; padding: 5px 10px; font-size: .88rem; } .lsr-ai span.ok { background: #e6f4ea; }
+.lsr-rub { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; }
+.lsr-rub label { display: grid; gap: 4px; font-size: .9rem; } .lsr-rub select { font: inherit; padding: 6px 8px; border: 1px solid #d5ded8; border-radius: 8px; }
+.lsr-fb { display: grid; gap: 4px; } .lsr-fb textarea { font: inherit; padding: 8px 10px; border: 1px solid #d5ded8; border-radius: 10px; resize: vertical; }
+.lsr-words { display: flex; flex-wrap: wrap; gap: 4px; direction: rtl; line-height: 1.8; }
+.lsr-words button { border: 1px solid transparent; background: #f7faf8; border-radius: 6px; padding: 2px 6px; font: inherit; font-size: 1.05rem; cursor: pointer; }
+.lsr-words button.bad { background: #fde2df; border-color: #d9534f; color: #9b2c22; text-decoration: line-through; }
+.lsr-stats { display: flex; flex-wrap: wrap; gap: 8px; } .lsr-stats span { background: #f4f8f5; border-radius: 99px; padding: 4px 12px; font-weight: 700; font-size: .9rem; }

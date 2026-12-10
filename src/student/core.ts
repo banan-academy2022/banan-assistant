@@ -7,6 +7,13 @@ const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined
 export const sb = url && key ? createClient(url, key, { auth: { storageKey: 'banan-student-auth' } }) : null
 export const emailOf = (u: string) => `${u.trim().toLowerCase()}@students.banan.academy`
 export const N = (x: number | string) => Number(x).toLocaleString('ar-EG')
+/** جهاز الصف كما تختاره المعلمة: آيباد (لوحات لمس كبيرة) أو لاب توب (كيبورد وماوس وتخطيط عريض) */
+export let DEVICE: 'tablet' | 'laptop' = (() => { try { return localStorage.getItem('banan-device') === 'laptop' ? 'laptop' : 'tablet' } catch { return 'tablet' } })()
+export function setDevice(d: string | undefined) {
+  DEVICE = d === 'laptop' ? 'laptop' : 'tablet'
+  try { localStorage.setItem('banan-device', DEVICE); document.body.classList.toggle('dev-laptop', DEVICE === 'laptop') } catch { /* */ }
+}
+try { document.body.classList.toggle('dev-laptop', DEVICE === 'laptop') } catch { /* */ }
 
 export async function api<T>(body: Record<string, unknown>): Promise<T> {
   if (!sb) throw new Error('الموقع غير متصل بقاعدة البيانات.')
