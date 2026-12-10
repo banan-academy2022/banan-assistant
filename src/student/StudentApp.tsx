@@ -127,7 +127,7 @@ function Home() {
               <span><b>القراءة والإملاء</b><small>اقرأ صح… اكتب صح</small></span>
               <span className="go">تدرّب</span>
             </button>
-            {/الثالث|الرابع|الخامس|السادس|السابع|ثالث|رابع|خامس|سادس|سابع/.test(me?.className ?? '') && (
+            {/الخامس|السادس|السابع|خامس|سادس|سابع/.test(me?.className ?? '') && (
               <button type="button" className="sp-mm sp-lit" onClick={() => { SND.tap(); setLit(true) }}>
                 <span className="ic">🏆</span>
                 <span><b>لغتي المتقدّمة</b><small>فهم المقروء · سرعة القراءة · الإملاء · طريق الكاتب</small></span>
