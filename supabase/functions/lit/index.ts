@@ -1,5 +1,5 @@
-// 🏆 لغتي المتقدمة: فهم المقروء، سرعة القراءة (صامتة وجهريّة مسجّلة)، الإملاء المتقدّم، طريق الكاتب والتعبير.
-// مفتاح الإجابات (بصمات) يُقرأ من الموقع: litkey.json المولَّد من src/features/lit/bank.ts عبر scripts/gen-litkey.ts،
+// 🏆 لغتي المتقدمة: فهم المقروء، سرعة القراءة (صامتة وجهريّة مسجّلة)، الإملاء المتقدّم، طريق الكاتب والتعبير، ورحلة المهارات.
+// مفتاح الإجابات (بصمات) يُقرأ من الموقع: litkey.json المولَّد من src/features/lit/bank.ts و journey.ts عبر scripts/gen-litkey.ts،
 // ويُحفظ مؤقتًا ١٠ دقائق. الخادم يصحّح كلّ إجابة بنفسه.
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { gemini, QuotaError } from './ai.ts'
