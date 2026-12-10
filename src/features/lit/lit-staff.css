@@ -30,3 +30,10 @@
 .lsr-words button { border: 1px solid transparent; background: #f7faf8; border-radius: 6px; padding: 2px 6px; font: inherit; font-size: 1.05rem; cursor: pointer; }
 .lsr-words button.bad { background: #fde2df; border-color: #d9534f; color: #9b2c22; text-decoration: line-through; }
 .lsr-stats { display: flex; flex-wrap: wrap; gap: 8px; } .lsr-stats span { background: #f4f8f5; border-radius: 99px; padding: 4px 12px; font-weight: 700; font-size: .9rem; }
+.lsr-time { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px 14px; margin-top: 8px; align-items: center; }
+.lsr-time > b { grid-column: 1 / -1; margin-top: 6px; color: #2e5a40; }
+.lsr-numin { display: flex; justify-content: space-between; align-items: center; gap: 8px; background: #f7faf8; border-radius: 10px; padding: 6px 10px; }
+.lsr-numin input { width: 76px; font: inherit; padding: 4px 6px; border: 1px solid #d5ded8; border-radius: 8px; text-align: center; }
+.lsr-open { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; } .lsr-open input[type=time] { font: inherit; padding: 4px 6px; border: 1px solid #d5ded8; border-radius: 8px; }
+.lsr-checks.col { flex-direction: column; align-items: flex-start; }
+.lsr-master { margin: 0; background: #fff1e6; color: #8a3d12; border-radius: 10px; padding: 8px 10px; font-size: .9rem; } .lsr-master.ok { background: #e6f4ea; color: #2e5a40; }

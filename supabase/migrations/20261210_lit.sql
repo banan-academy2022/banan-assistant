@@ -91,3 +91,12 @@ alter table public.lit_class add column if not exists ai_aloud boolean not null 
 alter table public.lit_aloud add column if not exists ai jsonb, add column if not exists attempt int not null default 1, add column if not exists limit_secs int;
 alter table public.lit_aloud drop constraint if exists lit_aloud_status_check;
 alter table public.lit_aloud add constraint lit_aloud_status_check check (status in ('new', 'reviewed', 'passed', 'retry'));
+
+-- ⏱️ التحكم بالوقت لكل صفّ: وقت لكل نشاط، ثوانٍ لكل سؤال، أوقات الفتح، والحدّ اليوميّ للتدريب
+-- timing = {read: دقائق لكل نصّ, write: دقائق لكل كتابة, silent: ثوانٍ, aloud: ثوانٍ, q: {spell, ex, read}: ثوانٍ لكل سؤال,
+--           open: {days: [0..6], from: 'HH:MM', to: 'HH:MM'} أو null, daily: دقائق يوميًّا} — صفر أو غياب = بلا حدّ
+alter table public.lit_class add column if not exists timing jsonb not null default '{}'::jsonb;
+alter table public.lit_progress add column if not exists day jsonb not null default '{}'::jsonb;  -- {d: 'YYYY-MM-DD', s: ثوانٍ تدرّبها اليوم}
+
+-- 👁️ ما يظهر للطالب: reveal = {instant: الصحّ/الخطأ بعد كلّ سؤال, score: العلامة والنجوم آخر الجولة, marks: علامات الكتابة} — الافتراضيّ إظهار الكلّ
+alter table public.lit_class add column if not exists reveal jsonb not null default '{}'::jsonb;

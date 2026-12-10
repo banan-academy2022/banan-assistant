@@ -198,7 +198,7 @@ function Play({ n, size, pass, onQuit, onDone }: { n: number; size: number; pass
 }
 
 /* ===== عرض السؤال حسب نوعه ===== */
-export function Question({ it, disabled, onAnswer }: { it: BItem; disabled: boolean; onAnswer: (v: unknown) => void }) {
+export function Question({ it, disabled, onAnswer, neutral }: { it: BItem; disabled: boolean; onAnswer: (v: unknown) => void; neutral?: boolean }) {
   const say = 'say' in it ? it.say : null
   const Ear = say ? (
     <div className="sl-ear">
@@ -206,14 +206,14 @@ export function Question({ it, disabled, onAnswer }: { it: BItem; disabled: bool
       <button type="button" className="slow" onClick={() => speak(say, 0.5)}>🐢 ببطء</button>
     </div>
   ) : null
-  if (it.t === 'choose' || it.t === 'read') return <Choose it={it} ear={Ear} disabled={disabled} onAnswer={onAnswer} />
+  if (it.t === 'choose' || it.t === 'read') return <Choose it={it} ear={Ear} disabled={disabled} onAnswer={onAnswer} neutral={neutral} />
   if (it.t === 'write') return <Write it={it} ear={Ear} disabled={disabled} onAnswer={onAnswer} />
   if (it.t === 'build') return <Build it={it} ear={Ear} disabled={disabled} onAnswer={onAnswer} />
   if (it.t === 'split') return <Split it={it} ear={Ear} disabled={disabled} onAnswer={onAnswer} />
-  return <Pick it={it} disabled={disabled} onAnswer={onAnswer} />
+  return <Pick it={it} disabled={disabled} onAnswer={onAnswer} neutral={neutral} />
 }
 
-function Choose({ it, ear, disabled, onAnswer }: { it: Extract<BItem, { t: 'choose' | 'read' }>; ear: React.ReactNode; disabled: boolean; onAnswer: (v: unknown) => void }) {
+function Choose({ it, ear, disabled, onAnswer, neutral }: { it: Extract<BItem, { t: 'choose' | 'read' }>; ear: React.ReactNode; disabled: boolean; onAnswer: (v: unknown) => void; neutral?: boolean }) {
   const opts = useMemo(() => shuffle(it.o), [it.id]) // eslint-disable-line react-hooks/exhaustive-deps
   const [pick, setPick] = useState<string | null>(null)
   const emoji = it.t === 'read' && !it.q
@@ -230,7 +230,7 @@ function Choose({ it, ear, disabled, onAnswer }: { it: Extract<BItem, { t: 'choo
       {ear}
       <div className={'sl-opts' + (emoji ? ' emo' : '')}>
         {opts.map((o) => (
-          <button type="button" key={o} disabled={disabled} className={pick === o ? (o === it.o[0] ? 'ok' : 'no') : disabled && o === it.o[0] ? 'ok' : ''}
+          <button type="button" key={o} disabled={disabled} className={neutral ? (pick === o ? 'sel' : '') : pick === o ? (o === it.o[0] ? 'ok' : 'no') : disabled && o === it.o[0] ? 'ok' : ''}
             onClick={() => { S.key(); setPick(o); onAnswer(o) }}>{DEVICE === 'laptop' && <kbd>{opts.indexOf(o) + 1}</kbd>}{o}</button>
         ))}
       </div>
@@ -320,14 +320,14 @@ function Split({ it, ear, disabled, onAnswer }: { it: Extract<BItem, { t: 'split
   )
 }
 
-function Pick({ it, disabled, onAnswer }: { it: Extract<BItem, { t: 'pick' }>; disabled: boolean; onAnswer: (v: unknown) => void }) {
+function Pick({ it, disabled, onAnswer, neutral }: { it: Extract<BItem, { t: 'pick' }>; disabled: boolean; onAnswer: (v: unknown) => void; neutral?: boolean }) {
   const [p, setP] = useState<number | null>(null)
   return (
     <>
       <p className="sl-ask">🔎 في الجملة كلمة مكتوبة خطأً. اضغط عليها:</p>
       <div className="sl-pick">
         {it.w.map((w, k) => (
-          <button type="button" key={k} disabled={disabled} className={p === k ? (k === it.x ? 'ok' : 'no') : disabled && k === it.x ? 'ok' : ''}
+          <button type="button" key={k} disabled={disabled} className={neutral ? (p === k ? 'sel' : '') : p === k ? (k === it.x ? 'ok' : 'no') : disabled && k === it.x ? 'ok' : ''}
             onClick={() => { S.key(); setP(k); onAnswer(k) }}>{w}</button>
         ))}
       </div>

@@ -11,7 +11,7 @@ const CORS = {
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 }
 class UserError extends Error {}
-interface Key { K: Record<string, string | number>; COUNT: Record<string, number>; SKILL: Record<string, string>; SPEED_TEXT: Record<string, string>; WRITE_IDS: string[]; STEP_IDS: string[] }
+interface Key { K: Record<string, string | number>; COUNT: Record<string, number>; SKILL: Record<string, string>; SPEED_TEXT: Record<string, string>; WRITE_IDS: string[]; STEP_IDS: string[]; PRACT: Record<string, string[]>; REQ: Record<string, string>; MS: number; MM: number }
 const KEY_URL = Deno.env.get('LIT_KEY_URL') ?? 'https://banan-academy2022.github.io/banan-assistant/litkey.json'
 let KEY: Key | null = null, keyAt = 0
 async function loadKey(): Promise<Key> {
@@ -37,6 +37,20 @@ function judge(K: Key['K'], id: string, given: unknown): { ok: boolean } | null 
 }
 const starsOf = (correct: number, total: number) => { const p = total ? (correct / total) * 100 : 0; return p >= 100 ? 3 : p >= 85 ? 2 : p >= 70 ? 1 : 0 }
 const wordCount = (t: string) => String(t ?? '').split(/\s+/).filter((w) => /[\u0621-\u064A]/.test(w)).length
+interface Timing { read?: number; write?: number; silent?: number; aloud?: number; q?: { spell?: number; ex?: number; read?: number }; open?: { days: number[]; from: string; to: string } | null; daily?: number }
+/** الوقت الآن بتوقيت فلسطين: اليوم (٠=الأحد)، الدقيقة من بداية اليوم، والتاريخ */
+function hebronNow() {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Hebron', weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date()).map((p) => [p.type, p.value]))
+  const day = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(parts.weekday)
+  return { day, min: (Number(parts.hour) % 24) * 60 + Number(parts.minute), date: `${parts.year}-${parts.month}-${parts.day}` }
+}
+const toMin = (t: string) => { const [h, m] = String(t ?? '').split(':').map(Number); return (h || 0) * 60 + (m || 0) }
+/** هل النشاط مفتوح الآن؟ grace: دقائق سماح بعد الإغلاق لإكمال ما بدأه الطالب */
+function openNow(t: Timing, grace = 0) {
+  const o = t.open; if (!o || !o.days?.length) return true
+  const n = hebronNow()
+  return o.days.includes(n.day) && n.min >= toMin(o.from) && n.min <= toMin(o.to) + grace
+}
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...CORS, 'Content-Type': 'application/json' } })
 const gradeOf = (name: string) => /خامس|الخامس|5/.test(name) ? 5 : /سادس|السادس|6/.test(name) ? 6 : /سابع|السابع|7/.test(name) ? 7 : null
 
@@ -56,17 +70,19 @@ Deno.serve(async (req) => {
     // deno-lint-ignore no-explicit-any
     const className = String((st as any).classes?.name ?? '')
     const b = await req.json()
-    const { K, COUNT, SKILL, SPEED_TEXT, STEP_IDS, WRITE_IDS } = b.action === 'get' ? ({} as Key) : await loadKey()
+    const KEYS = b.action === 'get' ? await loadKey().catch(() => ({ MS: 2, MM: 7 } as Key)) : await loadKey()
+    const { K, COUNT, SKILL, SPEED_TEXT, STEP_IDS, WRITE_IDS, PRACT, REQ } = KEYS
+    const MS = KEYS.MS ?? 2, MM = KEYS.MM ?? 7
 
     const cfgOf = async () => {
-      const { data } = st.class_id ? await db.from('lit_class').select('device, grades, speed_target, tracks, ai_aloud').eq('class_id', st.class_id).maybeSingle() : { data: null }
+      const { data } = st.class_id ? await db.from('lit_class').select('device, grades, speed_target, tracks, ai_aloud, timing, reveal').eq('class_id', st.class_id).maybeSingle() : { data: null }
       const g = gradeOf(className)
       const grades = ((data?.grades as number[] | null)?.length ? data!.grades : g ? [g] : [5, 6, 7]) as number[]
-      return { device: data?.device ?? 'tablet', grades, grade: g ?? grades[grades.length - 1], target: Number(data?.speed_target ?? 100), tracks: (data?.tracks ?? ['read', 'speed', 'vocab', 'spell', 'write']) as string[], aiAloud: !!data?.ai_aloud }
+      return { device: data?.device ?? 'tablet', grades, grade: g ?? grades[grades.length - 1], target: Number(data?.speed_target ?? 100), tracks: (data?.tracks ?? ['read', 'speed', 'vocab', 'spell', 'write']) as string[], aiAloud: !!data?.ai_aloud, timing: (data?.timing ?? {}) as Timing, reveal: { instant: data?.reveal?.instant !== false, score: data?.reveal?.score !== false, marks: data?.reveal?.marks !== false } }
     }
     const load = async () => {
       const { data } = await db.from('lit_progress').select('*').eq('student_id', sid).maybeSingle()
-      return data ?? { read: {}, skills: {}, spell: {}, ex: {}, steps: {}, speed: [], best_wpm: 0 }
+      return data ?? { read: {}, skills: {}, spell: {}, ex: {}, steps: {}, speed: [], best_wpm: 0, day: {} }
     }
 
     if (b.action === 'get') {
@@ -75,10 +91,28 @@ Deno.serve(async (req) => {
         db.from('lit_writing').select('id, prompt_id, blocks, status, scores, mark, feedback, words, created_at, reviewed_at').eq('student_id', sid).order('created_at', { ascending: false }).limit(40),
         db.from('lit_aloud').select('id, passage_id, secs, status, wcpm, acc, note, created_at, attempt').eq('student_id', sid).order('created_at', { ascending: false }).limit(10),
       ])
-      return json({ cfg, prog: { read: p.read, skills: p.skills, spell: p.spell, ex: p.ex, steps: p.steps, speed: p.speed, best: p.best_wpm }, writings: ws ?? [], aloud: al ?? [] })
+      const n = hebronNow(), d = (p.day ?? {}) as { d?: string; s?: number }
+      const used = d.d === n.date ? Number(d.s ?? 0) : 0
+      const t = cfg.timing
+      const time = { open: openNow(t), dailyLeft: t.daily ? Math.max(0, t.daily * 60 - used) : null, used }
+      // إتقان الكتابة: علامة المعلّمة ٧ من ١٠ فأكثر. إن أخفت المعلّمة العلامات نُخفي الأرقام ونُبقي «أتقن/أعد الكتابة»
+      const wsOut = (ws ?? []).map((w) => ({ ...w, pass: w.status === 'reviewed' && Number(w.mark ?? 0) >= MM, ...(cfg.reveal.marks ? {} : { mark: null, scores: null }) }))
+      return json({ cfg, time, mm: MM, ms: MS, prog: { read: p.read, skills: p.skills, spell: p.spell, ex: p.ex, steps: p.steps, speed: p.speed, best: p.best_wpm }, writings: wsOut, aloud: al ?? [] })
+    }
+
+    /** قبل أيّ نشاط: أوقات الفتح والحدّ اليوميّ (مع سماح ١٥ دقيقة لإكمال ما بدأه)، ثمّ نضيف مدّته إلى رصيد اليوم */
+    const guard = async () => {
+      const cfg = await cfgOf(), t = cfg.timing
+      if (!openNow(t, 15)) throw new UserError('النشاط مغلق الآن، يفتح في الوقت الذي حدّدته معلّمتك ⏰')
+      const p = await load(), n = hebronNow(), d = (p.day ?? {}) as { d?: string; s?: number }
+      const used = d.d === n.date ? Number(d.s ?? 0) : 0
+      if (t.daily && used > t.daily * 60 + 15 * 60) throw new UserError('انتهى وقت تدريبك لليوم، أكمل غدًا 🌙')
+      const dur = Math.min(3600, Math.max(0, Math.round(Number(b.dur) || 0)))
+      return { day: { d: n.date, s: used + dur } }
     }
 
     if (b.action === 'finish') {
+      const g = await guard()
       const track = String(b.track), item = String(b.item)
       const ans = (Array.isArray(b.ans) ? b.ans : []).slice(0, 40) as { id: string; given: unknown }[]
       const pre = track === 'read' ? 'r' : track === 'speed' ? 's' : track === 'spell' ? 'e' : track === 'ex' ? 'xv' : ''
@@ -97,7 +131,7 @@ Deno.serve(async (req) => {
       const stars = starsOf(correct, total)
       const p = await load()
       let wpm: number | null = null, secs: number | null = null, counted = false
-      const upd: Record<string, unknown> = { student_id: sid, updated_at: new Date().toISOString() }
+      const upd: Record<string, unknown> = { student_id: sid, updated_at: new Date().toISOString(), day: g.day }
       if (track === 'speed') {
         const ms = Number(b.ms), words = wordCount(SPEED_TEXT[item])
         if (!(ms > 0)) throw new UserError('لم يُسجَّل وقت القراءة.')
@@ -122,13 +156,29 @@ Deno.serve(async (req) => {
       await db.from('lit_sessions').insert({ student_id: sid, track, item, correct, total, stars, wpm, secs,
         wrong: ans.filter((a) => res.find((r) => r.id === String(a.id) && !r.ok)).map((a) => ({ id: a.id, given: typeof a.given === 'string' ? a.given.slice(0, 200) : a.given })) })
       await db.from('lit_progress').upsert(upd)
-      return json({ correct, total, stars, res, wpm, secs, counted, best: upd.best_wpm ?? p.best_wpm })
+      const passed = track === 'ex' ? stars >= MS : track === 'speed' ? counted : stars >= 1
+      const rv = (await cfgOf()).reveal
+      if (!rv.score) return json({ hidden: true, passed, res: [], correct: 0, total, stars: 0, wpm: null, secs, counted, best: 0 })
+      return json({ correct, total, stars, passed, res, wpm, secs, counted, best: upd.best_wpm ?? p.best_wpm })
     }
 
     if (b.action === 'write') {
+      const g = await guard()
       const pid = String(b.prompt)
       if (!WRITE_IDS.includes(pid)) throw new UserError('موضوع غير معروف.')
       const step = STEP_IDS.includes(pid)
+      const prog = await load()
+      const mastered = async (sidOf: string) => {
+        const { data } = await db.from('lit_writing').select('mark').eq('student_id', sid).eq('prompt_id', sidOf).eq('status', 'reviewed').gte('mark', MM).limit(1)
+        return !!data?.length
+      }
+      if (step) {
+        const ix = STEP_IDS.indexOf(pid)
+        if (ix > 0 && !(await mastered(STEP_IDS[ix - 1]))) throw new UserError('أتقن الخطوة السابقة أوّلًا (علامة ٧ من ١٠ فأكثر من معلّمتك).')
+        if (!(PRACT?.[pid] ?? []).every((x) => Number((prog.ex as Record<string, number>)?.[x] ?? 0) >= MS)) throw new UserError('أتقن تدريب هذه الخطوة أوّلًا (نجمتان على الأقلّ).')
+      } else if (REQ?.[pid] && !(await mastered(REQ[pid]))) throw new UserError('هذا الموضوع يُفتح بعد إتقان خطوته في طريق الكاتب.')
+      const { data: pend } = await db.from('lit_writing').select('id').eq('student_id', sid).eq('prompt_id', pid).eq('status', 'new').limit(1)
+      if (pend?.length) throw new UserError('كتابتك السابقة عند معلّمتك، انتظر تصحيحها ثمّ أكمل.')
       const blocks = (Array.isArray(b.blocks) ? b.blocks : []).slice(0, 8).map((x: unknown) => String(x ?? '').trim().slice(0, 1500))
       const body = blocks.filter(Boolean).join(step ? '\n' : '\n\n')
       const words = wordCount(body)
@@ -138,14 +188,13 @@ Deno.serve(async (req) => {
       if ((count ?? 0) >= 15) throw new UserError('سلّمت كثيرًا اليوم، أكمل غدًا 🌙')
       const { data: w, error } = await db.from('lit_writing').insert({ student_id: sid, class_id: st.class_id, prompt_id: pid, blocks, body, words }).select('id').single()
       if (error) throw error
-      if (step) {
-        const p = await load()
-        await db.from('lit_progress').upsert({ student_id: sid, steps: { ...(p.steps as Record<string, unknown>), [pid]: { sent: true, at: new Date().toISOString() } }, updated_at: new Date().toISOString() })
-      }
+      const p = await load()
+      await db.from('lit_progress').upsert({ student_id: sid, day: g.day, ...(step ? { steps: { ...(p.steps as Record<string, unknown>), [pid]: { sent: true, at: new Date().toISOString() } } } : {}), updated_at: new Date().toISOString() })
       return json({ id: w.id, words })
     }
 
     if (b.action === 'aloud_url') {
+      const cfg0 = await cfgOf(); if (!openNow(cfg0.timing, 15)) throw new UserError('النشاط مغلق الآن، يفتح في الوقت الذي حدّدته معلّمتك ⏰')
       const P = SPEED_TEXT[String(b.passage)] ? { id: String(b.passage), text: SPEED_TEXT[String(b.passage)] } : null; if (!P) throw new UserError('نصّ غير معروف.')
       const ext = /mp4|m4a|aac/.test(String(b.mime)) ? 'm4a' : /ogg/.test(String(b.mime)) ? 'ogg' : 'webm'
       const path = `${sid}/${P.id}-${Date.now()}.${ext}`
@@ -158,6 +207,7 @@ Deno.serve(async (req) => {
       const path = String(b.path), secs = Math.round(Number(b.secs))
       if (!path.startsWith(`${sid}/`)) throw new UserError('تسجيل غير صالح.')
       if (!(secs >= 5 && secs <= 900)) throw new UserError('مدّة التسجيل غير مناسبة.')
+      const g = await guard(); await db.from('lit_progress').upsert({ student_id: sid, day: g.day, updated_at: new Date().toISOString() })
       await db.from('lit_aloud').insert({ student_id: sid, class_id: st.class_id, passage_id: P.id, path, secs })
       // تنظيف: تسجيلات هذا الطالب الأقدم من ٦٠ يومًا تُحذف
       const old = new Date(Date.now() - 60 * 86400_000).toISOString()
@@ -176,6 +226,7 @@ Deno.serve(async (req) => {
       const attempt = Math.min(20, Math.max(1, Math.round(Number(b.attempt) || 1)))
       if (!path.startsWith(`${sid}/`)) throw new UserError('تسجيل غير صالح.')
       if (!(secs >= 5 && secs <= 900)) throw new UserError('مدّة التسجيل غير مناسبة.')
+      const g = await guard(); await db.from('lit_progress').upsert({ student_id: sid, day: g.day, updated_at: new Date().toISOString() })
       const words = P.text.split(/\s+/).filter((w) => /[\u0621-\u064A]/.test(w))
       const base = { student_id: sid, class_id: st.class_id, passage_id: P.id, path, secs, attempt, limit_secs: limit }
       const toTeacher = async (why: string) => { await db.from('lit_aloud').insert({ ...base, status: 'new' }); return json({ fallback: true, why }) }
@@ -205,6 +256,7 @@ ${words.map((w, i) => `${i}:${w}`).join(' ')}
       const wcpm = Math.round((words.length - wrong) / (secs / 60))
       await db.from('lit_aloud').insert({ ...base, status: pass ? 'passed' : 'retry', errors: errs.map((x: { i: number }) => x.i), wcpm, acc,
         ai: { errors: errs, fluency: r.fluency ?? null, note: String(r.note ?? '').slice(0, 300), invalid, late, model: r._model ?? null } })
+      if (!cfg.reveal.instant) return json({ pass, invalid, late, hidden: true, secs })
       return json({ pass, invalid, late, errors: errs, wrong, allowed, acc, wcpm, secs, fluency: r.fluency ?? null, note: String(r.note ?? '') })
     }
     throw new UserError('طلب غير معروف.')

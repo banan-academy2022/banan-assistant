@@ -65,3 +65,4 @@
 .sl-native { width: min(100%, 520px); font: inherit; font-size: 2rem; font-weight: 700; text-align: center; border: 0; border-bottom: 3px solid #2e7d4f; background: #f7faf8; border-radius: 12px 12px 0 0; padding: 10px; outline: none; }
 .sl-opts kbd { display: inline-block; font: 700 12px/1 system-ui; background: #eef5f0; color: #2e7d4f; border-radius: 6px; padding: 3px 6px; margin-inline-end: 8px; vertical-align: middle; }
 body.dev-laptop .sl { max-width: 1040px; }
+.sl-opts button.sel, .sl-pick button.sel { border-color: #1f7a8c; background: #e8f3f6; }

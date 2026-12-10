@@ -5,7 +5,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  GRADE_LABEL, PROMPTS, READ, RUBRIC, VOCAB, SELF_CHECK, SKILL_LABEL, SPEED, SPELL, STEPS, TAG_COLOR, XSETS,
+  GRADE_LABEL, PROMPTS, PROMPT_REQ, READ, RUBRIC, VOCAB, SELF_CHECK, SKILL_LABEL, SPEED, SPELL, STEPS, TAG_COLOR, XSETS,
   checkWriting, judgeLit, minFor, speedBand, wordCount, wordsIn,
 } from '../features/lit/bank'
 import type { Grade, Passage, Prompt, Skill, SpeedP, SpStage, WStep, XItemId, XSet } from '../features/lit/bank'
@@ -14,12 +14,12 @@ import { Question, shuffle, speak } from './Spelling'
 import './spelling.css'
 import './lit.css'
 
-interface Cfg { device: string; grades: number[]; grade: number; target: number; tracks: string[]; aiAloud: boolean }
-interface Writing { id: number; prompt_id: string; blocks: string[]; status: 'new' | 'reviewed' | 'redo'; scores: Record<string, number> | null; mark: number | null; feedback: string | null; words: number; created_at: string; reviewed_at: string | null }
+interface Cfg { device: string; grades: number[]; grade: number; target: number; tracks: string[]; aiAloud: boolean; timing?: Timing; reveal?: typeof REV }
+interface Writing { id: number; prompt_id: string; blocks: string[]; status: 'new' | 'reviewed' | 'redo'; pass?: boolean; scores: Record<string, number> | null; mark: number | null; feedback: string | null; words: number; created_at: string; reviewed_at: string | null }
 interface Aloud { id: number; passage_id: string; secs: number; status: string; wcpm: number | null; acc: number | null; note: string | null; created_at: string }
 interface Prog { read: Record<string, number>; skills: Record<string, [number, number]>; spell: Record<string, number>; ex: Record<string, number>; steps: Record<string, { sent?: boolean }>; speed: { id: string; wpm: number; acc: number; at: string }[]; best: number }
-interface Data { cfg: Cfg; prog: Prog; writings: Writing[]; aloud: Aloud[] }
-interface Fin { correct: number; total: number; stars: number; res: { id: string; ok: boolean; right: string }[]; wpm: number | null; secs: number | null; counted: boolean; best: number }
+interface Data { cfg: Cfg; ms?: number; mm?: number; time?: { open: boolean; dailyLeft: number | null; used: number }; prog: Prog; writings: Writing[]; aloud: Aloud[] }
+interface Fin { hidden?: boolean; passed?: boolean; correct: number; total: number; stars: number; res: { id: string; ok: boolean; right: string }[]; wpm: number | null; secs: number | null; counted: boolean; best: number }
 
 async function call<T>(body: Record<string, unknown>): Promise<T> {
   if (!sb) throw new Error('الموقع غير متصل.')
@@ -33,7 +33,7 @@ async function call<T>(body: Record<string, unknown>): Promise<T> {
   return data as T
 }
 /** الخادم يعيد صحّ/خطأ فقط، والصواب نعرضه من البنك */
-const finish = (b: Record<string, unknown>) => call<Fin>(b).then((r) => ({ ...r, res: r.res.map((x) => ({ ...x, right: x.right ?? judgeLit(x.id, null)?.right ?? '' })) }))
+const finish = (b: Record<string, unknown>) => call<Fin>({ ...b, dur: dur() }).then((r) => ({ ...r, res: r.res.map((x) => ({ ...x, right: x.right ?? judgeLit(x.id, null)?.right ?? '' })) }))
 const S = {
   key: () => tone(700, 0.035, 0, 'sine'),
   ok: () => { tone(784, 0.09, 0, 'sine'); tone(1175, 0.12, 0.07, 'sine') },
@@ -43,6 +43,36 @@ const S = {
 const stars = (n: number) => '★'.repeat(n) + '☆'.repeat(3 - n)
 const mmss = (s: number) => `${N(Math.floor(s / 60))}:${String(Math.floor(s % 60)).padStart(2, '0').replace(/\d/g, (d) => '٠١٢٣٤٥٦٧٨٩'[+d])}`
 const isL = () => DEVICE === 'laptop'
+/* ===== ⏱️ التحكم بالوقت (من إعدادات الصفّ) ===== */
+interface Timing { read?: number; write?: number; silent?: number; aloud?: number; q?: { spell?: number; ex?: number; read?: number }; open?: { days: number[]; from: string; to: string } | null; daily?: number }
+let TM: Timing = {}
+/** 👁️ ما يظهر للطالب (تحدّده المعلّمة)، وعتبات الإتقان */
+let REV = { instant: true, score: true, marks: true }
+let MS = 2, MM = 7
+let T0 = Date.now()
+/** مدّة النشاط الحاليّ بالثواني (تُحسب من الحدّ اليوميّ) */
+const dur = () => { const s = Math.round((Date.now() - T0) / 1000); T0 = Date.now(); return s }
+/** عدّاد تنازليّ: total بالثواني (صفر = بلا حدّ)، ويُعاد عند تغيّر key، وينادي onEnd عند الصفر */
+function useCountdown(total: number | undefined, key: unknown, onEnd: () => void, run = true) {
+  const [left, setLeft] = useState(total ?? 0)
+  const end = useRef(onEnd); end.current = onEnd
+  useEffect(() => {
+    if (!total || !run) return
+    const t0 = Date.now(); setLeft(total)
+    const id = setInterval(() => { const l = Math.max(0, total - (Date.now() - t0) / 1000); setLeft(l); if (l <= 0) { clearInterval(id); end.current() } }, 250)
+    return () => clearInterval(id)
+  }, [total, key, run])
+  return total ? left : null
+}
+function Clock({ left, total }: { left: number | null; total?: number }) {
+  if (left == null || !total) return null
+  return <span className={'lt-timer' + (left < Math.max(10, total * 0.2) ? ' low' : '')}>⏳ {mmss(Math.ceil(left))}</span>
+}
+function QBar({ left, total }: { left: number | null; total?: number }) {
+  if (left == null || !total) return null
+  return <div className={'lt-qbar' + (left < total * 0.3 ? ' low' : '')}><i style={{ width: `${(left / total) * 100}%` }} /><span>{N(Math.ceil(left))} ث</span></div>
+}
+const DAYS = ['الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت']
 const draftKey = (id: string) => `lit-draft-${id}`
 
 type View =
@@ -54,10 +84,10 @@ export function Lit({ onExit }: { onExit: () => void }) {
   const [d, setD] = useState<Data | null>(null)
   const [err, setErr] = useState('')
   const [v, setV] = useState<View>({ k: 'hub' })
-  const load = useCallback(() => call<Data>({ action: 'get' }).then(setD).catch((e) => setErr(e.message)), [])
+  const load = useCallback(() => call<Data>({ action: 'get' }).then((x) => { TM = x.cfg.timing ?? {}; REV = x.cfg.reveal ?? REV; MS = x.ms ?? 2; MM = x.mm ?? 7; setD(x) }).catch((e) => setErr(e.message)), [])
   useEffect(() => { load() }, [load])
   useEffect(() => { window.scrollTo({ top: 0 }) }, [v])
-  const go = (x: View) => { S.key(); setV(x) }
+  const go = (x: View) => { S.key(); T0 = Date.now(); setV(x) }
   if (err && !d) return <div className="lt"><div className="sl-err">{err} <button type="button" onClick={() => { setErr(''); load() }}>أعد المحاولة</button></div><button type="button" className="sl-x" onClick={onExit}>→ رجوع</button></div>
   if (!d) return <div className="lt"><div className="sl-load">…</div></div>
   const g = d.cfg.grades as Grade[]
@@ -73,11 +103,15 @@ export function Lit({ onExit }: { onExit: () => void }) {
   if (v.k === 'free') return <FreeStudio p={v.p} grade={d.cfg.grade as Grade} onBack={back({ k: 'freeList' })} />
 
   const P = d.prog
+  /** 🎯 الإتقان بحزم: تدريب بنجمتين فأكثر + كتابة صحّحتها المعلّمة بعلامة الإتقان (٧/١٠) */
   const stepState = (s: WStep) => {
-    const prac = s.practice.every((x) => (P.ex[x] ?? 0) > 0)
-    const last = d.writings.find((w) => w.prompt_id === s.id)
-    const sent = !!P.steps[s.id]?.sent || !!last
-    return { prac, last, sent, done: prac && sent }
+    const prac = s.practice.every((x) => (P.ex[x] ?? 0) >= MS)
+    const ws = d.writings.filter((w) => w.prompt_id === s.id)
+    const last = ws[0]
+    const mastered = ws.some((w) => w.pass)
+    const pending = last?.status === 'new'
+    const rewrite = !!last && !mastered && !pending
+    return { prac, last, pending, rewrite, mastered, done: prac && mastered }
   }
   const stepOpen = (s: WStep) => s.n === 1 || stepState(STEPS[s.n - 2]).done
   const doneSteps = STEPS.filter((s) => stepState(s).done).length
@@ -91,6 +125,10 @@ export function Lit({ onExit }: { onExit: () => void }) {
   )
   const on = (t: string) => d.cfg.tracks.includes(t)
 
+  const T = d.time
+  const closed = T ? !T.open : false, dayDone = T?.dailyLeft === 0
+  const blocked = closed || dayDone
+  const openTxt = TM.open?.days?.length ? `${TM.open.days.map((x) => DAYS[x]).join('، ')} · من ${TM.open.from} إلى ${TM.open.to}` : ''
   if (v.k === 'hub') {
     const readStars = mine(READ).reduce((a, p) => a + (P.read[p.id] ?? 0), 0), readMax = mine(READ).length * 3
     const spStars = mine(SPELL).reduce((a, p) => a + (P.spell[p.id] ?? 0), 0), spMax = mine(SPELL).length * 3
@@ -98,8 +136,11 @@ export function Lit({ onExit }: { onExit: () => void }) {
     return (
       <div className="lt">
         {top('🏆 لغتي المتقدّمة', 'أقرأ بفهم… أكتب بإبداع')}
+        {closed && <div className="lt-lock">🔒 <b>الأنشطة مغلقة الآن.</b> تفتح: {openTxt}</div>}
+        {dayDone && <div className="lt-lock">🌙 <b>انتهى وقت تدريبك لليوم ({N(TM.daily ?? 0)} دقيقة).</b> أحسنت! أكمل غدًا.</div>}
+        {!blocked && T?.dailyLeft != null && <div className="lt-left">⏳ بقي لك اليوم <b>{N(Math.ceil(T.dailyLeft / 60))}</b> دقيقة من التدريب</div>}
         {on('write') && (
-          <button type="button" className="lt-hero" onClick={() => go({ k: 'path' })}>
+          <button type="button" className="lt-hero" disabled={blocked} onClick={() => go({ k: 'path' })}>
             <div className="lt-hero-ic">🧭</div>
             <div className="lt-hero-tx"><b>طريق الكاتب</b><small>٩ خطوات: من الجملة المفيدة إلى المقالة المقنعة</small>
               <div className="lt-road">{STEPS.map((s) => <i key={s.id} className={stepState(s).done ? 'on' : stepOpen(s) ? 'cur' : ''} />)}</div>
@@ -108,11 +149,11 @@ export function Lit({ onExit }: { onExit: () => void }) {
           </button>
         )}
         <div className="lt-cards">
-          {on('read') && <button type="button" className="lt-card c1" onClick={() => go({ k: 'readList' })}><span>📖</span><b>فهم المقروء</b><small>{N(mine(READ).length)} نصوص · ⭐ {N(readStars)}/{N(readMax)}</small></button>}
-          {on('speed') && <button type="button" className="lt-card c2" onClick={() => go({ k: 'speedList' })}><span>⏱️</span><b>سرعة القراءة</b><small>{P.best ? `أفضل سرعة ${N(P.best)} ك/د · هدفك ${N(d.cfg.target)}` : `هدفك ${N(d.cfg.target)} كلمة في الدقيقة`}{lastW ? '' : ''}</small></button>}
-          {on('vocab') && <button type="button" className="lt-card c6" onClick={() => go({ k: 'vocabList' })}><span>📚</span><b>الثروة اللغويّة</b><small>مرادفات · أضداد · جموع · تعبيرات · ⭐ {N(mine(VOCAB).reduce((a, x) => a + (P.ex[x.id] ?? 0), 0))}</small></button>}
-          {on('spell') && <button type="button" className="lt-card c3" onClick={() => go({ k: 'spellList' })}><span>✍️</span><b>الإملاء المتقدّم</b><small>{N(mine(SPELL).length)} درسًا · ⭐ {N(spStars)}/{N(spMax)}</small></button>}
-          {on('write') && <button type="button" className="lt-card c4" onClick={() => go({ k: 'freeList' })}><span>🖋️</span><b>ورشة الكتابة الحرّة</b><small>موضوعات لصفّك</small></button>}
+          {on('read') && <button type="button" className="lt-card c1" disabled={blocked} onClick={() => go({ k: 'readList' })}><span>📖</span><b>فهم المقروء</b><small>{N(mine(READ).length)} نصوص · ⭐ {N(readStars)}/{N(readMax)}</small></button>}
+          {on('speed') && <button type="button" className="lt-card c2" disabled={blocked} onClick={() => go({ k: 'speedList' })}><span>⏱️</span><b>سرعة القراءة</b><small>{P.best ? `أفضل سرعة ${N(P.best)} ك/د · هدفك ${N(d.cfg.target)}` : `هدفك ${N(d.cfg.target)} كلمة في الدقيقة`}{lastW ? '' : ''}</small></button>}
+          {on('vocab') && <button type="button" className="lt-card c6" disabled={blocked} onClick={() => go({ k: 'vocabList' })}><span>📚</span><b>الثروة اللغويّة</b><small>مرادفات · أضداد · جموع · تعبيرات · ⭐ {N(mine(VOCAB).reduce((a, x) => a + (P.ex[x.id] ?? 0), 0))}</small></button>}
+          {on('spell') && <button type="button" className="lt-card c3" disabled={blocked} onClick={() => go({ k: 'spellList' })}><span>✍️</span><b>الإملاء المتقدّم</b><small>{N(mine(SPELL).length)} درسًا · ⭐ {N(spStars)}/{N(spMax)}</small></button>}
+          {on('write') && <button type="button" className="lt-card c4" disabled={blocked} onClick={() => go({ k: 'freeList' })}><span>🖋️</span><b>ورشة الكتابة الحرّة</b><small>موضوعات لصفّك</small></button>}
           {on('write') && <button type="button" className="lt-card c5" onClick={() => go({ k: 'mine' })}><span>📂</span><b>كتاباتي وملاحظات معلّمتي</b><small>{N(d.writings.length)} كتابة{newFb ? ` · 🔔 ${N(newFb)} ملاحظة جديدة` : ''}</small></button>}
         </div>
         <Skills p={P} />
@@ -199,7 +240,7 @@ export function Lit({ onExit }: { onExit: () => void }) {
       <div className="lt-path">
         {STEPS.map((s) => {
           const st = stepState(s), open = stepOpen(s)
-          const lab = !open ? '🔒 مقفلة' : st.last?.status === 'redo' ? '✏️ أعد الكتابة' : st.last?.status === 'reviewed' ? `✅ ${N(Number(st.last.mark ?? 0))}/١٠` : st.sent ? '⏳ عند المعلّمة' : st.prac ? '✍️ اكتب الآن' : '📘 ابدأ الدرس'
+          const lab = !open ? '🔒 مقفلة' : st.done ? `🏅 أتقنتها${REV.marks && st.last?.mark != null ? ` (${N(Number(st.last.mark))}/١٠)` : ''}` : st.pending ? '⏳ عند المعلّمة' : st.rewrite && st.prac ? '✏️ أعد الكتابة' : st.prac ? '✍️ اكتب الآن' : '📘 الدرس والتدريب'
           return (
             <button type="button" key={s.id} className={'lt-node' + (st.done ? ' done' : open ? ' open' : ' lock')} disabled={!open} onClick={() => go({ k: 'step', s })}>
               <span className="n">{st.done ? '✓' : N(s.n)}</span>
@@ -223,10 +264,11 @@ export function Lit({ onExit }: { onExit: () => void }) {
           <p className="lt-rule">💡 {s.rule}</p>
           <ul className="lt-points">{s.points.map((x) => <li key={x}>{x}</li>)}</ul>
           <Model s={s} />
+          <div className="lt-how"><b>🪜 خطوات الكتابة: هكذا أكتب</b><ol>{s.how.map((x) => <li key={x}>{x}</li>)}</ol></div>
         </section>
         <section className="lt-lesson">
           <h3>② التدريب {st.prac ? '✅' : ''}</h3>
-          <p className="muted">اجتز التدريب بنجمة واحدة على الأقلّ لتنتقل إلى الكتابة.</p>
+          <p className="muted">أتقن التدريب (نجمتان ★★ على الأقلّ) لتنتقل إلى الكتابة.</p>
           <div className="lt-list">{s.practice.map((id) => { const x = XSETS.find((y) => y.id === id)!; return (
             <button type="button" key={id} className="lt-item" onClick={() => go({ k: 'ex', x, back: v })}><span className="ic">{x.icon}</span><div><b>{x.title}</b><small>{N(x.items.length)} أسئلة</small></div><i className="st">{stars(P.ex[id] ?? 0)}</i></button>
           ) })}</div>
@@ -234,9 +276,10 @@ export function Lit({ onExit }: { onExit: () => void }) {
         <section className="lt-lesson">
           <h3>③ الكتابة الموجّهة</h3>
           <p><b>{s.task.title}:</b> {s.task.task}</p>
+          <p className="muted">🎯 تتقن هذه الخطوة حين تصحّح معلّمتك كتابتك بعلامة الإتقان، فتنفتح الخطوة التالية.</p>
           {st.last && <Feedback w={st.last} />}
-          <button type="button" className="sl-go" disabled={!st.prac} onClick={() => go({ k: 'write', s })}>
-            {!st.prac ? '🔒 أنهِ التدريب أوّلًا' : st.last?.status === 'redo' ? '✏️ أعد الكتابة' : st.last ? '✍️ اكتب محاولة جديدة' : '✍️ ابدأ الكتابة'}
+          <button type="button" className="sl-go" disabled={!st.prac || st.pending} onClick={() => go({ k: 'write', s })}>
+            {!st.prac ? '🔒 أتقن التدريب أوّلًا' : st.pending ? '⏳ بانتظار تصحيح معلّمتك' : st.rewrite ? '✏️ أعد الكتابة' : st.mastered ? '✍️ اكتب محاولة جديدة' : '✍️ ابدأ الكتابة'}
           </button>
         </section>
       </div>
@@ -245,14 +288,17 @@ export function Lit({ onExit }: { onExit: () => void }) {
 
   if (v.k === 'freeList') return (
     <div className="lt">
-      {top('🖋️ ورشة الكتابة الحرّة', 'اختر موضوعًا واكتب')}
+      {top('🖋️ ورشة الكتابة الحرّة', 'كلّ موضوع يُفتح بعد إتقان مهارته في طريق الكاتب')}
       {g.map((gr) => (
         <section key={gr}><h3 className="lt-h">موضوعات الصفّ {GRADE_LABEL[gr]}</h3>
-          <div className="lt-list">{PROMPTS.filter((p) => p.g === gr).map((p) => { const w = d.writings.find((x) => x.prompt_id === p.id); return (
-            <button type="button" key={p.id} className="lt-item" onClick={() => go({ k: 'free', p })}>
-              <span className="ic">{p.icon}</span><div><b>{p.title}</b><small>{p.kind} · {N(minFor(p.min, gr))} كلمة على الأقلّ</small></div>
-              <i className="st sm">{w ? (w.status === 'reviewed' ? `✅ ${N(Number(w.mark ?? 0))}/١٠` : w.status === 'redo' ? '✏️' : '⏳') : ''}</i>
-            </button>) })}</div>
+          <div className="lt-list">{PROMPTS.filter((p) => p.g === gr).map((p) => {
+            const w = d.writings.find((x) => x.prompt_id === p.id), req = STEPS.find((s) => s.id === PROMPT_REQ[p.id])
+            const lock = !!req && !stepState(req).done
+            return (
+              <button type="button" key={p.id} className={'lt-item' + (lock ? ' lock' : '')} disabled={lock || w?.status === 'new'} onClick={() => go({ k: 'free', p })}>
+                <span className="ic">{lock ? '🔒' : p.icon}</span><div><b>{p.title}</b><small>{lock ? `يُفتح بعد إتقان الخطوة ${N(req!.n)}: ${req!.title}` : `${p.kind} · ${N(minFor(p.min, gr))} كلمة على الأقلّ`}</small></div>
+                <i className="st sm">{w ? (w.status === 'new' ? '⏳' : w.pass ? `🏅${REV.marks && w.mark != null ? ` ${N(Number(w.mark))}/١٠` : ''}` : '✏️') : ''}</i>
+              </button>) })}</div>
         </section>
       ))}
     </div>
@@ -313,11 +359,23 @@ function Model({ s }: { s: WStep }) {
 function Feedback({ w }: { w: Writing }) {
   if (w.status === 'new') return <p className="lt-fb wait">⏳ سلّمت هذه الكتابة، وهي الآن عند معلّمتك.</p>
   return (
-    <div className={'lt-fb ' + w.status}>
-      <b>{w.status === 'redo' ? '✏️ تطلب معلّمتك إعادة الكتابة' : `✅ علامتك: ${N(Number(w.mark ?? 0))} من ١٠`}</b>
+    <div className={'lt-fb ' + (w.pass ? 'reviewed' : 'redo')}>
+      <b>{w.pass ? `🏅 أتقنت!${w.mark != null ? ` علامتك ${N(Number(w.mark))} من ١٠` : ''}` : w.status === 'redo' ? '✏️ تطلب معلّمتك إعادة الكتابة' : `✏️ لم تصل إلى الإتقان بعد${w.mark != null ? ` (${N(Number(w.mark))} من ١٠، والمطلوب ${N(MM)})` : ''}: أعد الكتابة مستفيدًا من الملاحظات`}</b>
       {w.scores && <div className="lt-rub">{RUBRIC.map((r) => <span key={r.k}>{r.label}: <i>{N(Number(w.scores?.[r.k] ?? 0))}/{N(r.max)}</i></span>)}</div>}
       {w.feedback && <p>💬 {w.feedback}</p>}
     </div>
+  )
+}
+
+/** نتيجة دون أرقام حين تُخفي المعلّمة العلامات */
+function Hidden({ ok, okText, failText, onAgain, onBack, backText }: { ok: boolean; okText: string; failText: string; onAgain?: () => void; onBack: () => void; backText: string }) {
+  return (
+    <div className="lt"><div className="sl-card">
+      <div className="sl-big">{ok ? '✅' : '🔁'}</div>
+      <h2>{ok ? okText : failText}</h2>
+      <p className="muted">النتائج التفصيليّة عند معلّمتك 👩‍🏫</p>
+      <div className="sl-btns">{!ok && onAgain && <button type="button" className="sl-go" onClick={onAgain}>حاول مرّة أخرى</button>}<button type="button" className="sl-go ghost" onClick={onBack}>{backText}</button></div>
+    </div></div>
   )
 }
 
@@ -332,7 +390,7 @@ function ReadPlay({ p, onBack }: { p: Passage; onBack: () => void }) {
   const [showText, setShowText] = useState(true)
   const q = p.q[i], id = `${p.id}-${i}`
   const opts = useMemo(() => shuffle(q.o), [id]) // eslint-disable-line react-hooks/exhaustive-deps
-  const pick = (o: string) => { if (shown) return; const ok = o === q.o[0]; setGiven((g) => ({ ...g, [id]: o })); setShown({ ok }); if (ok) S.ok(); else S.no() }
+  const pick = (o: string) => { if (shown) return; const ok = o === q.o[0]; setGiven((g) => ({ ...g, [id]: o })); setShown({ ok }); if (!REV.instant) S.key(); else if (ok) S.ok(); else S.no() }
   useEffect(() => {
     if (!isL()) return
     const h = (e: KeyboardEvent) => { const k = Number(e.key); if (k >= 1 && k <= opts.length) pick(opts[k - 1]); else if (e.key === 'Enter' && shown) next() }
@@ -344,7 +402,15 @@ function ReadPlay({ p, onBack }: { p: Passage; onBack: () => void }) {
     try { const r = await finish({ action: 'finish', track: 'read', item: p.id, ans: p.q.map((_, k) => ({ id: `${p.id}-${k}`, given: given[`${p.id}-${k}`] ?? '' })) }); if (r.stars) S.up(); setFin(r) }
     catch (e) { setErr(e instanceof Error ? e.message : String(e)) } finally { setBusy(false) }
   }
+  const tq = TM.q?.read, tAll = TM.read ? TM.read * 60 : undefined
+  const qLeft = useCountdown(tq, id, () => pick(''), !shown && !fin && !busy)
+  const allLeft = useCountdown(tAll, p.id, async () => {
+    setBusy(true)
+    try { const r = await finish({ action: 'finish', track: 'read', item: p.id, ans: p.q.map((_, k) => ({ id: `${p.id}-${k}`, given: given[`${p.id}-${k}`] ?? '' })) }); setFin(r) }
+    catch (e) { setErr(e instanceof Error ? e.message : String(e)) } finally { setBusy(false) }
+  }, !fin)
   const text = <article className="lt-passage"><h2>{p.icon} {p.title}</h2>{p.text.split('\n').map((x, k) => <p key={k}>{x}</p>)}</article>
+  if (fin?.hidden) return <Hidden ok={!!fin.passed} okText="سلّمت إجاباتك ✅" failText="سلّمت إجاباتك. اقرأ النصّ مرّة أخرى بتمعّن" onAgain={() => { setFin(null); setI(0); setGiven({}); setShown(null) }} onBack={onBack} backText="النصوص" />
   if (fin) {
     const bySkill: Record<string, [number, number]> = {}
     fin.res.forEach((r) => { const s = p.q[Number(r.id.split('-')[1])].s; const v = bySkill[s] ?? [0, 0]; bySkill[s] = [v[0] + (r.ok ? 1 : 0), v[1] + 1] })
@@ -364,21 +430,23 @@ function ReadPlay({ p, onBack }: { p: Passage; onBack: () => void }) {
       <header className="sl-top">
         <button type="button" className="sl-x" onClick={onBack}>✕</button>
         <div className="sl-prog"><i style={{ width: `${((i + (shown ? 1 : 0)) / p.q.length) * 100}%` }} /></div>
+        <Clock left={allLeft} total={tAll} />
         <span className="sl-chip">{N(i + 1)}/{N(p.q.length)}</span>
       </header>
       <div className="lt-split">
         <div className="lt-textcol">{!isL() && <button type="button" className="lt-toggle" onClick={() => setShowText((x) => !x)}>{showText ? 'أخفِ النصّ ▲' : '📖 أظهر النصّ ▼'}</button>}{(isL() || showText) && text}</div>
         <div className="sl-q" key={id}>
           <span className="lt-skill">{SKILL_LABEL[q.s]}</span>
+          {!shown && <QBar left={qLeft} total={tq} />}
           <p className="sl-ask2">{q.q}</p>
           <div className="lt-opts">{opts.map((o, k) => (
-            <button type="button" key={o} disabled={!!shown} className={given[id] === o ? (o === q.o[0] ? 'ok' : 'no') : shown && o === q.o[0] ? 'ok' : ''} onClick={() => { S.key(); pick(o) }}>{isL() && <kbd>{k + 1}</kbd>}{o}</button>
+            <button type="button" key={o} disabled={!!shown} className={!REV.instant ? (given[id] === o ? 'sel' : '') : given[id] === o ? (o === q.o[0] ? 'ok' : 'no') : shown && o === q.o[0] ? 'ok' : ''} onClick={() => { S.key(); pick(o) }}>{isL() && <kbd>{k + 1}</kbd>}{o}</button>
           ))}</div>
           {shown && (
-            <div className={'sl-fb ' + (shown.ok ? 'ok' : 'no')}>
-              <b>{shown.ok ? 'إجابة صحيحة 🌟' : 'انتبه 💡'}</b>
-              {!shown.ok && <span>الصواب: <strong>{q.o[0]}</strong></span>}
-              {q.w && <small>🔍 {q.w}</small>}
+            <div className={'sl-fb ' + (!REV.instant ? 'neu' : shown.ok ? 'ok' : 'no')}>
+              <b>{!REV.instant ? '✓ سُجّلت إجابتك' : shown.ok ? 'إجابة صحيحة 🌟' : given[id] === '' ? '⏰ انتهى وقت السؤال' : 'انتبه 💡'}</b>
+              {REV.instant && !shown.ok && <span>الصواب: <strong>{q.o[0]}</strong></span>}
+              {REV.instant && q.w && <small>🔍 {q.w}</small>}
               <button type="button" className="sl-go sm" disabled={busy} onClick={next}>{i + 1 < p.q.length ? 'التالي ←' : busy ? '…' : 'النتيجة'}</button>
             </div>
           )}
@@ -400,6 +468,7 @@ function Silent({ p, target, history, onBack }: { p: SpeedP; target: number; his
   useEffect(() => { if (phase !== 'read') return; const t = setInterval(() => setTick(Date.now() - t0.current), 250); return () => clearInterval(t) }, [phase])
   const opts = useMemo(() => p.q.map((q) => shuffle(q.o)), [p.id])
   const words = wordCount(p.text)
+  const rLeft = useCountdown(TM.silent, phase, () => { setMs(Date.now() - t0.current); setPhase('q') }, phase === 'read')
   const send = async () => {
     setBusy(true); setErr('')
     try { const r = await finish({ action: 'finish', track: 'speed', item: p.id, ms, ans: p.q.map((_, k) => ({ id: `${p.id}-${k}`, given: given[`${p.id}-${k}`] ?? '' })) }); setFin(r); setPhase('res'); if (r.counted) S.up() }
@@ -409,13 +478,13 @@ function Silent({ p, target, history, onBack }: { p: SpeedP; target: number; his
     <div className="lt"><div className="sl-card">
       <div className="sl-big">🤫⏱️</div><h2>{p.title}</h2>
       <p className="sl-tip">عندما تضغط «ابدأ» يظهر النصّ ويبدأ الوقت. اقرأ بعينيك بسرعتك الطبيعيّة <b>مع الفهم</b>، ثمّ اضغط «انتهيت». بعدها ٤ أسئلة بلا نصّ.</p>
-      <p className="muted">{N(words)} كلمة · هدفك {N(target)} كلمة في الدقيقة</p>
+      <p className="muted">{N(words)} كلمة · هدفك {N(target)} كلمة في الدقيقة{TM.silent ? ` · الوقت الأقصى ${mmss(TM.silent)}` : ''}</p>
       <div className="sl-btns"><button type="button" className="sl-go" onClick={() => { t0.current = Date.now(); setPhase('read') }}>ابدأ ▶</button><button type="button" className="sl-go ghost" onClick={onBack}>رجوع</button></div>
     </div></div>
   )
   if (phase === 'read') return (
     <div className="lt lt-play">
-      <header className="sl-top"><button type="button" className="sl-x" onClick={onBack}>✕</button><div className="sl-brand"><b>{p.title}</b></div><span className="lt-timer">⏱ {mmss(tick / 1000)}</span></header>
+      <header className="sl-top"><button type="button" className="sl-x" onClick={onBack}>✕</button><div className="sl-brand"><b>{p.title}</b></div><span className="lt-timer">⏱ {mmss(tick / 1000)}</span>{rLeft != null && <Clock left={rLeft} total={TM.silent} />}</header>
       <article className="lt-passage big">{p.text}</article>
       <button type="button" className="sl-go lt-done" onClick={() => { setMs(Date.now() - t0.current); setPhase('q') }}>انتهيت ✓</button>
     </div>
@@ -434,6 +503,7 @@ function Silent({ p, target, history, onBack }: { p: SpeedP; target: number; his
       </div>
     )
   }
+  if (fin?.hidden) return <Hidden ok={!!fin.passed} okText="سُجّلت قراءتك ✅" failText="سُجّلت قراءتك. ركّز على المعنى أكثر في المرّة القادمة" onBack={onBack} backText="النصوص" />
   const band = fin?.wpm ? speedBand(fin.wpm, target) : null
   const xs = [...history.map((h) => h.wpm), ...(fin?.counted && fin.wpm ? [fin.wpm] : [])].slice(-12)
   return (
@@ -450,7 +520,7 @@ function Silent({ p, target, history, onBack }: { p: SpeedP; target: number; his
 }
 
 /* ===== القراءة الجهريّة المسجّلة (مع تصحيح الذكاء الاصطناعي إن فعّلته المعلمة) ===== */
-interface Check { pass?: boolean; invalid?: boolean; late?: boolean; errors?: { i: number; word: string; said: string; type: string }[]; wrong?: number; allowed?: number; acc?: number; wcpm?: number; secs?: number; note?: string; fallback?: boolean }
+interface Check { hidden?: boolean; pass?: boolean; invalid?: boolean; late?: boolean; errors?: { i: number; word: string; said: string; type: string }[]; wrong?: number; allowed?: number; acc?: number; wcpm?: number; secs?: number; note?: string; fallback?: boolean }
 function AloudRec({ p, ai, onBack }: { p: SpeedP; ai: boolean; onBack: () => void }) {
   const [phase, setPhase] = useState<'intro' | 'rec' | 'review' | 'checking' | 'result' | 'sent'>('intro')
   const [err, setErr] = useState('')
@@ -460,13 +530,14 @@ function AloudRec({ p, ai, onBack }: { p: SpeedP; ai: boolean; onBack: () => voi
   const [attempt, setAttempt] = useState(1)
   const [limit, setLimit] = useState<number | null>(null) // بعد الرفض: يعيد القراءة ضمن وقت محاولته الأولى
   const [res, setRes] = useState<Check | null>(null)
+  const lim = limit && TM.aloud ? Math.min(limit, TM.aloud) : limit ?? (TM.aloud || null)
   const rec = useRef<MediaRecorder | null>(null), chunks = useRef<Blob[]>([]), blob = useRef<Blob | null>(null), t0 = useRef(0), stream = useRef<MediaStream | null>(null), took = useRef(0)
   const stop = useCallback(() => { took.current = (Date.now() - t0.current) / 1000; setSec(took.current); if (rec.current?.state === 'recording') rec.current.stop() }, [])
   useEffect(() => {
     if (phase !== 'rec') return
-    const t = setInterval(() => { const s = (Date.now() - t0.current) / 1000; setSec(s); if (limit && s >= limit) stop() }, 200)
+    const t = setInterval(() => { const s = (Date.now() - t0.current) / 1000; setSec(s); if (lim && s >= lim) stop() }, 200)
     return () => clearInterval(t)
-  }, [phase, limit, stop])
+  }, [phase, lim, stop])
   useEffect(() => () => { stream.current?.getTracks().forEach((t) => t.stop()) }, [])
   const words = useMemo(() => p.text.split(/\s+/).filter((w) => /[ء-ي]/.test(w)), [p.id])
   const start = async () => {
@@ -478,7 +549,10 @@ function AloudRec({ p, ai, onBack }: { p: SpeedP; ai: boolean; onBack: () => voi
       r.ondataavailable = (e) => { if (e.data.size) chunks.current.push(e.data) }
       r.onstop = () => { const b = new Blob(chunks.current, { type: r.mimeType || 'audio/webm' }); blob.current = b; setUrl((u) => { if (u) URL.revokeObjectURL(u); return URL.createObjectURL(b) }); s.getTracks().forEach((t) => t.stop()); setPhase('review') }
       r.start(); t0.current = Date.now(); setSec(0); setPhase('rec')
-    } catch { setErr('لم نتمكّن من تشغيل الميكروفون. اسمح للموقع باستعمال الميكروفون من إعدادات المتصفّح.') }
+    } catch (e) {
+      const n = (e as { name?: string })?.name
+      setErr(n === 'NotFoundError' ? 'لا يوجد ميكروفون في هذا الجهاز. وصّل سمّاعة فيها ميكروفون ثمّ حاول.' : 'MIC')
+    }
   }
   const send = async () => {
     if (!blob.current || !sb) return
@@ -489,9 +563,9 @@ function AloudRec({ p, ai, onBack }: { p: SpeedP; ai: boolean; onBack: () => voi
       const up = await sb.storage.from('lit-audio').uploadToSignedUrl(path, token, blob.current, { contentType: mime.split(';')[0] })
       if (up.error) throw new Error('تعذّر رفع التسجيل. تأكّد من الإنترنت وحاول مرّة أخرى.')
       const secs = Math.max(5, Math.round(took.current))
-      if (!ai) { await call({ action: 'aloud_done', passage: p.id, path, secs }); S.up(); setPhase('sent'); return }
+      if (!ai) { await call({ action: 'aloud_done', passage: p.id, path, secs, dur: dur() }); S.up(); setPhase('sent'); return }
       setPhase('checking')
-      const r = await call<Check>({ action: 'aloud_check', passage: p.id, path, secs, attempt, limit })
+      const r = await call<Check>({ action: 'aloud_check', passage: p.id, path, secs, attempt, limit: lim, dur: dur() })
       if (r.fallback) { S.up(); setPhase('sent'); return }
       setRes(r); setPhase('result')
       if (r.pass) S.up(); else { S.no(); if (!limit) setLimit(secs) }
@@ -507,7 +581,8 @@ function AloudRec({ p, ai, onBack }: { p: SpeedP; ai: boolean; onBack: () => voi
         <div className="sl-card">
           <div className="sl-big">{res.pass ? '🏅' : res.invalid ? '🔇' : res.late ? '⏱️' : '🔁'}</div>
           <h2>{res.pass ? 'قراءة صحيحة! أحسنت' : res.invalid ? 'لم نستطع سماع قراءتك بوضوح' : res.late ? 'تجاوزت الوقت المحدّد' : 'قراءة غير مقبولة بعد: فيها أخطاء'}</h2>
-          {res.pass && <p className="sl-tip">دقّتك {N(res.acc ?? 0)}٪ · طلاقتك {N(res.wcpm ?? 0)} كلمة صحيحة في الدقيقة · الوقت {mmss(res.secs ?? 0)}</p>}
+          {res.hidden && !res.pass && !res.invalid && !res.late && <p className="sl-tip">قراءتك تحتاج إلى إعادة. اقرأ بتمهّل ووضوح، وأعد القراءة خلال {mmss(lim ?? res.secs ?? 0)} على الأكثر.</p>}
+          {res.pass && !res.hidden && <p className="sl-tip">دقّتك {N(res.acc ?? 0)}٪ · طلاقتك {N(res.wcpm ?? 0)} كلمة صحيحة في الدقيقة · الوقت {mmss(res.secs ?? 0)}</p>}
           {!res.pass && !res.invalid && !res.late && <p className="sl-tip">أخطأت في {N(res.wrong ?? 0)} {(res.wrong ?? 0) > 10 ? 'كلمة' : 'كلمات'}، والمسموح {N(res.allowed ?? 0)}. انظر إلى الكلمات الملوّنة بالأحمر، ودرّب نفسك عليها، ثمّ أعد القراءة <b>خلال {mmss(limit ?? res.secs ?? 0)}</b> على الأكثر.</p>}
           {res.late && <p className="sl-tip">عليك أن تقرأ النصّ كاملًا خلال {mmss(limit ?? 0)}. حاول مرّة أخرى بتركيز.</p>}
           {res.invalid && <p className="sl-tip">اقرأ بصوت أعلى، وقرّب الجهاز منك، في مكان هادئ.</p>}
@@ -524,14 +599,24 @@ function AloudRec({ p, ai, onBack }: { p: SpeedP; ai: boolean; onBack: () => voi
       </div>
     )
   }
-  const left = limit ? Math.max(0, limit - sec) : null
+  const left = lim ? Math.max(0, lim - sec) : null
   return (
     <div className="lt lt-play">
       <header className="sl-top"><button type="button" className="sl-x" onClick={onBack}>✕</button><div className="sl-brand"><b>🎙️ {p.title}</b><small>{ai ? '🤖 يصحّحها الذكاء الاصطناعيّ فورًا' : 'تستمع إليها معلّمتك'}{attempt > 1 ? ` · المحاولة ${N(attempt)}` : ''}</small></div>{phase === 'rec' && <span className={'lt-timer rec' + (left != null && left < 10 ? ' low' : '')}>● {left != null ? `بقي ${mmss(left)}` : mmss(sec)}</span>}</header>
-      {phase === 'intro' && <p className="lt-note">🎧 اجلس في مكان هادئ وقرّب الجهاز منك. اضغط «ابدأ التسجيل» ثمّ اقرأ النصّ كاملًا بصوت واضح، واضغط «انتهيت» بعد آخر كلمة.{limit ? <><br />⏱️ <b>عليك أن تنهي القراءة خلال {mmss(limit)}</b> (وقت محاولتك الأولى)، وسيتوقّف التسجيل تلقائيًّا بعدها.</> : null}</p>}
+      {phase === 'intro' && <p className="lt-note">🎧 اجلس في مكان هادئ وقرّب الجهاز منك. اضغط «ابدأ التسجيل» ثمّ اقرأ النصّ كاملًا بصوت واضح، واضغط «انتهيت» بعد آخر كلمة.{lim ? <><br />⏱️ <b>عليك أن تنهي القراءة خلال {mmss(lim)}</b>{limit ? ' (وقت محاولتك الأولى)' : ''}، وسيتوقّف التسجيل تلقائيًّا بعدها.</> : null}</p>}
       <article className="lt-passage big">{p.text}</article>
-      {err && <div className="sl-err">{err}</div>}
-      {phase === 'intro' && <button type="button" className="sl-go lt-done" onClick={start}>🎙️ ابدأ التسجيل</button>}
+      {err === 'MIC' ? (
+        <div className="lt-mic">
+          <b>🎙️ نحتاج إذنك لاستعمال الميكروفون</b>
+          <p>اضغط «اسمح / Allow» عندما يسألك المتصفّح. وإن كنت رفضت سابقًا:</p>
+          <ul>
+            <li><b>آيباد (Safari):</b> اضغط «ᴀA» في شريط العنوان ← إعدادات موقع الويب ← الميكروفون ← سماح. أو: الإعدادات ← Safari ← الميكروفون ← اسأل.</li>
+            <li><b>لاب توب (Chrome / Edge):</b> اضغط رمز القفل 🔒 بجانب العنوان ← الميكروفون ← سماح، ثمّ حدّث الصفحة.</li>
+          </ul>
+          <button type="button" className="sl-go" onClick={() => { setErr(''); start() }}>🔁 حاول مرّة أخرى</button>
+        </div>
+      ) : err ? <div className="sl-err">{err}</div> : null}
+      {phase === 'intro' && err !== 'MIC' && <button type="button" className="sl-go lt-done" onClick={start}>🎙️ اسمح بالميكروفون وابدأ التسجيل</button>}
       {phase === 'rec' && <button type="button" className="sl-go lt-done stop" onClick={stop}>⏹ انتهيت</button>}
       {phase === 'review' && url && (
         <div className="lt-review">
@@ -553,6 +638,8 @@ function SpellPlay({ s, onBack }: { s: SpStage; onBack: () => void }) {
   const [fin, setFin] = useState<Fin | null>(null)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
+  const onTime = useRef(() => {})
+  const qLeft = useCountdown(TM.q?.spell, `${phase}-${i}`, () => onTime.current(), phase === 'play' && !shown && !fin)
   if (phase === 'intro') return (
     <div className="lt"><div className="sl-card">
       <div className="sl-big">{s.icon}</div><h2>{s.title}</h2>
@@ -561,6 +648,7 @@ function SpellPlay({ s, onBack }: { s: SpStage; onBack: () => void }) {
       <div className="sl-btns"><button type="button" className="sl-go" onClick={() => setPhase('play')}>ابدأ</button><button type="button" className="sl-go ghost" onClick={onBack}>رجوع</button></div>
     </div></div>
   )
+  if (fin?.hidden) return <Hidden ok={!!fin.passed} okText="أنهيت الجولة ✅" failText="أنهيت الجولة. راجع القاعدة وتدرّب مرّة أخرى" onAgain={() => { setFin(null); setI(0); setGiven({}); setShown(null); setPhase('intro') }} onBack={onBack} backText="الدروس" />
   if (fin) return (
     <div className="lt"><div className="sl-card">
       <div className="sl-big">{fin.stars === 3 ? '🏆' : fin.stars ? '🌟' : '💪'}</div>
@@ -571,7 +659,8 @@ function SpellPlay({ s, onBack }: { s: SpStage; onBack: () => void }) {
     </div></div>
   )
   const it = items[i]
-  const check = (val: unknown) => { if (shown) return; const j = judgeLit(it.id, val)!; setGiven((g) => ({ ...g, [it.id]: val })); setShown(j); if (j.ok) S.ok(); else S.no() }
+  const check = (val: unknown) => { if (shown) return; const j = judgeLit(it.id, val)!; setGiven((g) => ({ ...g, [it.id]: val })); setShown(j); if (!REV.instant) S.key(); else if (j.ok) S.ok(); else S.no() }
+  onTime.current = () => check('')
   const next = async () => {
     if (i + 1 < items.length) { setI(i + 1); setShown(null); return }
     setBusy(true)
@@ -583,13 +672,14 @@ function SpellPlay({ s, onBack }: { s: SpStage; onBack: () => void }) {
     <div className="sl sl-play">
       <header className="sl-top"><button type="button" className="sl-x" onClick={onBack}>✕</button><div className="sl-prog"><i style={{ width: `${((i + (shown ? 1 : 0)) / items.length) * 100}%` }} /></div><span className="sl-chip">{N(i + 1)}/{N(items.length)}</span></header>
       <div className="sl-q" key={it.id}>
+        {!shown && <QBar left={qLeft} total={TM.q?.spell} />}
         {/* @ts-expect-error بنية الأسئلة مطابقة لأنواع السلّم (اختيار/كتابة/اكتشف الخطأ) */}
-        <Question it={it} disabled={!!shown} onAnswer={check} />
+        <Question it={it} disabled={!!shown} onAnswer={check} neutral={!REV.instant} />
         {shown && (
-          <div className={'sl-fb ' + (shown.ok ? 'ok' : 'no')}>
-            <b>{shown.ok ? 'أحسنت! 🌟' : 'انتبه 💡'}</b>
-            {!shown.ok && <span>الصواب: <strong>{shown.right}</strong></span>}
-            {!shown.ok && say && <button type="button" onClick={() => speak(say, 0.6)}>🔊 اسمعها مرّة أخرى</button>}
+          <div className={'sl-fb ' + (!REV.instant ? 'neu' : shown.ok ? 'ok' : 'no')}>
+            <b>{!REV.instant ? '✓ سُجّلت إجابتك' : shown.ok ? 'أحسنت! 🌟' : given[it.id] === '' ? '⏰ انتهى وقت السؤال' : 'انتبه 💡'}</b>
+            {REV.instant && !shown.ok && <span>الصواب: <strong>{shown.right}</strong></span>}
+            {REV.instant && !shown.ok && say && <button type="button" onClick={() => speak(say, 0.6)}>🔊 اسمعها مرّة أخرى</button>}
             <button type="button" className="sl-go sm" disabled={busy} onClick={next}>{i + 1 < items.length ? 'التالي ←' : busy ? '…' : 'النتيجة'}</button>
           </div>
         )}
@@ -607,21 +697,26 @@ function ExPlay({ x, onBack }: { x: XSet; onBack: () => void }) {
   const [fin, setFin] = useState<Fin | null>(null)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
+  const onTime = useRef(() => {})
+  const qLeft = useCountdown(TM.q?.ex, i, () => onTime.current(), i >= 0 && !shown && !fin)
   if (i < 0) return (
     <div className="lt"><div className="sl-card">
       <div className="sl-big">{x.icon}</div><h2>{x.title}</h2><p className="sl-tip">💡 {x.tip}</p>
       <div className="sl-btns"><button type="button" className="sl-go" onClick={() => setI(0)}>ابدأ التدريب</button><button type="button" className="sl-go ghost" onClick={onBack}>رجوع</button></div>
     </div></div>
   )
+  const passed = fin ? (fin.passed ?? fin.stars >= MS) : false
+  if (fin?.hidden) return <Hidden ok={passed} okText="🏅 أتقنت التدريب!" failText="لم تصل إلى الإتقان بعد. راجع الدرس وتدرّب مرّة أخرى" onAgain={() => { setFin(null); setI(0); setGiven({}); setShown(null) }} onBack={onBack} backText={passed ? 'تابع ←' : 'رجوع'} />
   if (fin) return (
     <div className="lt"><div className="sl-card">
-      <div className="sl-big">{fin.stars ? '🌟' : '💪'}</div><h2>{fin.stars ? 'اجتزت التدريب!' : 'تحتاج إلى نجمة واحدة على الأقلّ'}</h2>
+      <div className="sl-big">{passed ? '🏅' : '💪'}</div><h2>{passed ? 'أتقنت التدريب!' : `لم تصل إلى الإتقان بعد: تحتاج ${MS === 3 ? 'ثلاث نجوم' : 'نجمتين'} على الأقلّ`}</h2>
       <div className="sl-stars">{stars(fin.stars)}</div><p className="sl-score">{N(fin.correct)} من {N(fin.total)}</p>
-      <div className="sl-btns">{!fin.stars && <button type="button" className="sl-go" onClick={() => { setFin(null); setI(0); setGiven({}); setShown(null) }}>حاول مرّة أخرى</button>}<button type="button" className="sl-go ghost" onClick={onBack}>{fin.stars ? 'تابع إلى الكتابة ←' : 'رجوع'}</button></div>
+      <div className="sl-btns">{fin.stars < 3 && <button type="button" className="sl-go" onClick={() => { setFin(null); setI(0); setGiven({}); setShown(null) }}>حاول مرّة أخرى</button>}<button type="button" className="sl-go ghost" onClick={onBack}>{passed ? 'تابع ←' : 'رجوع'}</button></div>
     </div></div>
   )
   const it = x.items[i]
-  const check = (val: unknown) => { if (shown) return; const j = judgeLit(it.id, val)!; setGiven((g) => ({ ...g, [it.id]: val })); setShown(j); if (j.ok) S.ok(); else S.no() }
+  const check = (val: unknown) => { if (shown) return; const j = judgeLit(it.id, val)!; setGiven((g) => ({ ...g, [it.id]: val })); setShown(j); if (!REV.instant) S.key(); else if (j.ok) S.ok(); else S.no() }
+  onTime.current = () => check('')
   const next = async () => {
     if (i + 1 < x.items.length) { setI(i + 1); setShown(null); return }
     setBusy(true)
@@ -632,11 +727,12 @@ function ExPlay({ x, onBack }: { x: XSet; onBack: () => void }) {
     <div className="lt lt-play">
       <header className="sl-top"><button type="button" className="sl-x" onClick={onBack}>✕</button><div className="sl-prog"><i style={{ width: `${((i + (shown ? 1 : 0)) / x.items.length) * 100}%` }} /></div><span className="sl-chip">{N(i + 1)}/{N(x.items.length)}</span></header>
       <div className="sl-q" key={it.id}>
+        {!shown && <QBar left={qLeft} total={TM.q?.ex} />}
         <XQ it={it} disabled={!!shown} onAnswer={check} />
         {shown && (
-          <div className={'sl-fb ' + (shown.ok ? 'ok' : 'no')}>
-            <b>{shown.ok ? 'ممتاز! 🌟' : 'انتبه 💡'}</b>
-            {!shown.ok && <span>الصواب: <strong>{shown.right}</strong></span>}
+          <div className={'sl-fb ' + (!REV.instant ? 'neu' : shown.ok ? 'ok' : 'no')}>
+            <b>{!REV.instant ? '✓ سُجّلت إجابتك' : shown.ok ? 'ممتاز! 🌟' : given[it.id] === '' ? '⏰ انتهى وقت السؤال' : 'انتبه 💡'}</b>
+            {REV.instant && !shown.ok && <span>الصواب: <strong>{shown.right}</strong></span>}
             <button type="button" className="sl-go sm" disabled={busy} onClick={next}>{i + 1 < x.items.length ? 'التالي ←' : busy ? '…' : 'النتيجة'}</button>
           </div>
         )}
@@ -653,13 +749,13 @@ function XQ({ it, disabled, onAnswer }: { it: XItemId; disabled: boolean; onAnsw
   if (it.t === 'mcq') return (
     <>
       <p className="sl-ask2">{it.q}</p>
-      <div className="lt-opts">{opts.map((o) => <button type="button" key={o} disabled={disabled} className={pick === o ? (o === it.o[0] ? 'ok' : 'no') : disabled && o === it.o[0] ? 'ok' : ''} onClick={() => { S.key(); setPick(o); onAnswer(o) }}>{o}</button>)}</div>
+      <div className="lt-opts">{opts.map((o) => <button type="button" key={o} disabled={disabled} className={!REV.instant ? (pick === o ? 'sel' : '') : pick === o ? (o === it.o[0] ? 'ok' : 'no') : disabled && o === it.o[0] ? 'ok' : ''} onClick={() => { S.key(); setPick(o); onAnswer(o) }}>{o}</button>)}</div>
     </>
   )
   if (it.t === 'odd') return (
     <>
       <p className="sl-ask2">{it.q ?? '🔎 اضغط على الجملة الخارجة عن موضوع الفقرة:'}</p>
-      <div className="lt-opts col">{it.s.map((s, k) => <button type="button" key={k} disabled={disabled} className={pick === k ? (k === it.x ? 'ok' : 'no') : disabled && k === it.x ? 'ok' : ''} onClick={() => { S.key(); setPick(k); onAnswer(k) }}>{s}</button>)}</div>
+      <div className="lt-opts col">{it.s.map((s, k) => <button type="button" key={k} disabled={disabled} className={!REV.instant ? (pick === k ? 'sel' : '') : pick === k ? (k === it.x ? 'ok' : 'no') : disabled && k === it.x ? 'ok' : ''} onClick={() => { S.key(); setPick(k); onAnswer(k) }}>{s}</button>)}</div>
     </>
   )
   if (it.t === 'order') {
@@ -702,13 +798,14 @@ function Studio({ step, grade, last, onBack }: { step: WStep; grade: Grade; last
   const ready = checks.every((c) => c.ok)
   const send = async () => {
     setBusy(true); setErr('')
-    try { await call({ action: 'write', prompt: step.id, blocks: bl }); try { localStorage.removeItem(draftKey(step.id)) } catch { /* */ } S.up(); setDone(true) }
+    try { await call({ action: 'write', prompt: step.id, blocks: bl, dur: dur() }); try { localStorage.removeItem(draftKey(step.id)) } catch { /* */ } S.up(); setDone(true) }
     catch (e) { setErr(e instanceof Error ? e.message : String(e)) } finally { setBusy(false) }
   }
+  const wLeft = useCountdown(TM.write ? TM.write * 60 : undefined, step.id, () => { setErr('⏰ انتهى وقت الكتابة، سُلّم ما كتبته تلقائيًّا.'); send() }, !done)
   if (done) return <div className="lt"><div className="sl-card"><div className="sl-big">🎉</div><h2>سلّمت كتابتك!</h2><p className="sl-tip">انفتحت لك الخطوة التالية في طريق الكاتب، وستصلك ملاحظات معلّمتك في «كتاباتي».</p><button type="button" className="sl-go" onClick={onBack}>تمام</button></div></div>
   return (
     <div className={'lt lt-play' + (isL() ? ' lt-wide' : '')}>
-      <header className="sl-top"><button type="button" className="sl-x" onClick={onBack}>→ الدرس</button><div className="sl-brand"><b>{step.icon} {step.task.title}</b><small>{step.task.task}</small></div><span className="sl-chip">{N(wordsIn(bl.join(' ')))} كلمة</span></header>
+      <header className="sl-top"><button type="button" className="sl-x" onClick={onBack}>→ الدرس</button><div className="sl-brand"><b>{step.icon} {step.task.title}</b><small>{step.task.task}</small></div><Clock left={wLeft} total={TM.write ? TM.write * 60 : undefined} /><span className="sl-chip">{N(wordsIn(bl.join(' ')))} كلمة</span></header>
       {last?.status === 'redo' && <Feedback w={last} />}
       <div className="lt-studio">
         <div className="lt-blocks">
@@ -720,6 +817,7 @@ function Studio({ step, grade, last, onBack }: { step: WStep; grade: Grade; last
           ))}
         </div>
         <aside className="lt-side">
+          <div className="lt-how"><b>🪜 خطوات الكتابة</b><ol>{step.how.map((x) => <li key={x}>{x}</li>)}</ol></div>
           <Model s={step} />
           <div className="lt-check"><b>✅ قائمة التحقّق</b>{checks.map((c) => <span key={c.label} className={c.ok ? 'ok' : ''}>{c.ok ? '✔' : '○'} {c.label}</span>)}</div>
           <div className="lt-preview"><b>👁️ نصّك كاملًا</b><p>{bl.filter(Boolean).join(' ') || '…'}</p></div>
@@ -746,13 +844,14 @@ function FreeStudio({ p, grade, onBack }: { p: Prompt; grade: Grade; onBack: () 
   const set = (x: string) => { setT(x); try { localStorage.setItem(draftKey(p.id), x) } catch { /* */ } }
   const send = async () => {
     setBusy(true); setErr('')
-    try { await call({ action: 'write', prompt: p.id, blocks: [t] }); try { localStorage.removeItem(draftKey(p.id)) } catch { /* */ } S.up(); setDone(true) }
+    try { await call({ action: 'write', prompt: p.id, blocks: [t], dur: dur() }); try { localStorage.removeItem(draftKey(p.id)) } catch { /* */ } S.up(); setDone(true) }
     catch (e) { setErr(e instanceof Error ? e.message : String(e)) } finally { setBusy(false) }
   }
+  const wLeft = useCountdown(TM.write ? TM.write * 60 : undefined, p.id, () => { setErr('⏰ انتهى وقت الكتابة، سُلّم ما كتبته تلقائيًّا.'); send() }, !done)
   if (done) return <div className="lt"><div className="sl-card"><div className="sl-big">🎉</div><h2>سلّمت كتابتك!</h2><p className="sl-tip">ستصلك ملاحظات معلّمتك في «كتاباتي».</p><button type="button" className="sl-go" onClick={onBack}>تمام</button></div></div>
   return (
     <div className={'lt lt-play' + (isL() ? ' lt-wide' : '')}>
-      <header className="sl-top"><button type="button" className="sl-x" onClick={onBack}>→ رجوع</button><div className="sl-brand"><b>{p.icon} {p.title}</b><small>{p.kind}</small></div><span className="sl-chip">{N(w)}/{N(min)} كلمة</span></header>
+      <header className="sl-top"><button type="button" className="sl-x" onClick={onBack}>→ رجوع</button><div className="sl-brand"><b>{p.icon} {p.title}</b><small>{p.kind}</small></div><Clock left={wLeft} total={TM.write ? TM.write * 60 : undefined} /><span className="sl-chip">{N(w)}/{N(min)} كلمة</span></header>
       <p className="lt-note">{p.task}</p>
       <div className="lt-studio">
         <textarea className="lt-free" dir="rtl" lang="ar" spellCheck={false} autoCorrect="off" autoCapitalize="off" autoComplete="off" rows={isL() ? 14 : 10} value={t} onChange={(e) => set(e.target.value)} placeholder="ابدأ الكتابة هنا…" />
