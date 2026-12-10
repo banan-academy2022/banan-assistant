@@ -1,0 +1,64 @@
+/* ✍️ القراءة والإملاء — بطاقات كبيرة مناسبة للمس على الآيباد */
+.sl { max-width: 860px; margin: 0 auto; padding: 14px 14px 40px; display: grid; gap: 14px; font-size: 18px; }
+.sl-top { display: flex; align-items: center; gap: 10px; }
+.sl-x { border: 0; background: #fff; border-radius: 99px; padding: 8px 14px; font: inherit; font-size: 15px; box-shadow: 0 1px 4px #0001; cursor: pointer; }
+.sl-brand { flex: 1; display: grid; } .sl-brand b { font-size: 1.25rem; } .sl-brand small { color: #6b7a72; }
+.sl-chip { background: #fff4d6; color: #8a6200; border-radius: 99px; padding: 6px 12px; font-weight: 800; }
+.sl-err { background: #fdecea; color: #9b2c22; border-radius: 12px; padding: 10px 12px; } .sl-err button { margin-inline-start: 8px; }
+.sl-load, .sl-note { text-align: center; color: #6b7a72; padding: 30px; }
+.sl-place, .sl-next, .sl-task { display: flex; align-items: center; gap: 12px; border: 0; border-radius: 20px; padding: 16px; font: inherit; text-align: start; cursor: pointer; width: 100%; }
+.sl-place { background: linear-gradient(135deg, #7a5ae0, #9d7ff0); color: #fff; box-shadow: 0 6px 18px #7a5ae055; }
+.sl-next { background: linear-gradient(135deg, #2e7d4f, #46a26c); color: #fff; box-shadow: 0 6px 18px #2e7d4f44; }
+.sl-place > span, .sl-next > span, .sl-task > span { font-size: 2rem; } .sl-place div, .sl-next div, .sl-task div { flex: 1; display: grid; }
+.sl-place small, .sl-next small { opacity: .9; } .sl-place i, .sl-next i { font-style: normal; font-weight: 800; }
+.sl-tasks { background: #fffaf0; border: 1.5px solid #f1dfb5; border-radius: 18px; padding: 12px; display: grid; gap: 8px; }
+.sl-task { background: #fff; padding: 10px 12px; } .sl-task.done { opacity: .6; } .sl-task small { color: #6b7a72; } .sl-task i { font-style: normal; }
+.sl-mine { background: #fff; border-radius: 16px; padding: 12px; display: grid; gap: 8px; border: 1px solid #f3d6c9; }
+.sl-mine > div { display: flex; flex-wrap: wrap; gap: 6px; } .sl-mine span { background: #fff1e6; color: #a84a17; border-radius: 99px; padding: 4px 12px; font-size: 15px; } .sl-mine i { font-style: normal; font-weight: 800; }
+.sl-level h3 { margin: 6px 0 8px; color: var(--lv); font-size: 1.05rem; }
+.sl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.sl-stage { border: 2px solid color-mix(in srgb, var(--lv) 30%, #fff); background: #fff; border-radius: 18px; padding: 12px 10px; display: grid; gap: 4px; justify-items: center; text-align: center; font: inherit; font-size: 15px; cursor: pointer; min-height: 118px; }
+.sl-stage.won { background: color-mix(in srgb, var(--lv) 10%, #fff); } .sl-stage.cur { border-color: var(--lv); box-shadow: 0 0 0 3px color-mix(in srgb, var(--lv) 25%, transparent); }
+.sl-stage.lock { opacity: .45; cursor: default; } .sl-ic { font-size: 1.8rem; } .sl-st { color: #e0a526; letter-spacing: 2px; }
+.sl-card { background: #fff; border-radius: 24px; padding: 22px; display: grid; gap: 12px; justify-items: center; text-align: center; box-shadow: 0 4px 20px #0000000d; }
+.sl-big { font-size: 3.4rem; } .sl-card h2 { margin: 0; }
+.sl-tip { background: #f3f8f5; border-radius: 14px; padding: 12px 14px; line-height: 1.9; margin: 0; }
+.sl-ex { font-size: 1.5rem; font-weight: 800; color: #2e7d4f; }
+.sl-go { border: 0; background: #2e7d4f; color: #fff; border-radius: 99px; padding: 12px 34px; font: inherit; font-size: 1.1rem; font-weight: 800; cursor: pointer; }
+.sl-go.sm { padding: 10px 24px; font-size: 1rem; } .sl-go.ghost { background: #eef5f0; color: #2e7d4f; } .sl-go:disabled { opacity: .5; }
+.sl-prog { flex: 1; height: 12px; background: #e8efe9; border-radius: 99px; overflow: hidden; } .sl-prog i { display: block; height: 100%; background: #46a26c; transition: width .3s; }
+.sl-q { background: #fff; border-radius: 24px; padding: 20px 16px; display: grid; gap: 14px; justify-items: center; box-shadow: 0 4px 20px #0000000d; }
+.sl-ask { margin: 0; font-weight: 700; color: #34493e; text-align: center; } .sl-ask2 { margin: 0; font-weight: 800; font-size: 1.15rem; }
+.sl-text { font-size: 2.6rem; font-weight: 700; line-height: 1.6; text-align: center; } .sl-text.sent { font-size: 1.6rem; line-height: 2.1; }
+.sl-ear { display: flex; gap: 10px; } .sl-ear button { border: 0; background: #fff4d6; color: #8a6200; border-radius: 99px; padding: 10px 20px; font: inherit; font-weight: 800; cursor: pointer; } .sl-ear .slow { background: #eef1fb; color: #3d4f8f; }
+.sl-opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; width: 100%; }
+.sl-opts.emo { grid-template-columns: repeat(4, 1fr); } .sl-opts.emo button { font-size: 2.6rem; }
+.sl-opts button, .sl-tiles button, .sl-pick button { border: 2px solid #dfe9e2; background: #fff; border-radius: 16px; padding: 14px 10px; font: inherit; font-size: 1.5rem; font-weight: 700; cursor: pointer; touch-action: manipulation; }
+.sl-opts button.ok, .sl-pick button.ok { border-color: #2e7d4f; background: #e6f4ea; } .sl-opts button.no, .sl-pick button.no { border-color: #d9534f; background: #fdecea; }
+.sl-typed { min-height: 64px; min-width: 70%; border-bottom: 3px solid #2e7d4f; font-size: 2.2rem; font-weight: 700; text-align: center; padding: 4px 10px; }
+.sl-typed .ph { color: #c9d6cd; } .sl-typed .caret { display: inline-block; width: 2px; height: 1.1em; background: #2e7d4f; margin-inline-start: 2px; vertical-align: middle; animation: slb 1s steps(1) infinite; }
+@keyframes slb { 50% { opacity: 0; } }
+.sl-kb { width: 100%; display: grid; gap: 6px; direction: rtl; }
+.sl-kb > div { display: grid; grid-template-columns: repeat(12, 1fr); gap: 5px; }
+.sl-kb button { border: 0; background: #f1f5f2; border-radius: 10px; padding: 12px 0; font: inherit; font-size: 1.35rem; font-weight: 700; cursor: pointer; touch-action: manipulation; }
+.sl-kb button:active { background: #d8eadf; }
+.sl-kb .sl-kb-row2 { grid-template-columns: 1fr 1.4fr 1fr; } .sl-kb .wide { font-size: 1rem; } .sl-kb .del { background: #fdecea; color: #9b2c22; } .sl-kb .go { background: #2e7d4f; color: #fff; }
+.sl-train { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
+.sl-train span { min-width: 64px; height: 58px; border: 2px dashed #b9d4c2; border-radius: 14px; display: grid; place-items: center; font-size: 1.6rem; font-weight: 800; }
+.sl-train span.on { border-style: solid; border-color: #2e7d4f; background: #e6f4ea; cursor: pointer; }
+.sl-tiles { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; } .sl-tiles button:disabled { opacity: .25; }
+.sl-undo { border: 0; background: none; color: #6b7a72; font: inherit; cursor: pointer; }
+.sl-split { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; direction: rtl; font-size: 2.4rem; font-weight: 800; }
+.sl-g { display: inline-flex; align-items: center; } .sl-g button { border: 0; background: #f1f5f2; width: 34px; height: 54px; margin: 0 3px; border-radius: 10px; font: inherit; font-size: 1.6rem; color: #9ab1a2; cursor: pointer; }
+.sl-g button.on { background: #2e7d4f; color: #fff; }
+.sl-preview { font-size: 1.4rem; color: #2e7d4f; min-height: 1.6em; }
+.sl-pick { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; direction: rtl; }
+.sl-fb { width: 100%; border-radius: 16px; padding: 12px; display: grid; gap: 8px; justify-items: center; text-align: center; }
+.sl-fb.ok { background: #e6f4ea; } .sl-fb.no { background: #fff1e6; } .sl-fb strong { font-size: 1.4rem; }
+.sl-fb > button:not(.sl-go) { border: 0; background: #fff; border-radius: 99px; padding: 6px 14px; font: inherit; cursor: pointer; }
+.sl-foot { text-align: center; color: #6b7a72; }
+.sl-stars { font-size: 2.2rem; color: #e0a526; letter-spacing: 4px; } .sl-score { font-size: 1.3rem; font-weight: 800; margin: 0; }
+.sl-review { width: 100%; display: grid; gap: 6px; } .sl-review > div { display: flex; justify-content: space-between; gap: 10px; background: #f7faf8; border-radius: 12px; padding: 8px 12px; }
+.sl-review .no { color: #b03a2e; } .sl-review .ok { color: #2e7d4f; font-weight: 700; }
+.sl-btns { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+@media (max-width: 600px) { .sl-kb button { font-size: 1.05rem; padding: 10px 0; } .sl-text { font-size: 2rem; } }

@@ -8,6 +8,7 @@ import logoMark from '../assets/logo-mark.webp'
 
 import { N, SND, api, emailOf, sb } from './core'
 import { MentalMath } from './Mental'
+import { Spelling } from './Spelling'
 
 interface Me { id: number; name: string; className: string; username: string }
 interface Item { id: number; title: string; mode: 'live' | 'task'; opensAt: string; closesAt: string | null; timeLimit: number | null; state: 'open' | 'upcoming' | 'closed'; subject: string; kind: string; submitted: boolean; started: boolean; score?: number; max?: number; review?: boolean }
@@ -62,6 +63,7 @@ function Home() {
   const [open, setOpen] = useState<Item | null>(null)
   const [ask, setAsk] = useState<Item | null>(null)
   const [mm, setMm] = useState(false)
+  const [sp, setSp] = useState(false)
   // مهمة بمدة شخصية: ننبّه الطالب قبل أول فتح لأن العدّاد يبدأ فورًا
   const go = (i: Item) => { SND.tap(); if (i.timeLimit && !i.started && !i.submitted) setAsk(i); else setOpen(i) }
   const load = useCallback(async () => {
@@ -74,6 +76,7 @@ function Home() {
     return () => clearInterval(t)
   }, [load])
   if (mm) return <MentalMath onExit={() => setMm(false)} />
+  if (sp) return <Spelling onExit={() => setSp(false)} />
   if (open) return <Player item={open} young={/التأسيس|الأول|الثاني|الثالث/.test(me?.className ?? '')} onExit={() => { setOpen(null); load() }} />
   if (ask) return (
     <div className="sp-app sp-result"><main className="sp-main"><div className="sp-card center">
@@ -112,6 +115,11 @@ function Home() {
             <button type="button" className="sp-mm" onClick={() => { SND.tap(); setMm(true) }}>
               <span className="ic">🧠</span>
               <span><b>الحساب الذهني</b><small>درّب عقلك ٥ دقائق كل يوم</small></span>
+              <span className="go">تدرّب</span>
+            </button>
+            <button type="button" className="sp-mm sp-sl" onClick={() => { SND.tap(); setSp(true) }}>
+              <span className="ic">✍️</span>
+              <span><b>القراءة والإملاء</b><small>اقرأ صح… اكتب صح</small></span>
               <span className="go">تدرّب</span>
             </button>
             <section>

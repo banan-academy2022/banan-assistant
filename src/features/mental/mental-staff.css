@@ -28,3 +28,12 @@
 .mms-stu{display:grid;gap:6px;max-height:60vh;overflow:auto}
 .mms-stu>div{display:grid;grid-template-columns:auto 1fr auto auto;gap:10px;align-items:center;padding:6px 8px;border-radius:10px}
 .mms-stu>div.got{background:#f3faf5}.mms-st{color:#c58b16;letter-spacing:1px}
+
+/* القراءة والإملاء */
+.spr-err { display: grid; gap: 3px; padding: 6px 0; border-top: 1px dashed #e3ece6; }
+.spr-bar { display: grid; grid-template-columns: minmax(150px, 34%) 1fr 40px; gap: 8px; align-items: center; font-size: 14px; }
+.spr-bar i { height: 12px; border-radius: 99px; background: linear-gradient(90deg, #f08a3c, #d9534f); min-width: 3px; }
+.spr-tag { display: inline-block; background: #fff1e6; color: #a84a17; border-radius: 99px; padding: 1px 8px; margin: 1px; }
+.spr-stu { display: grid; gap: 10px; }
+.spr-wrong { display: grid; gap: 4px; } .spr-wrong > div { display: flex; justify-content: space-between; gap: 8px; background: #f7faf8; border-radius: 10px; padding: 6px 10px; }
+.spr-wrong .no { color: #b03a2e; } .spr-wrong .ok { color: #2e7d4f; font-weight: 700; }

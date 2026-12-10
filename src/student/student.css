@@ -103,3 +103,5 @@ button{cursor:pointer}
 .sp-dots button.flag::after{content:'🚩';position:absolute;top:-9px;left:-6px;font-size:13px}
 .sp-marked{margin-top:14px;padding-top:12px;border-top:1px dashed #e3d9c2}
 .sp-marked .sp-dots{margin-top:12px}
+
+.sp-mm.sp-sl{background:linear-gradient(135deg,#7a5ae0,#9d7ff0)}
