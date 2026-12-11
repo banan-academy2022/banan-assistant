@@ -5,13 +5,14 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  GRADE_LABEL, PROMPTS, PROMPT_REQ, READ, RUBRIC, VOCAB, SELF_CHECK, SKILL_LABEL, SPEED, SPELL, STEPS, TAG_COLOR, XSETS,
+  GRADE_LABEL, colloquial, PROMPTS, PROMPT_REQ, READ, RUBRIC, VOCAB, SELF_CHECK, SKILL_LABEL, SPEED, SPELL, STEPS, TAG_COLOR, XSETS,
   checkWriting, judgeLit, minFor, speedBand, wordCount, wordsIn,
 } from '../features/lit/bank'
 import type { Grade, Passage, Prompt, Skill, SpeedP, SpStage, WStep, XItemId, XSet } from '../features/lit/bank'
 import { DEVICE, N, sb, tone } from './core'
 import { Question, shuffle, speak } from './Spelling'
 import { Journey } from './Journey'
+import { Levels } from './Levels'
 import type { JState } from './Journey'
 import './spelling.css'
 import './lit.css'
@@ -79,9 +80,9 @@ const DAYS = ['الأحد', 'الإثنين', 'الثلاثاء', 'الأربع�
 const draftKey = (id: string) => `lit-draft-${id}`
 
 type View =
-  | { k: 'hub' } | { k: 'readList' } | { k: 'read'; p: Passage } | { k: 'speedList' } | { k: 'silent'; p: SpeedP } | { k: 'aloud'; p: SpeedP }
+  | { k: 'hub' } | { k: 'more' } | { k: 'readList' } | { k: 'read'; p: Passage } | { k: 'speedList' } | { k: 'silent'; p: SpeedP } | { k: 'aloud'; p: SpeedP }
   | { k: 'spellList' } | { k: 'vocabList' } | { k: 'spell'; s: SpStage } | { k: 'path' } | { k: 'step'; s: WStep } | { k: 'ex'; x: XSet; back: View }
-  | { k: 'journey'; skill: 'c' | 'w'; n?: number } | { k: 'write'; s: WStep; fromJ?: boolean } | { k: 'freeList' } | { k: 'free'; p: Prompt } | { k: 'mine' }
+  | { k: 'journey'; skill: 'c' | 'w'; n?: number } | { k: 'write'; s: WStep; fromJ?: boolean; fromL?: boolean } | { k: 'freeList' } | { k: 'free'; p: Prompt } | { k: 'mine' }
 
 export function Lit({ onExit }: { onExit: () => void }) {
   const [d, setD] = useState<Data | null>(null)
@@ -97,6 +98,8 @@ export function Lit({ onExit }: { onExit: () => void }) {
   const mine = <T extends { g: Grade }>(xs: T[]) => xs.filter((x) => g.includes(x.g))
   const back = (to: View = { k: 'hub' }) => () => { load(); setV(to) }
 
+  const isLv = [5, 6].includes(Number(d.cfg.grade)) && !d.cfg.junior
+  if (isLv && v.k === 'hub') return <Levels jr={(d.prog.journey ?? {}) as never} writings={d.writings} blocked={!!d.time && (!d.time.open || d.time.dailyLeft === 0)} reload={load} onBack={onExit} onMore={() => go({ k: 'more' })} onWrite={(t) => go({ k: 'write', s: t, fromL: true })} />
   if (v.k === 'journey' && v.skill === 'w') return <Journey key="w" skill="w" jr={d.prog.journey ?? {}} writings={d.writings} start={v.n} blocked={!!d.time && (!d.time.open || d.time.dailyLeft === 0)} reload={load} onBack={back()} onChallenge={() => go({ k: 'freeList' })} onWrite={(n) => go({ k: 'write', s: STEPS[n - 1], fromJ: true })} />
   if (v.k === 'journey' || (d.cfg.junior && v.k === 'hub')) return <Journey key="c" skill="c" jr={d.prog.journey ?? {}} blocked={!!d.time && (!d.time.open || d.time.dailyLeft === 0)} reload={load} onBack={d.cfg.junior ? onExit : back()} onChallenge={d.cfg.junior ? undefined : () => go({ k: 'readList' })} />
   if (v.k === 'read') return <ReadPlay p={v.p} onBack={back({ k: 'readList' })} />
@@ -104,7 +107,7 @@ export function Lit({ onExit }: { onExit: () => void }) {
   if (v.k === 'aloud') return <AloudRec p={v.p} ai={d.cfg.aiAloud} onBack={back({ k: 'speedList' })} />
   if (v.k === 'spell') return <SpellPlay s={v.s} onBack={back({ k: 'spellList' })} />
   if (v.k === 'ex') return <ExPlay x={v.x} onBack={back(v.back)} />
-  if (v.k === 'write') return <Studio step={v.s} grade={d.cfg.grade as Grade} last={d.writings.find((w) => w.prompt_id === v.s.id)} onBack={back(v.fromJ ? { k: 'journey', skill: 'w', n: v.s.n } : { k: 'step', s: v.s })} />
+  if (v.k === 'write') return <Studio step={v.s} grade={d.cfg.grade as Grade} last={d.writings.find((w) => w.prompt_id === v.s.id)} onBack={back(v.fromL ? { k: 'hub' } : v.fromJ ? { k: 'journey', skill: 'w', n: v.s.n } : { k: 'step', s: v.s })} />
   if (v.k === 'free') return <FreeStudio p={v.p} grade={d.cfg.grade as Grade} onBack={back({ k: 'freeList' })} />
 
   const P = d.prog
@@ -133,7 +136,7 @@ export function Lit({ onExit }: { onExit: () => void }) {
   const closed = T ? !T.open : false, dayDone = T?.dailyLeft === 0
   const blocked = closed || dayDone
   const openTxt = TM.open?.days?.length ? `${TM.open.days.map((x) => DAYS[x]).join('، ')} · من ${TM.open.from} إلى ${TM.open.to}` : ''
-  if (v.k === 'hub') {
+  if (v.k === 'hub' || v.k === 'more') {
     const readStars = mine(READ).reduce((a, p) => a + (P.read[p.id] ?? 0), 0), readMax = mine(READ).length * 3
     const spStars = mine(SPELL).reduce((a, p) => a + (P.spell[p.id] ?? 0), 0), spMax = mine(SPELL).length * 3
     const lastW = P.speed[P.speed.length - 1]?.wpm
@@ -143,6 +146,7 @@ export function Lit({ onExit }: { onExit: () => void }) {
         {closed && <div className="lt-lock">🔒 <b>الأنشطة مغلقة الآن.</b> تفتح: {openTxt}</div>}
         {dayDone && <div className="lt-lock">🌙 <b>انتهى وقت تدريبك لليوم ({N(TM.daily ?? 0)} دقيقة).</b> أحسنت! أكمل غدًا.</div>}
         {!blocked && T?.dailyLeft != null && <div className="lt-left">⏳ بقي لك اليوم <b>{N(Math.ceil(T.dailyLeft / 60))}</b> دقيقة من التدريب</div>}
+        {!isLv && <>
         <button type="button" className="lt-hero jr-heroBtn" disabled={blocked} onClick={() => go({ k: 'journey', skill: 'c' })}>
             <div className="lt-hero-ic">📖</div>
             <div className="lt-hero-tx"><b>فهم المقروء خطوة بخطوة</b><small>٨ درجات: من «من؟ وماذا؟» حتّى الاستنتاج · تبدأ من درجتك</small>
@@ -159,6 +163,7 @@ export function Lit({ onExit }: { onExit: () => void }) {
             <span className="lt-hero-n">{P.journey?.w?.placed ? `${N(Math.min(9, (P.journey.w.lv ?? 1) - 1))}/${N(9)}` : 'ابدأ'}</span>
           </button>
         )}
+        </>}
         <div className="lt-cards">
           {on('read') && <button type="button" className="lt-card c1" disabled={blocked} onClick={() => go({ k: 'readList' })}><span>📖</span><b>فهم المقروء</b><small>{N(mine(READ).length)} نصوص · ⭐ {N(readStars)}/{N(readMax)}</small></button>}
           {on('speed') && <button type="button" className="lt-card c2" disabled={blocked} onClick={() => go({ k: 'speedList' })}><span>⏱️</span><b>سرعة القراءة</b><small>{P.best ? `أفضل سرعة ${N(P.best)} ك/د · هدفك ${N(d.cfg.target)}` : `هدفك ${N(d.cfg.target)} كلمة في الدقيقة`}{lastW ? '' : ''}</small></button>}
@@ -830,6 +835,7 @@ function Studio({ step, grade, last, onBack }: { step: WStep; grade: Grade; last
         <aside className="lt-side">
           <div className="lt-how"><b>🪜 خطوات الكتابة</b><ol>{step.how.map((x) => <li key={x}>{x}</li>)}</ol></div>
           <Model s={step} />
+          {colloquial(bl.join(' ')).length > 0 && <div className="lt-colloq"><b>🗣️ كاشف العامّيّة: اكتب هذه الكلمات بالفصحى</b>{colloquial(bl.join(' ')).map((c) => <span key={c.w}><s>{c.w}</s> ← {c.fix}</span>)}</div>}
           <div className="lt-check"><b>✅ قائمة التحقّق</b>{checks.map((c) => <span key={c.label} className={c.ok ? 'ok' : ''}>{c.ok ? '✔' : '○'} {c.label}</span>)}</div>
           <div className="lt-preview"><b>👁️ نصّك كاملًا</b><p>{bl.filter(Boolean).join(' ') || '…'}</p></div>
         </aside>

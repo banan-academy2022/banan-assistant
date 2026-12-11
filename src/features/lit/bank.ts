@@ -730,6 +730,28 @@ export const PROMPT_REQ: Record<string, string> = { w1: 'k6', w2: 'k7', w3: 'k4'
 export const minFor = (min: number, g: Grade) => Math.round(min * (g === 7 ? 1.5 : g === 6 ? 1.25 : 1))
 export const wordsIn = (t: string) => String(t ?? '').split(/\s+/).filter((w) => /[ء-ي]/.test(w)).length
 /** فحص آليّ لكتابة الطالب (يظهر له قبل التسليم) */
+/** 🗣️ كاشف العامّيّة: يلوّن الكلمات العامّيّة الشائعة ويقترح الفصيحة (قائمة مختارة لكلمات لا تُستعمل في الفصحى بهذا المعنى) */
+const COLLOQ: Record<string, string> = {
+  'بدي': 'أريد', 'بدك': 'تريد', 'بده': 'يريد', 'بدو': 'يريد', 'بدها': 'تريد', 'بدنا': 'نريد', 'بدكم': 'تريدون', 'بدهم': 'يريدون',
+  'شو': 'ماذا', 'ليش': 'لماذا', 'وين': 'أين', 'هيك': 'هكذا', 'هلق': 'الآن', 'هلأ': 'الآن', 'هسا': 'الآن', 'هسه': 'الآن',
+  'كتير': 'كثير / كثيرًا', 'كتيير': 'كثيرًا', 'منيح': 'جيّد', 'منيحة': 'جيّدة', 'مش': 'ليس / لا', 'مشان': 'من أجل', 'منشان': 'من أجل',
+  'عشان': 'لكي / لأنّ', 'علشان': 'لكي / لأنّ', 'لانو': 'لأنّ', 'لإنو': 'لأنّ', 'لانه': 'لأنّه', 'اللي': 'الّذي / الّتي', 'إللي': 'الّذي / الّتي',
+  'هاد': 'هذا', 'هادا': 'هذا', 'هدا': 'هذا', 'هاي': 'هذه', 'هادي': 'هذه', 'هدول': 'هؤلاء', 'هذول': 'هؤلاء', 'هديك': 'تلك', 'هداك': 'ذلك',
+  'زي': 'مثل', 'كمان': 'أيضًا', 'برضه': 'أيضًا', 'برضو': 'أيضًا', 'مبارح': 'أمس', 'امبارح': 'أمس', 'بكرا': 'غدًا', 'بكرة': 'غدًا',
+  'قديش': 'كم', 'هون': 'هنا', 'لسا': 'ما زال / بعدُ', 'لسه': 'ما زال / بعدُ', 'بعدين': 'بعد ذلك', 'يلا': 'هيّا', 'اشي': 'شيء', 'إشي': 'شيء',
+  'شوي': 'قليلًا', 'شوية': 'قليلًا', 'كيفك': 'كيف حالك', 'منيحين': 'بخير', 'رح': 'سوف / سـ', 'حطيت': 'وضعتُ', 'حط': 'وضع', 'روحت': 'عدتُ',
+  'بحكي': 'أتكلّم', 'بنحكي': 'نتكلّم', 'بعرف': 'أعرف', 'بقدر': 'أستطيع', 'بروح': 'أذهب', 'بنروح': 'نذهب', 'بلعب': 'ألعب', 'بحب': 'أحبّ', 'اخوي': 'أخي', 'أخوي': 'أخي', 'ابوي': 'أبي', 'أبوي': 'أبي', 'ماشي': 'حسنًا', 'تبع': 'الخاصّ بـ', 'تبعي': 'الخاصّ بي',
+}
+export function colloquial(text: string): { w: string; fix: string }[] {
+  const out: { w: string; fix: string }[] = [], seen = new Set<string>()
+  for (const raw of String(text ?? '').split(/[\s.,،؛:!?؟«»"'()\-]+/)) {
+    const w = raw.normalize('NFC').replace(/[\u064B-\u0652\u0670\u0640]/g, '').trim(); if (!w || seen.has(w)) continue
+    let fix = COLLOQ[w] ?? (/^[وف]/.test(w) ? COLLOQ[w.slice(1)] : undefined)
+    if (!fix && /^عال[\u0621-\u064A]{2,}/.test(w)) fix = 'على الـ… / إلى الـ…'
+    if (fix) { seen.add(w); out.push({ w, fix }) }
+  }
+  return out
+}
 export function checkWriting(step: WStep, blocks: string[], g: Grade) {
   const full = blocks.join(' ')
   const out: { label: string; ok: boolean }[] = []
@@ -738,6 +760,7 @@ export function checkWriting(step: WStep, blocks: string[], g: Grade) {
   out.push({ label: `عدد الكلمات ${ar(w)} من ${ar(min)} على الأقلّ`, ok: w >= min })
   step.task.blocks.forEach((b, k) => { if (b.min) out.push({ label: `صندوق «${b.label}» مكتمل`, ok: wordsIn(blocks[k] ?? '') >= b.min }) })
   for (const m of step.task.must ?? []) out.push({ label: m.label, ok: m.any.filter((x) => full.includes(x)).length >= m.n })
+  out.push({ label: 'لا كلمات عامّيّة (كاشف العامّيّة)', ok: colloquial(full).length === 0 })
   if (step.task.punct) out.push({ label: 'كلّ صندوق ينتهي بعلامة ترقيم', ok: blocks.every((b) => !b.trim() || /[.!؟?:»…،]$/.test(b.trim())) })
   return out
 }

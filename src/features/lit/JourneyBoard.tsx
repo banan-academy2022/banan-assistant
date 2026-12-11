@@ -1,6 +1,7 @@
 /** 🧭 لوحة المعلّمة لرحلة فهم المقروء: توزيع الصفّ على الدرجات، تنبيهات مختصرة، وجدول الطلّاب */
 import { num } from '../../lib/dates'
 import { JSKILLS, JPRACT_PASS } from './journey'
+import { LEVELS, L_PASS_SETS, L_PRACT_PASS } from './levels'
 
 interface St { lv: number; placed: boolean; best: Record<string, number>; tp?: Record<string, boolean>; ups?: { n: number; at: string }[] }
 interface Hist { k: string; s: string; n: number; c: number; t: number; at: string }
@@ -63,6 +64,54 @@ export function JourneyBoard({ skill = 'c', rows, studs, ws = [] }: { skill?: 'c
           ))}</tbody>
         </table>
         <p className="muted">قاعدة الانتقال: تدريب {num(JPRACT_PASS)}٪ فأكثر يفتح اختبار الإتقان، والنجاح فيه ٩ من ١٠{skill === 'w' ? '، ثمّ مهمّة كتابة تصحّحينها من «📥 للتصحيح» بعلامة ٧ من ١٠ فأكثر' : ''}. من يرسب يعود إلى التدريب، وأخطاؤه تعود إليه للمراجعة بعد يوم ثمّ ٣ أيّام ثمّ أسبوع.</p>
+      </div>
+    </div>
+  )
+}
+
+/** 🏆 لوحة المستويات للمعلّمة: مستوى كلّ طالب وحالة أقسامه الأربعة، وتنبيهات مختصرة */
+export function LevelsBoard({ rows, studs, ws = [] }: { rows: { student_id: number; journey?: Record<string, unknown> }[]; studs: { id: number; name: string }[]; ws?: { student_id: number; prompt_id: string; status: string; mark: number | null }[] }) {
+  const info = studs.map((st) => {
+    const j = (rows.find((r) => r.student_id === st.id)?.journey ?? {}) as { L?: { lv: number; sec: Record<string, { b?: Record<string, number>; t?: boolean }> }; days?: Record<string, number>; hist?: Hist[] }
+    const L = j.L ?? { lv: 1, sec: {} }, lv = LEVELS[L.lv - 1]
+    const secs = lv ? lv.sections.map((sec) => {
+      const s = L.sec?.[`${sec.s}${L.lv}`] ?? {}, good = Object.values(s.b ?? {}).filter((x) => x >= L_PRACT_PASS).length
+      const w = sec.task ? ws.filter((x) => x.student_id === st.id && x.prompt_id === sec.task!.id) : []
+      const wPass = w.some((x) => x.status === 'reviewed' && Number(x.mark ?? 0) >= 7), pend = w[0]?.status === 'new'
+      const done = !!s.t && (!sec.task || wPass)
+      return { sec, done, txt: done ? '🏅' : s.t ? (pend ? '⏳ كتابة' : '✍️ مهمّة') : `${num(good)}/${num(Math.min(L_PASS_SETS, sec.sets.length))}` }
+    }) : []
+    const fails = (j.hist ?? []).filter((h) => h.k === 'test' && h.s?.startsWith('L') && h.n === L.lv && h.t && h.c / h.t < 0.9).length
+    const last = Object.keys(j.days ?? {}).sort().pop(), idle = daysAgo(last)
+    return { st, L, secs, fails, idle, started: !!j.L }
+  })
+  const pend = info.filter((x) => x.secs.some((s) => s.txt === '⏳ كتابة'))
+  const stuck = info.filter((x) => x.fails >= 2), idle = info.filter((x) => x.started && x.idle != null && x.idle >= 7), never = info.filter((x) => !x.started)
+  return (
+    <div className="jb">
+      <section className="jb-dist">
+        <div className="jb-h"><b>🏆 مستويات لغتي: أين يقف الصفّ؟</b><small>ينتقل الطالب إلى المستوى التالي حين يتقن الأقسام الأربعة كلّها</small></div>
+        <div className="jb-bars" style={{ gridTemplateColumns: 'repeat(4, 1fr)' }}>{[1, 2, 3, 4].map((n) => { const g = info.filter((x) => Math.min(x.L.lv, 4) === n), mx = Math.max(1, ...[1, 2, 3, 4].map((k) => info.filter((x) => Math.min(x.L.lv, 4) === k).length)); return (
+          <div key={n} className="jb-bar" title={g.map((x) => x.st.name).join('، ')}><span className="n">{g.length ? num(g.length) : ''}</span><i style={{ height: `${(g.length / mx) * 100}%` }} /><small>المستوى {num(n)}</small></div>) })}</div>
+      </section>
+      {(pend.length > 0 || stuck.length > 0 || idle.length > 0 || never.length > 0) && (
+        <section className="jb-alerts">
+          {pend.length > 0 && <div className="jb-al amber"><b>📥 مهامّ كتابة بانتظار تصحيحك ({num(pend.length)})</b><span>{pend.map((x) => x.st.name).join('، ')}</span><small>صحّحيها من تبويب «📥 للتصحيح»؛ علامة ٧ من ١٠ فأكثر تُكمل قسم الكتابة.</small></div>}
+          {stuck.length > 0 && <div className="jb-al red"><b>🚩 رسبوا في اختبار إتقان مرّتين أو أكثر في مستواهم</b><span>{stuck.map((x) => x.st.name).join('، ')}</span></div>}
+          {idle.length > 0 && <div className="jb-al amber"><b>⏸️ لم يتدرّبوا منذ أسبوع أو أكثر</b><span>{idle.map((x) => x.st.name).join('، ')}</span></div>}
+          {never.length > 0 && <div className="jb-al gray"><b>لم يبدؤوا بعد ({num(never.length)})</b><span>{never.map((x) => x.st.name).join('، ')}</span></div>}
+        </section>
+      )}
+      <div className="lsr-table-wrap">
+        <table className="lsr-table">
+          <thead><tr><th>الطالب</th><th>المستوى</th>{LEVELS[0].sections.map((s) => <th key={s.s}>{s.icon} {s.title}</th>)}<th>آخر نشاط</th></tr></thead>
+          <tbody>{info.sort((a, b) => a.L.lv - b.L.lv).map((x) => (
+            <tr key={x.st.id}><td><b>{x.st.name}</b></td><td>{x.L.lv > LEVELS.length ? `✓ أنهى ${num(LEVELS.length)}` : num(x.L.lv)}</td>
+              {x.secs.length ? x.secs.map((s) => <td key={s.sec.s}>{s.txt}</td>) : LEVELS[0].sections.map((s) => <td key={s.s}>—</td>)}
+              <td>{x.idle == null ? '—' : x.idle === 0 ? 'اليوم' : x.idle === 1 ? 'أمس' : `قبل ${num(x.idle)} يوم`}</td></tr>
+          ))}</tbody>
+        </table>
+        <p className="muted">في كلّ قسم: تدريبان ناجحان بنسبة {num(L_PRACT_PASS)}٪ يفتحان اختبار الإتقان (٩ من ١٠)، وورشة الكتابة تحتاج مهمّة تصحّحينها بعلامة ٧ من ١٠ فأكثر.</p>
       </div>
     </div>
   )

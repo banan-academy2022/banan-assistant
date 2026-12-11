@@ -229,7 +229,7 @@ function Play({ mode, n, items, onQuit, onDone }: { mode: Mode; n: number; items
 }
 
 /** سؤال الفهم: نصّ + سؤال + اختيارات، أو ترتيب/دليل عبر XQ */
-function JQ({ it, disabled, instant, onAnswer }: { it: JItemId; disabled: boolean; instant: boolean; onAnswer: (v: unknown) => void }) {
+export function JQ({ it, disabled, instant, onAnswer }: { it: JItemId; disabled: boolean; instant: boolean; onAnswer: (v: unknown) => void }) {
   const [pick, setPick] = useState<string | null>(null)
   const opts = useMemo(() => ('o' in it ? shuffle(it.o) : []), [it.id]) // eslint-disable-line react-hooks/exhaustive-deps
   if (it.t === 'odd' || it.t === 'order' || it.t === 'gap') return <XQ it={it as unknown as XItemId} disabled={disabled} onAnswer={onAnswer} />

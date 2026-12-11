@@ -182,3 +182,38 @@ body.dev-laptop .jr-text { font-size: 1.25rem; }
 .jr-stages li.on { background: #e6f4ea; color: #1d5e3b; } .jr-stages li.on i { background: #2e7d4f; color: #fff; }
 .jr-stages li.wait { background: #fff4d6; color: #6b4c00; } .jr-stages li.wait i { background: #e0a526; color: #fff; }
 .jr-stages .sl-go { display: block; margin: 0 auto; }
+/* 🗣️ كاشف العامّيّة */
+.lt-colloq { display: grid; gap: 6px; background: #fff1e6; border: 2px solid #f0a868; border-radius: 16px; padding: 12px 14px; color: #6b3a0c; }
+.lt-colloq span { font-size: 1.05rem; } .lt-colloq s { color: #c2453d; font-weight: 800; }
+/* 🏆 مستويات لغتي */
+.lv-path { display: flex; justify-content: center; gap: 0; margin: 6px 0 14px; }
+.lv-path i { position: relative; width: 64px; display: grid; justify-items: center; }
+.lv-path i::before { content: ''; position: absolute; top: 21px; inset-inline-start: 50%; width: 100%; height: 4px; background: #d6e6de; z-index: 0; }
+.lv-path i:last-child::before { display: none; }
+.lv-path b { position: relative; z-index: 1; width: 44px; height: 44px; border-radius: 50%; display: grid; place-content: center; background: #eef2f0; color: #8a9a92; font-size: 1.2rem; border: 3px solid #fff; box-shadow: 0 3px 10px #0001; }
+.lv-path i.on b { background: #2e7d4f; color: #fff; } .lv-path i.on::before { background: #2e7d4f; }
+.lv-path i.cur b { background: linear-gradient(135deg, #e0a526, #f0c24b); color: #3b2a00; animation: jrPulse 1.6s ease-in-out infinite; }
+.lv-card { background: #fff; border-radius: 24px; padding: 16px; margin-top: 12px; box-shadow: 0 8px 24px #1f6f5c14; }
+.lv-card.cur { border: 2px solid #f0c24b; } .lv-card.lock { opacity: .55; } .lv-card.done { background: #f2faf5; }
+.lv-head { display: flex; align-items: center; gap: 12px; } .lv-head div { flex: 1; display: grid; gap: 2px; } .lv-head small { color: #6b7a72; line-height: 1.6; }
+.lv-n { flex: none; width: 46px; height: 46px; border-radius: 14px; display: grid; place-content: center; background: linear-gradient(135deg, #1f6f5c, #2e9d7a); color: #fff; font-weight: 900; font-size: 1.3rem; }
+.lv-prog { font-weight: 900; color: #1f6f5c; background: #e9f5f0; border-radius: 99px; padding: 4px 12px; }
+.lv-secs { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-top: 14px; }
+.lv-sec { display: grid; gap: 4px; justify-items: start; text-align: start; border: 0; border-radius: 18px; padding: 14px; font: inherit; cursor: pointer; color: #fff; box-shadow: 0 6px 16px #0000001a; }
+.lv-sec .ic { font-size: 1.8rem; } .lv-sec b { font-size: 1.05rem; } .lv-sec small { opacity: .95; font-weight: 700; }
+.lv-sec.s-c { background: linear-gradient(135deg, #1f6f5c, #2e9d7a); } .lv-sec.s-v { background: linear-gradient(135deg, #1f7a8c, #35a3b8); }
+.lv-sec.s-f { background: linear-gradient(135deg, #c26a1b, #e8954a); } .lv-sec.s-w { background: linear-gradient(135deg, #6a4fd0, #8f6ee8); }
+.lv-sec.ok { outline: 3px solid #f0c24b; } .lv-sec:disabled { cursor: default; filter: grayscale(.4); }
+.lv-sets { display: grid; gap: 8px; }
+.lv-set { display: flex; align-items: center; gap: 12px; border: 2px solid #e3ece7; background: #fff; border-radius: 16px; padding: 12px 14px; font: inherit; text-align: start; cursor: pointer; }
+.lv-set div { flex: 1; display: grid; } .lv-set small { color: #6b7a72; } .lv-set .ic { font-size: 1.5rem; } .lv-set .st { font-style: normal; font-weight: 900; color: #1f6f5c; }
+.lv-set.ok { border-color: #2e7d4f; background: #f2faf5; }
+.lv-more { width: 100%; margin-top: 14px; border: 2px dashed #b9cfc4; background: transparent; border-radius: 18px; padding: 12px; font: inherit; color: #3c4a43; cursor: pointer; }
+.lv-play { display: grid; gap: 12px; }
+.lv-pas { background: #fff; border-radius: 18px; box-shadow: 0 4px 14px #1f6f5c14; overflow: hidden; }
+.lv-pas-h { width: 100%; display: flex; justify-content: space-between; align-items: center; border: 0; background: #e9f5f0; padding: 10px 14px; font: inherit; color: #1f6f5c; cursor: pointer; }
+.lv-pas-t { margin: 0; border: 0; border-radius: 0; max-height: 42vh; overflow: auto; font-size: 1.2rem; }
+body.dev-laptop .lv.has-pas .lv-play { grid-template-columns: 1fr 1fr; align-items: start; }
+body.dev-laptop .lv.has-pas .lv-pas { position: sticky; top: 10px; } body.dev-laptop .lv.has-pas .lv-pas-t { max-height: 75vh; }
+body.dev-laptop .lv.has-pas { max-width: 1100px; }
+@media (max-width: 560px) { .lv-secs { grid-template-columns: 1fr; } .lv-path i { width: 52px; } }

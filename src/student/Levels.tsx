@@ -1,0 +1,240 @@
+/**
+ * 🏆 مستويات لغتي (الخامس والسادس): أربعة مستويات، في كلّ مستوى أربعة أقسام، ولا انتقال إلّا بإتقانها كلّها.
+ */
+import { useEffect, useRef, useState } from 'react'
+import { LEVELS, LEVELS_PLANNED, LSEC_INFO, L_PASS_SETS, L_PRACT_PASS, lFind, lPassage } from '../features/lit/levels'
+import type { LLevel, LSection } from '../features/lit/levels'
+import { judgeItem } from '../features/lit/journey'
+import type { JItemId } from '../features/lit/journey'
+import type { WStep } from '../features/lit/bank'
+import { N } from './core'
+import { shuffle } from './Spelling'
+import { Model, QBar, REV, S, TM, call, dur, resetT0, useCountdown } from './Lit'
+import { JQ } from './Journey'
+
+interface LSt { b?: Record<string, number>; t?: boolean }
+export interface LState { lv: number; sec: Record<string, LSt>; ups?: { n: number; at: string }[] }
+interface Wr { prompt_id: string; status: string; pass?: boolean }
+interface Res { kind: string; sec: string; n: number; passed: boolean; up: boolean; secDone: boolean; task: boolean; lv: number; hidden?: boolean; correct: number; total: number; pct: number | null; res: { id: string; ok: boolean }[] }
+type Mode = 'practice' | 'test' | 'review'
+type V = { k: 'map' } | { k: 'sec'; n: number; s: string } | { k: 'play'; mode: Mode; n: number; s: string; set?: number; items: JItemId[] } | { k: 'res'; r: Res; items: JItemId[]; given: Record<string, unknown>; set?: number }
+
+const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Hebron' }).format(new Date())
+const P = (x: number) => `${N(x)}٪`
+const secOf = (n: number, s: string) => LEVELS[n - 1]?.sections.find((x) => x.s === s)
+const wcount = (t: string) => t.split(/\s+/).filter(Boolean).length
+
+/** حالة قسم في مستوى: التدريبات الناجحة، الاختبار، مهمّة الكتابة */
+function secState(L: LState, n: number, sec: LSection, ws: Wr[]) {
+  const st = L.sec?.[`${sec.s}${n}`] ?? {}
+  const good = Object.values(st.b ?? {}).filter((x) => x >= L_PRACT_PASS).length
+  const need = Math.min(L_PASS_SETS, sec.sets.length)
+  const mine = sec.task ? ws.filter((w) => w.prompt_id === sec.task!.id) : []
+  const wPass = mine.some((w) => w.pass), wPend = mine[0]?.status === 'new'
+  const done = !!st.t && (!sec.task || wPass) || L.lv > n
+  const label = done ? '🏅 أتقنته' : st.t && sec.task ? (wPend ? '⏳ مهمّة الكتابة عند المعلّمة' : mine.length ? '✏️ أعد كتابة المهمّة' : '✍️ بقيت مهمّة الكتابة') : good >= need ? '🎯 اختبار الإتقان مفتوح' : `تدريب ${N(good)} من ${N(need)}`
+  return { st, good, need, done, testOpen: good >= need && !st.t, wPass, wPend, wTried: mine.length > 0, label }
+}
+
+export function Levels({ jr, writings, blocked, reload, onBack, onWrite, onMore, start }: { jr: { L?: LState; bank?: Record<string, { b: number; due: string }> }; writings: Wr[]; blocked: boolean; reload: () => Promise<void> | void; onBack: () => void; onWrite: (t: WStep) => void; onMore?: () => void; start?: { n: number; s: string } }) {
+  const [v, setV] = useState<V>(start ? { k: 'sec', ...start } : { k: 'map' })
+  const L: LState = jr.L ?? { lv: 1, sec: {} }
+  const go = (x: V) => { S.key(); resetT0(); window.scrollTo({ top: 0 }); setV(x) }
+  const due = Object.entries(jr.bank ?? {}).filter(([id, c]) => id.startsWith('l') && c.due <= today()).map(([id]) => lFind(id)).filter(Boolean) as JItemId[]
+
+  if (v.k === 'play') return <Play {...v} onQuit={() => go(v.mode === 'review' ? { k: 'map' } : { k: 'sec', n: v.n, s: v.s })} onDone={async (r, items, given) => { await reload(); setV({ k: 'res', r, items, given, set: v.set }) }} />
+  if (v.k === 'res') return <Result r={v.r} items={v.items} given={v.given} onMap={() => go({ k: 'map' })} onSec={() => go({ k: 'sec', n: v.r.n, s: v.r.sec })}
+    onWrite={() => { const t = secOf(v.r.n, v.r.sec)?.task; if (t) onWrite(t) }} />
+  if (v.k === 'sec') {
+    const lv = LEVELS[v.n - 1], sec = secOf(v.n, v.s)!
+    return <Section lv={lv} sec={sec} ss={secState(L, v.n, sec, writings)} cur={v.n === L.lv} blocked={blocked} onBack={() => go({ k: 'map' })} onWrite={() => sec.task && onWrite(sec.task)}
+      onPlay={(mode, set) => go({ k: 'play', mode, n: v.n, s: v.s, set, items: mode === 'test' ? sec.test : sec.s === 'c' ? sec.sets[set!] : shuffle(sec.sets[set!]) })} />
+  }
+
+  const doneLv = Math.min(L.lv - 1, LEVELS.length + LEVELS_PLANNED.length)
+  return (
+    <div className="lt lv">
+      <header className="sl-top">
+        <button type="button" className="sl-x" onClick={onBack}>→ رجوع</button>
+        <div className="sl-brand"><b>🏆 مستويات لغتي</b><small>أربعة مستويات… تنتقل حين تتقن الأقسام الأربعة كلّها</small></div>
+      </header>
+      {blocked && <div className="lt-lock">🔒 <b>التدريب مغلق الآن</b> أو انتهى وقتك لليوم.</div>}
+      <div className="lv-path">{[...LEVELS, ...LEVELS_PLANNED].map((l) => <i key={l.n} className={l.n <= doneLv ? 'on' : l.n === L.lv ? 'cur' : ''}><b>{N(l.n)}</b></i>)}</div>
+      {due.length > 0 && (
+        <button type="button" className="jr-review" disabled={blocked} onClick={() => go({ k: 'play', mode: 'review', n: 0, s: '', items: shuffle(due).slice(0, 10) })}>
+          <span>🔁</span><div><b>أخطائي للمراجعة</b><small>{due.length === 1 ? 'سؤال واحد عاد' : due.length === 2 ? 'سؤالان عادا' : `${N(due.length)} ${due.length < 11 ? 'أسئلة عادت' : 'سؤالًا عادت'}`} إليك اليوم لتثبّتها</small></div><i>←</i>
+        </button>
+      )}
+      {LEVELS.map((lv) => {
+        const state = lv.n < L.lv ? 'done' : lv.n === L.lv ? 'cur' : 'lock'
+        const sts = lv.sections.map((sec) => secState(L, lv.n, sec, writings))
+        return (
+          <section key={lv.n} className={'lv-card ' + state}>
+            <div className="lv-head"><span className="lv-n">{state === 'done' ? '✓' : N(lv.n)}</span><div><b>{lv.name}</b><small>{lv.desc} · النصوص {lv.words}</small></div>
+              <span className="lv-prog">{N(sts.filter((x) => x.done).length)}/{N(lv.sections.length)}</span></div>
+            <div className="lv-secs">{lv.sections.map((sec, k) => (
+              <button type="button" key={sec.s} className={'lv-sec s-' + sec.s + (sts[k].done ? ' ok' : '')} disabled={state === 'lock' || blocked} onClick={() => go({ k: 'sec', n: lv.n, s: sec.s })}>
+                <span className="ic">{sts[k].done ? '🏅' : sec.icon}</span><b>{sec.title}</b><small>{sts[k].label}</small>
+              </button>
+            ))}</div>
+          </section>
+        )
+      })}
+      {LEVELS_PLANNED.map((l) => (
+        <section key={l.n} className="lv-card lock"><div className="lv-head"><span className="lv-n">🔒</span><div><b>{l.name}</b><small>{l.desc}</small></div></div></section>
+      ))}
+      {onMore && <button type="button" className="lv-more" onClick={onMore}>🧩 تدريبات إضافيّة (سرعة القراءة، الإملاء، نصوص أخرى…)</button>}
+    </div>
+  )
+}
+
+/* ===== قسم داخل مستوى: الاستراتيجيّة، نموذج محلول، التدريبات، الاختبار، مهمّة الكتابة ===== */
+function Section({ lv, sec, ss, cur, blocked, onBack, onPlay, onWrite }: { lv: LLevel; sec: LSection; ss: ReturnType<typeof secState>; cur: boolean; blocked: boolean; onBack: () => void; onPlay: (m: Mode, set?: number) => void; onWrite: () => void }) {
+  const [k, setK] = useState(0)
+  const m = sec.model
+  const parts = m.ev && m.text.includes(m.ev) && k >= m.think.length ? m.text.split(m.ev) : null
+  return (
+    <div className="lt jr lv">
+      <header className="sl-top">
+        <button type="button" className="sl-x" onClick={onBack}>→ المستويات</button>
+        <div className="sl-brand"><b>{sec.icon} {sec.title} · المستوى {N(lv.n)}</b><small>{sec.goal}</small></div>
+      </header>
+      <section className="jr-card"><h3>🪜 الاستراتيجيّة: هكذا أفكّر</h3><ol className="jr-strat">{sec.strat.map((s, i) => <li key={i}><i>{N(i + 1)}</i><span>{s}</span></li>)}</ol></section>
+      <section className="jr-card jr-model">
+        <h3>🧠 شاهد كيف أحلّ</h3>
+        <div className="jr-text">{parts ? <>{parts[0]}<mark>{m.ev}</mark>{parts.slice(1).join(m.ev)}</> : m.text}</div>
+        <p className="jr-q">❓ {m.q}</p>
+        <ol className="jr-think">{m.think.slice(0, k).map((t, i) => <li key={i}>{t}</li>)}</ol>
+        {k < m.think.length ? <button type="button" className="sl-go sm ghost" onClick={() => { S.key(); setK(k + 1) }}>{k === 0 ? 'كيف أفكّر؟ 🤔' : 'الخطوة التالية ←'}</button> : <div className="jr-ans">✔️ الجواب: <b>{m.a}</b></div>}
+      </section>
+      {sec.task && <section className="jr-card"><h3>📄 نموذج كتابة ملوّن</h3><Model s={sec.task} /></section>}
+      <section className="jr-card">
+        <h3>✍️ {sec.s === 'c' ? 'نصوص التدريب' : 'التدريبات'}</h3>
+        <p className="jr-rule" style={{ marginTop: 0 }}>انجح في {N(ss.need)} منها بنسبة {P(L_PRACT_PASS)} فأكثر ليُفتح اختبار الإتقان.</p>
+        <div className="lv-sets">{sec.sets.map((set, i) => {
+          const best = ss.st.b?.[i] ?? 0, pas = sec.s === 'c' ? lPassage((set[0] as { p: string }).p) : null
+          return (
+            <button type="button" key={i} className={'lv-set' + (best >= L_PRACT_PASS ? ' ok' : '')} disabled={blocked} onClick={() => onPlay('practice', i)}>
+              <span className="ic">{best >= L_PRACT_PASS ? '✅' : sec.s === 'c' ? '📄' : '🎯'}</span>
+              <div><b>{sec.setNames[i]}</b><small>{pas ? `${pas.kind} · ${N(wcount(pas.text))} كلمة · ` : ''}{N(set.length)} أسئلة</small></div>
+              <i className="st">{best ? P(best) : 'ابدأ'}</i>
+            </button>
+          )
+        })}</div>
+      </section>
+      <section className="jr-card jr-go">
+        <h3>🏅 اختبار الإتقان{sec.s === 'c' ? `: نصّ جديد «${sec.testName}»` : ''}</h3>
+        {ss.st.t || !cur ? <p className="jr-rule">اجتزت اختبار الإتقان ✔️</p> : <>
+          <button type="button" className={'sl-go' + (ss.testOpen ? ' gold' : ' ghost')} disabled={!ss.testOpen || blocked} onClick={() => onPlay('test')}>🏅 ادخل الاختبار ({N(sec.test.length)} أسئلة)</button>
+          <p className="jr-rule">{ss.testOpen ? `تنجح إذا أجبت ${N(9)} من ${N(10)} صحيحة. إن لم تنجح تعود إلى التدريب.` : `يُفتح بعد نجاحك في ${N(ss.need)} تدريبات (${N(ss.good)} حتّى الآن).`}</p>
+        </>}
+      </section>
+      {sec.task && (
+        <section className="jr-card jr-stages">
+          <h3>📝 مهمّة الكتابة: {sec.task.task.title}</h3>
+          <p className="jr-rule" style={{ marginTop: 0 }}>{sec.task.task.task}</p>
+          <ol>
+            <li className={ss.st.t || !cur ? 'on' : ''}><i>١</i>اجتياز اختبار الإتقان</li>
+            <li className={ss.wPass ? 'on' : ss.wPend ? 'wait' : ''}><i>٢</i>مهمّة كتابة تصحّحها المعلّمة ({N(7)} من {N(10)} فأكثر)</li>
+          </ol>
+          {(ss.st.t || !cur) && !ss.wPass && <button type="button" className="sl-go" disabled={blocked || ss.wPend} onClick={onWrite}>{ss.wPend ? '⏳ عند معلّمتك للتصحيح' : ss.wTried ? '✏️ أعد الكتابة' : '✍️ اكتب المهمّة'}</button>}
+          {ss.wPass && <p className="jr-rule">🏅 أتقنت مهمّة الكتابة</p>}
+        </section>
+      )}
+    </div>
+  )
+}
+
+/* ===== ▶️ اللعب ===== */
+function Play({ mode, n, s, set, items, onQuit, onDone }: { mode: Mode; n: number; s: string; set?: number; items: JItemId[]; onQuit: () => void; onDone: (r: Res, items: JItemId[], given: Record<string, unknown>) => void }) {
+  const [i, setI] = useState(0)
+  const [given, setGiven] = useState<Record<string, unknown>>({})
+  const [shown, setShown] = useState<null | { ok: boolean; right: string }>(null)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const [open, setOpen] = useState(true)
+  const onTime = useRef(() => {})
+  const qLeft = useCountdown(TM.q?.read, i, () => onTime.current(), !shown && !busy)
+  const it = items[i]
+  const test = mode === 'test', instant = REV.instant && !test
+  const pid = it.t === 'pq' ? it.p : null, pas = pid ? lPassage(pid) : null
+  useEffect(() => { if (i > 0 && pid && items[i - 1].t === 'pq' && (items[i - 1] as { p: string }).p !== pid) setOpen(true) }, [i, pid, items])
+  const check = (val: unknown) => {
+    if (shown) return
+    const j = judgeItem(it, val); setGiven((g) => ({ ...g, [it.id]: val })); setShown(j)
+    if (!instant) S.key(); else if (j.ok) S.ok(); else S.no()
+  }
+  onTime.current = () => check(it.t === 'odd' ? -1 : '')
+  const submit = async () => {
+    setBusy(true)
+    try {
+      const r = await call<Res>({ action: 'level', kind: mode, sec: s, level: n, set, dur: dur(), ans: items.map((y) => ({ id: y.id, given: given[y.id] ?? '' })) })
+      if (r.up || r.passed) S.up()
+      onDone(r, items, given)
+    } catch (e) { setErr(e instanceof Error ? e.message : String(e)); setBusy(false) }
+  }
+  const next = () => { if (i + 1 < items.length) { setI(i + 1); setShown(null) } else submit() }
+  const sec = s ? LSEC_INFO[s as keyof typeof LSEC_INFO] : null
+  const title = mode === 'review' ? '🔁 مراجعة أخطائي' : `${sec?.icon} ${test ? 'اختبار الإتقان' : 'تدريب'} · ${sec?.title} · المستوى ${N(n)}`
+  return (
+    <div className={'lt lt-play jr lv' + (pas ? ' has-pas' : '')}>
+      <header className="sl-top">
+        <button type="button" className="sl-x" onClick={onQuit}>✕</button>
+        <div className="sl-prog"><i style={{ width: `${((i + (shown ? 1 : 0)) / items.length) * 100}%` }} /></div>
+        <span className="sl-chip">{N(i + 1)}/{N(items.length)}</span>
+      </header>
+      <p className="jr-mode">{title}</p>
+      <div className="lv-play">
+        {pas && (
+          <aside className={'lv-pas' + (open ? '' : ' shut')}>
+            <button type="button" className="lv-pas-h" onClick={() => setOpen(!open)}><b>📄 {pas.title}</b><small>{open ? 'إخفاء النصّ ▲' : 'إظهار النصّ ▼'}</small></button>
+            {open && <div className="jr-text lv-pas-t">{pas.text}</div>}
+          </aside>
+        )}
+        <div className="sl-q" key={it.id}>
+          {!shown && <QBar left={qLeft} total={TM.q?.read} />}
+          <JQ it={it} disabled={!!shown} instant={instant} onAnswer={check} />
+          {shown && (
+            <div className={'sl-fb ' + (!instant ? 'neu' : shown.ok ? 'ok' : 'no')}>
+              <b>{!instant ? '✓ سُجّلت إجابتك' : shown.ok ? 'ممتاز! 🌟' : given[it.id] === '' || given[it.id] === -1 ? '⏰ انتهى وقت السؤال' : 'انتبه 💡'}</b>
+              {instant && !shown.ok && <span>الصواب: <strong>{shown.right}</strong>{pas && <em className="jr-hint">ارجع إلى النصّ وابحث عن الدليل.</em>}</span>}
+              <button type="button" className="sl-go sm" disabled={busy} onClick={next}>{busy ? '…' : i + 1 < items.length ? 'التالي ←' : 'النتيجة'}</button>
+            </div>
+          )}
+          {err && <div className="sl-err">{err} <button type="button" onClick={submit}>أعد الإرسال</button></div>}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/* ===== 🏁 النتيجة ===== */
+function Result({ r, items, given, onMap, onSec, onWrite }: { r: Res; items: JItemId[]; given: Record<string, unknown>; onMap: () => void; onSec: () => void; onWrite: () => void }) {
+  const wrong = r.hidden ? [] : items.filter((it) => r.res.find((x) => x.id === it.id && !x.ok))
+  let big = '💪', head = '', sub = ''
+  if (r.up) { big = '🏆'; head = `أتقنت المستوى ${N(r.n)} كاملًا!`; sub = r.lv > LEVELS.length ? 'أنهيت المستويات المتاحة حاليًّا، وستُفتح المستويات التالية قريبًا.' : `انتقلت إلى المستوى ${N(r.lv)}. أحسنت!` }
+  else if (r.kind === 'test') { big = r.passed ? '🎉' : '📚'; head = r.passed ? 'اجتزت اختبار الإتقان!' : 'لم تصل إلى الإتقان بعد'; sub = r.passed ? (r.task ? 'بقيت مهمّة الكتابة، وحين تصحّحها معلّمتك بعلامة ٧ من ١٠ فأكثر يكتمل هذا القسم.' : 'أتقنت هذا القسم. أكمل بقيّة أقسام المستوى لتنتقل.') : `تحتاج ${N(9)} من ${N(10)}. عُد إلى التدريبات وانجح فيها من جديد، ثمّ أعد الاختبار.` }
+  else if (r.kind === 'practice') { big = r.passed ? '🎯' : '💪'; head = r.passed ? 'أحسنت! نجحت في هذا التدريب' : 'تدرّب مرّة أخرى'; sub = r.passed ? 'انجح في تدريبين ليُفتح اختبار الإتقان.' : `هدفك ${P(L_PRACT_PASS)} على الأقلّ. راجع الاستراتيجيّة وحاول من جديد.` }
+  else { big = r.passed ? '🌟' : '🔁'; head = r.passed ? 'ثبّتّ أخطاءك السابقة' : 'سنعود إليها غدًا'; sub = 'الصحيحة تعود بعد مدّة أطول حتّى تثبت، والخاطئة تعود غدًا.' }
+  return (
+    <div className="lt jr lv">
+      <div className={'sl-card jr-res' + (r.up || (r.kind === 'test' && r.passed) ? ' party' : '')}>
+        {(r.up || (r.kind === 'test' && r.passed)) && <div className="jr-conf" aria-hidden>{Array.from({ length: 18 }, (_, k) => <i key={k} style={{ ['--k' as string]: k }} />)}</div>}
+        <div className="sl-big">{big}</div>
+        <h2>{head}</h2>
+        {!r.hidden && r.pct != null && <p className="sl-score">{N(r.correct)} من {N(r.total)} <span className="jr-pct">{P(r.pct)}</span></p>}
+        <p className="sl-tip">{sub}</p>
+        {wrong.length > 0 && REV.instant && (
+          <details className="jr-wrong"><summary>راجع أخطاءك ({N(wrong.length)})</summary>
+            {wrong.map((it) => <div key={it.id}><small>{'q' in it ? it.q : ''}</small><b>✔️ {judgeItem(it, given[it.id]).right}</b></div>)}
+          </details>
+        )}
+        <div className="sl-btns">
+          {r.kind === 'test' && r.passed && r.task && !r.up && <button type="button" className="sl-go gold" onClick={onWrite}>✍️ اكتب المهمّة الآن</button>}
+          {r.kind !== 'review' && !r.up && <button type="button" className="sl-go" onClick={onSec}>رجوع إلى القسم</button>}
+          <button type="button" className="sl-go ghost" onClick={onMap}>المستويات</button>
+        </div>
+      </div>
+    </div>
+  )
+}

@@ -11,7 +11,8 @@ import { supabase } from '../../lib/supabase'
 import { loadAcademic, useLoader, useToast } from '../../pages/admin/shared'
 import { GRADE_LABEL, MASTER_MARK, MASTER_STARS, PROMPTS, READ, RUBRIC, SKILL_FIX, SKILL_LABEL, SPEED, SPELL, STEPS, VOCAB, XSETS, speedBand } from './bank'
 import type { Grade, Skill } from './bank'
-import { JourneyBoard } from './JourneyBoard'
+import { JourneyBoard, LevelsBoard } from './JourneyBoard'
+import { LTASKS } from './levels'
 import '../mental/mental-staff.css'
 import './lit-staff.css'
 
@@ -24,7 +25,7 @@ const DEF: Cls = { device: 'tablet', grades: null, speed_target: 100, tracks: ['
 const DAYS = ['الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت']
 const TRACKS = [{ k: 'read', l: '📖 فهم المقروء' }, { k: 'speed', l: '⏱️ سرعة القراءة' }, { k: 'vocab', l: '📚 الثروة اللغويّة' }, { k: 'spell', l: '✍️ الإملاء المتقدّم' }, { k: 'write', l: '🧭 طريق الكاتب والكتابة' }]
 const gradeOf = (name: string) => /خامس/.test(name) ? 5 : /سادس/.test(name) ? 6 : /سابع/.test(name) ? 7 : null
-const titleOf = (pid: string) => STEPS.find((s) => s.id === pid) ? `🧭 خطوة ${num(STEPS.find((s) => s.id === pid)!.n)}: ${STEPS.find((s) => s.id === pid)!.task.title}` : `🖋️ ${PROMPTS.find((p) => p.id === pid)?.title ?? pid}`
+const titleOf = (pid: string) => LTASKS.find((t) => t.id === pid) ? `🏆 المستوى ${num(LTASKS.find((t) => t.id === pid)!.n)}: ${LTASKS.find((t) => t.id === pid)!.task.title}` : STEPS.find((s) => s.id === pid) ? `🧭 خطوة ${num(STEPS.find((s) => s.id === pid)!.n)}: ${STEPS.find((s) => s.id === pid)!.task.title}` : `🖋️ ${PROMPTS.find((p) => p.id === pid)?.title ?? pid}`
 const pwords = (t: string) => t.split(/\s+/).filter((w) => /[ء-ي]/.test(w))
 
 export function LitReport() {
@@ -33,7 +34,7 @@ export function LitReport() {
   const [classId, setClassId] = useState<number | null>(null)
   const [cfg, setCfg] = useState<Cls>(DEF), [saved, setSaved] = useState<Cls>(DEF)
   const [rows, setRows] = useState<{ p: Prog[]; w: W[]; a: A[] } | null>(null)
-  const [tab, setTab] = useState<'inbox' | 'journey' | 'wjourney' | 'board' | 'skills' | 'cfg'>('inbox')
+  const [tab, setTab] = useState<'inbox' | 'levels' | 'journey' | 'wjourney' | 'board' | 'skills' | 'cfg'>('inbox')
   const [ver, setVer] = useState(0)
   const [ew, setEw] = useState<W | null>(null)
   const [ea, setEa] = useState<A | null>(null)
@@ -97,7 +98,7 @@ export function LitReport() {
       {classId == null ? <EmptyState icon={Trophy} title="اختر صفًّا" text="ستظهر الكتابات والتسجيلات بانتظار التصحيح، ولوحة الصفّ." />
         : !rows ? <LoadingState rows={4} /> : (
           <>
-            <Tabs tabs={[{ id: 'inbox' as const, label: '📥 للتصحيح', count: pendW.length + pendA.length }, { id: 'journey' as const, label: '📖 درجات الفهم' }, { id: 'wjourney' as const, label: '✍️ درجات التعبير' }, { id: 'board' as const, label: '📊 لوحة الصفّ' }, { id: 'skills' as const, label: '🎯 مهارات الفهم' }, { id: 'cfg' as const, label: '⚙️ إعدادات الصفّ' }]} value={tab} onChange={setTab} />
+            <Tabs tabs={[{ id: 'inbox' as const, label: '📥 للتصحيح', count: pendW.length + pendA.length }, { id: 'levels' as const, label: '🏆 المستويات' }, { id: 'journey' as const, label: '📖 درجات الفهم' }, { id: 'wjourney' as const, label: '✍️ درجات التعبير' }, { id: 'board' as const, label: '📊 لوحة الصفّ' }, { id: 'skills' as const, label: '🎯 مهارات الفهم' }, { id: 'cfg' as const, label: '⚙️ إعدادات الصفّ' }]} value={tab} onChange={setTab} />
             <div style={{ marginTop: 14 }}>
               {tab === 'inbox' && (
                 <div className="lsr-inbox">
@@ -127,6 +128,7 @@ export function LitReport() {
                   )}
                 </div>
               )}
+              {tab === 'levels' && <LevelsBoard rows={(rows?.p ?? []) as unknown as { student_id: number; journey?: Record<string, unknown> }[]} studs={studs.map((x) => ({ id: x.id, name: x.fullName }))} ws={(rows?.w ?? []) as unknown as { student_id: number; prompt_id: string; status: string; mark: number | null }[]} />}
               {tab === 'journey' && <JourneyBoard rows={(rows?.p ?? []) as unknown as { student_id: number; journey?: Record<string, unknown> }[]} studs={studs.map((x) => ({ id: x.id, name: x.fullName }))} />}
               {tab === 'wjourney' && <JourneyBoard skill="w" ws={(rows?.w ?? []) as unknown as { student_id: number; prompt_id: string; status: string; mark: number | null }[]} rows={(rows?.p ?? []) as unknown as { student_id: number; journey?: Record<string, unknown> }[]} studs={studs.map((x) => ({ id: x.id, name: x.fullName }))} />}
               {tab === 'board' && (
@@ -244,7 +246,7 @@ export function LitReport() {
 
 type Toast = ReturnType<typeof useToast>
 function WritingDialog({ w, name, grade, onClose, toast }: { w: W; name: string; grade: Grade; onClose: (changed: boolean) => void; toast: Toast }) {
-  const step = STEPS.find((s) => s.id === w.prompt_id), pr = PROMPTS.find((p) => p.id === w.prompt_id)
+  const step = STEPS.find((s) => s.id === w.prompt_id) ?? LTASKS.find((t) => t.id === w.prompt_id), pr = PROMPTS.find((p) => p.id === w.prompt_id)
   const [sc, setSc] = useState<Record<string, number>>(() => ({ content: 0, org: 0, lang: 0, mech: 0, ...(w.scores ?? {}) }))
   const [fb, setFb] = useState(w.feedback ?? '')
   const [ai, setAi] = useState<Record<string, unknown> | null>(w.ai)

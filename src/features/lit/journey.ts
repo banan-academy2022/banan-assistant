@@ -10,6 +10,7 @@ export type JItem =
   | { t: 'odd'; q: string; s: string[]; x: number }
   | { t: 'order'; q?: string; s: string[] }
   | { t: 'gap'; q?: string; text: string; box: string[]; a: string[] }
+  | { t: 'pq'; p: string; q: string; o: string[] }
 export type JItemId = JItem & { id: string }
 export interface JModel { text: string; q: string; a: string; ev?: string; think: string[] }
 export interface JLevel { n: number; title: string; icon: string; goal: string; strat: string[]; model: JModel; items: JItemId[] }
@@ -382,6 +383,9 @@ export function jRight(it: JItem): string {
 }
 export function judgeJ(id: string, given: unknown): { ok: boolean; right: string } | null {
   const it = jFind(id); if (!it) return null
+  return judgeItem(it, given)
+}
+export function judgeItem(it: JItem, given: unknown): { ok: boolean; right: string } {
   const right = jRight(it)
   if (it.t === 'odd') return { ok: Number(given) === it.x && given !== '' && given != null, right }
   if (it.t === 'order' || it.t === 'gap') { const a = it.t === 'order' ? it.s : it.a; return { ok: Array.isArray(given) && given.length === a.length && given.every((x, k) => same(x, a[k])), right } }
