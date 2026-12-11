@@ -291,7 +291,7 @@ Deno.serve(async (req) => {
       const correct = res.filter((r) => r.ok).length, total = res.length, pct = total ? Math.round((correct / total) * 100) : 0
       const sameSet = (want: string[]) => want.length === res.length && want.every((id) => seen.has(id))
       let passed = false, up = false, secDone = false
-      const key = `${sec}${n}`, S = LV.S[key], st = (L.sec[key] = { b: {}, ...(L.sec[key] ?? {}) })
+      const key = `${sec}${n}`, S = LV.S[key], st: { b?: Record<string, number>; t?: boolean } = S ? (L.sec[key] = { b: {}, ...(L.sec[key] ?? {}) }) : { b: {} }
       if (kind === 'practice' || kind === 'test') {
         if (!S) throw new UserError('قسم غير معروف.')
         if (n > L.lv) throw new UserError('هذا المستوى لم يُفتح بعد. أتقن أقسام مستواك أوّلًا.')
