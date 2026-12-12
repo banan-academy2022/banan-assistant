@@ -99,7 +99,7 @@ export function Lit({ onExit }: { onExit: () => void }) {
   const back = (to: View = { k: 'hub' }) => () => { load(); setV(to) }
 
   const isLv = [5, 6].includes(Number(d.cfg.grade)) && !d.cfg.junior
-  if (isLv && v.k === 'hub') return <Levels jr={(d.prog.journey ?? {}) as never} writings={d.writings} blocked={!!d.time && (!d.time.open || d.time.dailyLeft === 0)} reload={load} onBack={onExit} onMore={() => go({ k: 'more' })} onWrite={(t) => go({ k: 'write', s: t, fromL: true })} />
+  if (isLv && v.k === 'hub') return <Levels jr={(d.prog.journey ?? {}) as never} writings={d.writings} unlocks={(d as { unlocks?: string[] }).unlocks ?? []} blocked={!!d.time && (!d.time.open || d.time.dailyLeft === 0)} reload={load} onBack={onExit} onMore={() => go({ k: 'more' })} onWrite={(t) => go({ k: 'write', s: t, fromL: true })} />
   if (v.k === 'journey' && v.skill === 'w') return <Journey key="w" skill="w" jr={d.prog.journey ?? {}} writings={d.writings} start={v.n} blocked={!!d.time && (!d.time.open || d.time.dailyLeft === 0)} reload={load} onBack={back()} onChallenge={() => go({ k: 'freeList' })} onWrite={(n) => go({ k: 'write', s: STEPS[n - 1], fromJ: true })} />
   if (v.k === 'journey' || (d.cfg.junior && v.k === 'hub')) return <Journey key="c" skill="c" jr={d.prog.journey ?? {}} blocked={!!d.time && (!d.time.open || d.time.dailyLeft === 0)} reload={load} onBack={d.cfg.junior ? onExit : back()} onChallenge={d.cfg.junior ? undefined : () => go({ k: 'readList' })} />
   if (v.k === 'read') return <ReadPlay p={v.p} onBack={back({ k: 'readList' })} />

@@ -49,3 +49,4 @@
 .jb-alerts { display: grid; gap: 8px; }
 .jb-al { display: grid; gap: 3px; border-radius: 12px; padding: 10px 12px; } .jb-al small { opacity: .8; }
 .jb-al.red { background: #fdecea; color: #7a2018; } .jb-al.amber { background: #fff4d6; color: #6b4c00; } .jb-al.gray { background: #f1f4f2; color: #3c4a43; }
+.jb-lock { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 12px; background: #f7f9f8; } .jb-lock em { color: #2e7d4f; font-style: normal; font-weight: 700; }

@@ -105,3 +105,19 @@ alter table public.lit_class add column if not exists reveal jsonb not null defa
 alter table public.lit_progress add column if not exists journey jsonb not null default '{}'::jsonb;
 alter table public.lit_sessions drop constraint if exists lit_sessions_track_check;
 alter table public.lit_sessions add constraint lit_sessions_track_check check (track in ('read', 'speed', 'spell', 'ex', 'journey'));
+
+-- 🔓 سماح المعلّمة بإعادة نصّ تدريب رسب فيه الطالب اليوم (lit_unlock)
+create table if not exists public.lit_unlock (
+  id bigserial primary key,
+  student_id bigint not null references public.students(id) on delete cascade,
+  item text not null,
+  created_by uuid default auth.uid(),
+  created_at timestamptz not null default now(),
+  used_at timestamptz
+);
+create index if not exists lit_unlock_student on public.lit_unlock(student_id, item);
+alter table public.lit_unlock enable row level security;
+create policy lit_unlock_read on public.lit_unlock for select to authenticated using (public.is_active_user());
+create policy lit_unlock_insert on public.lit_unlock for insert to authenticated with check (
+  exists (select 1 from public.students s where s.id = student_id and (public.is_manager() or public.teaches_class(s.class_id)))
+);

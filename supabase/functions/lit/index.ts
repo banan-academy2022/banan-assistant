@@ -96,7 +96,7 @@ Deno.serve(async (req) => {
       return ch
     }
     /** 🏆 مستويات لغتي: ينتقل الطالب حين يتقن كلّ أقسام مستواه (ومهمّة الكتابة مصحّحة بعلامة الإتقان) */
-    type LState = { lv: number; sec: Record<string, { b?: Record<string, number>; t?: boolean }>; ups?: { n: number; at: string }[] }
+    type LState = { lv: number; sec: Record<string, { b?: Record<string, number>; t?: boolean; lk?: Record<string, string> }>; ups?: { n: number; at: string }[] }
     const promoteL = (jr: Record<string, unknown>, pass: Set<string>) => {
       const LV = KEYS.LV; const L = jr.L as LState | undefined
       if (!LV || !L) return false
@@ -113,9 +113,10 @@ Deno.serve(async (req) => {
 
     if (b.action === 'get') {
       const [cfg, p] = await Promise.all([cfgOf(), load()])
-      const [{ data: ws }, { data: al }] = await Promise.all([
+      const [{ data: ws }, { data: al }, { data: un }] = await Promise.all([
         db.from('lit_writing').select('id, prompt_id, blocks, status, scores, mark, feedback, words, created_at, reviewed_at').eq('student_id', sid).order('created_at', { ascending: false }).limit(40),
         db.from('lit_aloud').select('id, passage_id, secs, status, wcpm, acc, note, created_at, attempt').eq('student_id', sid).order('created_at', { ascending: false }).limit(10),
+        db.from('lit_unlock').select('item').eq('student_id', sid).is('used_at', null),
       ])
       const n = hebronNow(), d = (p.day ?? {}) as { d?: string; s?: number }
       const used = d.d === n.date ? Number(d.s ?? 0) : 0
@@ -131,7 +132,7 @@ Deno.serve(async (req) => {
         }
       }
       const wsOut = (ws ?? []).map((w) => ({ ...w, pass: w.status === 'reviewed' && Number(w.mark ?? 0) >= MM, ...(cfg.reveal.marks ? {} : { mark: null, scores: null }) }))
-      return json({ cfg, time, mm: MM, ms: MS, prog: { read: p.read, skills: p.skills, spell: p.spell, ex: p.ex, steps: p.steps, speed: p.speed, best: p.best_wpm, journey: p.journey ?? {} }, writings: wsOut, aloud: al ?? [] })
+      return json({ cfg, time, mm: MM, ms: MS, prog: { read: p.read, skills: p.skills, spell: p.spell, ex: p.ex, steps: p.steps, speed: p.speed, best: p.best_wpm, journey: p.journey ?? {} }, writings: wsOut, aloud: al ?? [], unlocks: (un ?? []).map((x) => x.item) })
     }
 
     /** قبل أيّ نشاط: أوقات الفتح والحدّ اليوميّ (مع سماح ١٥ دقيقة لإكمال ما بدأه)، ثمّ نضيف مدّته إلى رصيد اليوم */
@@ -291,13 +292,20 @@ Deno.serve(async (req) => {
       const correct = res.filter((r) => r.ok).length, total = res.length, pct = total ? Math.round((correct / total) * 100) : 0
       const sameSet = (want: string[]) => want.length === res.length && want.every((id) => seen.has(id))
       let passed = false, up = false, secDone = false
-      const key = `${sec}${n}`, S = LV.S[key], st: { b?: Record<string, number>; t?: boolean } = S ? (L.sec[key] = { b: {}, ...(L.sec[key] ?? {}) }) : { b: {} }
+      const key = `${sec}${n}`, S = LV.S[key], st: { b?: Record<string, number>; t?: boolean; lk?: Record<string, string> } = S ? (L.sec[key] = { b: {}, ...(L.sec[key] ?? {}) }) : { b: {} }
       if (kind === 'practice' || kind === 'test') {
         if (!S) throw new UserError('قسم غير معروف.')
         if (n > L.lv) throw new UserError('هذا المستوى لم يُفتح بعد. أتقن أقسام مستواك أوّلًا.')
         if (kind === 'practice') {
           const k = Number(b.set); if (!S.p[k] || !sameSet(S.p[k])) throw new UserError('التدريب غير مكتمل.')
+          // 🔒 من رسب في تدريب لا يعيده في اليوم نفسه (حتّى لا يصل إلى الإجابات بالاستبعاد) إلّا بإذن المعلّمة
+          if (st.lk?.[k] === today) {
+            const { data: un } = await db.from('lit_unlock').select('id').eq('student_id', sid).eq('item', `${key}:${k}`).is('used_at', null).order('created_at', { ascending: false }).limit(1)
+            if (!un?.length) throw new UserError('رسبت في هذا التدريب اليوم. أعده غدًا، أو جرّب تدريبًا آخر، أو اطلب من معلّمتك أن تسمح لك بالإعادة.')
+            await db.from('lit_unlock').update({ used_at: new Date().toISOString() }).eq('id', un[0].id)
+          }
           passed = pct >= LV.pp; st.b = { ...st.b, [k]: Math.max(st.b?.[k] ?? 0, pct) }
+          const lk = { ...(st.lk ?? {}) }; if (passed) delete lk[k]; else lk[k] = today; st.lk = lk
         } else {
           if (n !== L.lv) throw new UserError('اختبار الإتقان لمستواك الحاليّ فقط.')
           const good = Object.values(st.b ?? {}).filter((x) => x >= LV.pp).length

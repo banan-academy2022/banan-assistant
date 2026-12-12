@@ -1,5 +1,7 @@
 /** 🧭 لوحة المعلّمة لرحلة فهم المقروء: توزيع الصفّ على الدرجات، تنبيهات مختصرة، وجدول الطلّاب */
+import { useEffect, useState } from 'react'
 import { num } from '../../lib/dates'
+import { supabase } from '../../lib/supabase'
 import { JSKILLS, JPRACT_PASS } from './journey'
 import { LEVELS, L_PASS_SETS, L_PRACT_PASS } from './levels'
 
@@ -85,6 +87,23 @@ export function LevelsBoard({ rows, studs, ws = [] }: { rows: { student_id: numb
     const last = Object.keys(j.days ?? {}).sort().pop(), idle = daysAgo(last)
     return { st, L, secs, fails, idle, started: !!j.L }
   })
+  // 🔒 تدريبات رسب فيها الطالب اليوم: تُفتح غدًا، أو الآن بإذن المعلّمة
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Hebron' }).format(new Date())
+  const [ok, setOk] = useState<Set<string>>(new Set())
+  const locks = info.flatMap((x) => Object.entries(x.L.sec ?? {}).flatMap(([key, v]) => Object.entries((v as { lk?: Record<string, string> }).lk ?? {}).filter(([, d]) => d === today).map(([k]) => {
+    const n = Number(key.slice(1)), sec = LEVELS[n - 1]?.sections.find((q) => q.s === key[0])
+    return { st: x.st, item: `${key}:${k}`, label: `${sec?.icon ?? ''} ${sec?.title ?? key} · ${sec?.setNames[Number(k)] ?? ''}` }
+  })))
+  useEffect(() => {
+    if (!supabase || !locks.length) return
+    supabase.from('lit_unlock').select('student_id, item').in('student_id', [...new Set(locks.map((l) => l.st.id))]).is('used_at', null)
+      .then(({ data }) => setOk(new Set((data ?? []).map((r) => `${r.student_id}|${r.item}`))))
+  }, [locks.length]) // eslint-disable-line react-hooks/exhaustive-deps
+  const allow = async (sid: number, item: string) => {
+    if (!supabase) return
+    const { error } = await supabase.from('lit_unlock').insert({ student_id: sid, item })
+    if (!error) setOk((o) => new Set([...o, `${sid}|${item}`])); else alert('تعذّر السماح: ' + error.message)
+  }
   const pend = info.filter((x) => x.secs.some((s) => s.txt === '⏳ كتابة'))
   const stuck = info.filter((x) => x.fails >= 2), idle = info.filter((x) => x.started && x.idle != null && x.idle >= 7), never = info.filter((x) => !x.started)
   return (
@@ -94,6 +113,16 @@ export function LevelsBoard({ rows, studs, ws = [] }: { rows: { student_id: numb
         <div className="jb-bars" style={{ gridTemplateColumns: 'repeat(4, 1fr)' }}>{[1, 2, 3, 4].map((n) => { const g = info.filter((x) => Math.min(x.L.lv, 4) === n), mx = Math.max(1, ...[1, 2, 3, 4].map((k) => info.filter((x) => Math.min(x.L.lv, 4) === k).length)); return (
           <div key={n} className="jb-bar" title={g.map((x) => x.st.name).join('، ')}><span className="n">{g.length ? num(g.length) : ''}</span><i style={{ height: `${(g.length / mx) * 100}%` }} /><small>المستوى {num(n)}</small></div>) })}</div>
       </section>
+      {locks.length > 0 && (
+        <section className="jb-alerts">
+          <div className="jb-al gray"><b>🔒 تدريبات رسب فيها طلّاب اليوم ({num(locks.length)})</b><small>تُفتح لهم تلقائيًّا غدًا. إن أردتِ أن يعيدوها اليوم (بعد أن تراجعي معهم النصّ مثلًا) اسمحي لهم بمحاولة واحدة.</small></div>
+          {locks.map((l) => (
+            <div key={l.st.id + l.item} className="jb-lock"><span><b>{l.st.name}</b> · {l.label}</span>
+              {ok.has(`${l.st.id}|${l.item}`) ? <em>✓ سُمح بمحاولة</em> : <button type="button" className="btn sm" onClick={() => allow(l.st.id, l.item)}>🔓 اسمح بالإعادة</button>}
+            </div>
+          ))}
+        </section>
+      )}
       {(pend.length > 0 || stuck.length > 0 || idle.length > 0 || never.length > 0) && (
         <section className="jb-alerts">
           {pend.length > 0 && <div className="jb-al amber"><b>📥 مهامّ كتابة بانتظار تصحيحك ({num(pend.length)})</b><span>{pend.map((x) => x.st.name).join('، ')}</span><small>صحّحيها من تبويب «📥 للتصحيح»؛ علامة ٧ من ١٠ فأكثر تُكمل قسم الكتابة.</small></div>}

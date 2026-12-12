@@ -12,7 +12,7 @@ import { shuffle } from './Spelling'
 import { Model, QBar, REV, S, TM, call, dur, resetT0, useCountdown } from './Lit'
 import { JQ } from './Journey'
 
-interface LSt { b?: Record<string, number>; t?: boolean }
+interface LSt { b?: Record<string, number>; t?: boolean; lk?: Record<string, string> }
 export interface LState { lv: number; sec: Record<string, LSt>; ups?: { n: number; at: string }[] }
 interface Wr { prompt_id: string; status: string; pass?: boolean }
 interface Res { kind: string; sec: string; n: number; passed: boolean; up: boolean; secDone: boolean; task: boolean; lv: number; hidden?: boolean; correct: number; total: number; pct: number | null; res: { id: string; ok: boolean }[] }
@@ -36,7 +36,7 @@ function secState(L: LState, n: number, sec: LSection, ws: Wr[]) {
   return { st, good, need, done, testOpen: good >= need && !st.t, wPass, wPend, wTried: mine.length > 0, label }
 }
 
-export function Levels({ jr, writings, blocked, reload, onBack, onWrite, onMore, start }: { jr: { L?: LState; bank?: Record<string, { b: number; due: string }> }; writings: Wr[]; blocked: boolean; reload: () => Promise<void> | void; onBack: () => void; onWrite: (t: WStep) => void; onMore?: () => void; start?: { n: number; s: string } }) {
+export function Levels({ jr, writings, unlocks = [], blocked, reload, onBack, onWrite, onMore, start }: { jr: { L?: LState; bank?: Record<string, { b: number; due: string }> }; writings: Wr[]; unlocks?: string[]; blocked: boolean; reload: () => Promise<void> | void; onBack: () => void; onWrite: (t: WStep) => void; onMore?: () => void; start?: { n: number; s: string } }) {
   const [v, setV] = useState<V>(start ? { k: 'sec', ...start } : { k: 'map' })
   const L: LState = jr.L ?? { lv: 1, sec: {} }
   const go = (x: V) => { S.key(); resetT0(); window.scrollTo({ top: 0 }); setV(x) }
@@ -47,7 +47,7 @@ export function Levels({ jr, writings, blocked, reload, onBack, onWrite, onMore,
     onWrite={() => { const t = secOf(v.r.n, v.r.sec)?.task; if (t) onWrite(t) }} />
   if (v.k === 'sec') {
     const lv = LEVELS[v.n - 1], sec = secOf(v.n, v.s)!
-    return <Section lv={lv} sec={sec} ss={secState(L, v.n, sec, writings)} cur={v.n === L.lv} blocked={blocked} onBack={() => go({ k: 'map' })} onWrite={() => sec.task && onWrite(sec.task)}
+    return <Section lv={lv} sec={sec} unlocks={unlocks} ss={secState(L, v.n, sec, writings)} cur={v.n === L.lv} blocked={blocked} onBack={() => go({ k: 'map' })} onWrite={() => sec.task && onWrite(sec.task)}
       onPlay={(mode, set) => go({ k: 'play', mode, n: v.n, s: v.s, set, items: mode === 'test' ? sec.test : sec.s === 'c' ? sec.sets[set!] : shuffle(sec.sets[set!]) })} />
   }
 
@@ -89,7 +89,7 @@ export function Levels({ jr, writings, blocked, reload, onBack, onWrite, onMore,
 }
 
 /* ===== قسم داخل مستوى: الاستراتيجيّة، نموذج محلول، التدريبات، الاختبار، مهمّة الكتابة ===== */
-function Section({ lv, sec, ss, cur, blocked, onBack, onPlay, onWrite }: { lv: LLevel; sec: LSection; ss: ReturnType<typeof secState>; cur: boolean; blocked: boolean; onBack: () => void; onPlay: (m: Mode, set?: number) => void; onWrite: () => void }) {
+function Section({ lv, sec, ss, unlocks, cur, blocked, onBack, onPlay, onWrite }: { lv: LLevel; sec: LSection; unlocks: string[]; ss: ReturnType<typeof secState>; cur: boolean; blocked: boolean; onBack: () => void; onPlay: (m: Mode, set?: number) => void; onWrite: () => void }) {
   const [k, setK] = useState(0)
   const m = sec.model
   const parts = m.ev && m.text.includes(m.ev) && k >= m.think.length ? m.text.split(m.ev) : null
@@ -113,10 +113,11 @@ function Section({ lv, sec, ss, cur, blocked, onBack, onPlay, onWrite }: { lv: L
         <p className="jr-rule" style={{ marginTop: 0 }}>انجح في {N(ss.need)} منها بنسبة {P(L_PRACT_PASS)} فأكثر ليُفتح اختبار الإتقان.</p>
         <div className="lv-sets">{sec.sets.map((set, i) => {
           const best = ss.st.b?.[i] ?? 0, pas = sec.s === 'c' ? lPassage((set[0] as { p: string }).p) : null
+          const locked = ss.st.lk?.[i] === today() && !unlocks.includes(`${sec.s}${lv.n}:${i}`)
           return (
-            <button type="button" key={i} className={'lv-set' + (best >= L_PRACT_PASS ? ' ok' : '')} disabled={blocked} onClick={() => onPlay('practice', i)}>
-              <span className="ic">{best >= L_PRACT_PASS ? '✅' : sec.s === 'c' ? '📄' : '🎯'}</span>
-              <div><b>{sec.setNames[i]}</b><small>{pas ? `${pas.kind} · ${N(wcount(pas.text))} كلمة · ` : ''}{N(set.length)} أسئلة</small></div>
+            <button type="button" key={i} className={'lv-set' + (best >= L_PRACT_PASS ? ' ok' : '') + (locked ? ' lk' : '')} disabled={blocked || locked} onClick={() => onPlay('practice', i)}>
+              <span className="ic">{locked ? '🔒' : best >= L_PRACT_PASS ? '✅' : sec.s === 'c' ? '📄' : '🎯'}</span>
+              <div><b>{sec.setNames[i]}</b><small>{locked ? 'رسبت فيه اليوم: يُفتح غدًا أو بإذن معلّمتك' : `${pas ? `${pas.kind} · ${N(wcount(pas.text))} كلمة · ` : ''}${N(set.length)} أسئلة`}</small></div>
               <i className="st">{best ? P(best) : 'ابدأ'}</i>
             </button>
           )
@@ -215,7 +216,7 @@ function Result({ r, items, given, onMap, onSec, onWrite }: { r: Res; items: JIt
   let big = '💪', head = '', sub = ''
   if (r.up) { big = '🏆'; head = `أتقنت المستوى ${N(r.n)} كاملًا!`; sub = r.lv > LEVELS.length ? 'أنهيت المستويات المتاحة حاليًّا، وستُفتح المستويات التالية قريبًا.' : `انتقلت إلى المستوى ${N(r.lv)}. أحسنت!` }
   else if (r.kind === 'test') { big = r.passed ? '🎉' : '📚'; head = r.passed ? 'اجتزت اختبار الإتقان!' : 'لم تصل إلى الإتقان بعد'; /* الاختبار لا يكشف الإجابات أبدًا */ sub = r.passed ? (r.task ? 'بقيت مهمّة الكتابة، وحين تصحّحها معلّمتك بعلامة ٧ من ١٠ فأكثر يكتمل هذا القسم.' : 'أتقنت هذا القسم. أكمل بقيّة أقسام المستوى لتنتقل.') : `تحتاج ${N(9)} من ${N(10)}. عُد إلى التدريبات وانجح فيها من جديد، ثمّ أعد الاختبار.` }
-  else if (r.kind === 'practice') { big = r.passed ? '🎯' : '💪'; head = r.passed ? 'أحسنت! نجحت في هذا التدريب' : 'تدرّب مرّة أخرى'; sub = r.passed ? 'انجح في تدريبين ليُفتح اختبار الإتقان.' : `هدفك ${P(L_PRACT_PASS)} على الأقلّ. راجع الاستراتيجيّة وحاول من جديد.` }
+  else if (r.kind === 'practice') { big = r.passed ? '🎯' : '💪'; head = r.passed ? 'أحسنت! نجحت في هذا التدريب' : 'تدرّب مرّة أخرى'; sub = r.passed ? 'انجح في تدريبين ليُفتح اختبار الإتقان.' : `هدفك ${P(L_PRACT_PASS)} على الأقلّ. هذا التدريب يُفتح لك غدًا (أو بإذن معلّمتك)، وتستطيع الآن أن تجرّب تدريبًا آخر.` }
   else { big = r.passed ? '🌟' : '🔁'; head = r.passed ? 'ثبّتّ أخطاءك السابقة' : 'سنعود إليها غدًا'; sub = 'الصحيحة تعود بعد مدّة أطول حتّى تثبت، والخاطئة تعود غدًا.' }
   return (
     <div className="lt jr lv">
