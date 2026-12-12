@@ -41,6 +41,7 @@ function Shell() {
           <div><b>{SITE_NAME}</b><small>{ACADEMY_NAME}</small></div>
         </div>
         <div className="st-user">
+          <a className="btn btn-ghost btn-sm" href="https://banan-academy2022.github.io/banan-academy/">🏠 نظام بنان</a>
           <span><b>{user?.fullName}</b><small>{user && ROLES[user.role].label}</small></span>
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => signOut()}><LogOut size={16} /> خروج</button>
         </div>
