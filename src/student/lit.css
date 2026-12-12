@@ -217,3 +217,4 @@ body.dev-laptop .lv.has-pas .lv-play { grid-template-columns: 1fr 1fr; align-ite
 body.dev-laptop .lv.has-pas .lv-pas { position: sticky; top: 10px; } body.dev-laptop .lv.has-pas .lv-pas-t { max-height: 75vh; }
 body.dev-laptop .lv.has-pas { max-width: 1100px; }
 @media (max-width: 560px) { .lv-secs { grid-template-columns: 1fr; } .lv-path i { width: 52px; } }
+.lv-miss em { display: block; font-style: normal; margin-top: 8px; color: #6b4c00; line-height: 1.8; }

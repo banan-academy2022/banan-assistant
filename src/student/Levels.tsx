@@ -156,7 +156,8 @@ function Play({ mode, n, s, set, items, onQuit, onDone }: { mode: Mode; n: numbe
   const onTime = useRef(() => {})
   const qLeft = useCountdown(TM.q?.read, i, () => onTime.current(), !shown && !busy)
   const it = items[i]
-  const test = mode === 'test', instant = REV.instant && !test
+  // لا نكشف الصواب أثناء التدريب أو الاختبار: الطالب يعرف نتيجته في النهاية فقط، حتّى لا يحفظ الإجابات ويعيدها
+  const test = mode === 'test', instant = REV.instant && mode === 'review'
   const pid = it.t === 'pq' ? it.p : null, pas = pid ? lPassage(pid) : null
   useEffect(() => { if (i > 0 && pid && items[i - 1].t === 'pq' && (items[i - 1] as { p: string }).p !== pid) setOpen(true) }, [i, pid, items])
   const check = (val: unknown) => {
@@ -213,7 +214,7 @@ function Result({ r, items, given, onMap, onSec, onWrite }: { r: Res; items: JIt
   const wrong = r.hidden ? [] : items.filter((it) => r.res.find((x) => x.id === it.id && !x.ok))
   let big = '💪', head = '', sub = ''
   if (r.up) { big = '🏆'; head = `أتقنت المستوى ${N(r.n)} كاملًا!`; sub = r.lv > LEVELS.length ? 'أنهيت المستويات المتاحة حاليًّا، وستُفتح المستويات التالية قريبًا.' : `انتقلت إلى المستوى ${N(r.lv)}. أحسنت!` }
-  else if (r.kind === 'test') { big = r.passed ? '🎉' : '📚'; head = r.passed ? 'اجتزت اختبار الإتقان!' : 'لم تصل إلى الإتقان بعد'; sub = r.passed ? (r.task ? 'بقيت مهمّة الكتابة، وحين تصحّحها معلّمتك بعلامة ٧ من ١٠ فأكثر يكتمل هذا القسم.' : 'أتقنت هذا القسم. أكمل بقيّة أقسام المستوى لتنتقل.') : `تحتاج ${N(9)} من ${N(10)}. عُد إلى التدريبات وانجح فيها من جديد، ثمّ أعد الاختبار.` }
+  else if (r.kind === 'test') { big = r.passed ? '🎉' : '📚'; head = r.passed ? 'اجتزت اختبار الإتقان!' : 'لم تصل إلى الإتقان بعد'; /* الاختبار لا يكشف الإجابات أبدًا */ sub = r.passed ? (r.task ? 'بقيت مهمّة الكتابة، وحين تصحّحها معلّمتك بعلامة ٧ من ١٠ فأكثر يكتمل هذا القسم.' : 'أتقنت هذا القسم. أكمل بقيّة أقسام المستوى لتنتقل.') : `تحتاج ${N(9)} من ${N(10)}. عُد إلى التدريبات وانجح فيها من جديد، ثمّ أعد الاختبار.` }
   else if (r.kind === 'practice') { big = r.passed ? '🎯' : '💪'; head = r.passed ? 'أحسنت! نجحت في هذا التدريب' : 'تدرّب مرّة أخرى'; sub = r.passed ? 'انجح في تدريبين ليُفتح اختبار الإتقان.' : `هدفك ${P(L_PRACT_PASS)} على الأقلّ. راجع الاستراتيجيّة وحاول من جديد.` }
   else { big = r.passed ? '🌟' : '🔁'; head = r.passed ? 'ثبّتّ أخطاءك السابقة' : 'سنعود إليها غدًا'; sub = 'الصحيحة تعود بعد مدّة أطول حتّى تثبت، والخاطئة تعود غدًا.' }
   return (
@@ -224,10 +225,15 @@ function Result({ r, items, given, onMap, onSec, onWrite }: { r: Res; items: JIt
         <h2>{head}</h2>
         {!r.hidden && r.pct != null && <p className="sl-score">{N(r.correct)} من {N(r.total)} <span className="jr-pct">{P(r.pct)}</span></p>}
         <p className="sl-tip">{sub}</p>
-        {wrong.length > 0 && REV.instant && (
-          <details className="jr-wrong"><summary>راجع أخطاءك ({N(wrong.length)})</summary>
-            {wrong.map((it) => <div key={it.id}><small>{'q' in it ? it.q : ''}</small><b>✔️ {judgeItem(it, given[it.id]).right}</b></div>)}
-          </details>
+        {wrong.length > 0 && r.kind === 'practice' && (
+          r.passed && REV.instant
+            ? <details className="jr-wrong"><summary>راجع أخطاءك ({N(wrong.length)})</summary>
+                {wrong.map((it) => <div key={it.id}><small>{'q' in it ? it.q : ''}</small><b>✔️ {judgeItem(it, given[it.id]).right}</b></div>)}
+              </details>
+            : <div className="jr-wrong lv-miss"><b>أخطأت في {wrong.length === 1 ? 'سؤال واحد' : wrong.length === 2 ? 'سؤالين' : `${N(wrong.length)} أسئلة`}:</b>
+                {wrong.map((it) => <div key={it.id}><small>{'q' in it ? it.q : ''}</small></div>)}
+                <em>لن نعطيك الإجابات الآن 🙂 ارجع إلى {items[0]?.t === 'pq' ? 'النصّ واقرأه من جديد، وابحث عن الدليل' : 'الاستراتيجيّة'}، ثمّ أعد المحاولة. تظهر الإجابات بعد أن تنجح.</em>
+              </div>
         )}
         <div className="sl-btns">
           {r.kind === 'test' && r.passed && r.task && !r.up && <button type="button" className="sl-go gold" onClick={onWrite}>✍️ اكتب المهمّة الآن</button>}
