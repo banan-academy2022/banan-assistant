@@ -13,6 +13,7 @@ import type { WStep } from './bank'
 import { BASICS, BASICS_LESSON, withX, withXT } from './lvext'
 import { LEVEL2 } from './level2'
 import { LEVEL3 } from './level3'
+import { LEVEL4 } from './level4'
 
 export type LSec = 'c' | 'v' | 'g' | 'f' | 'e' | 'w'
 export interface LPassage { id: string; title: string; kind: string; text: string }
@@ -458,10 +459,10 @@ export const LEVELS: LLevel[] = [
   },
   LEVEL2,
   LEVEL3,
+  LEVEL4,
 ]
 /** المستويات القادمة تظهر مقفلة حتّى تُكتب */
-export const LEVELS_PLANNED = [
-  { n: 4, name: 'المستوى الرابع: المتقدّم', desc: 'نصوص من ٤٠٠ إلى ٦٠٠ كلمة، والنقد وهدف الكاتب والمقارنة، والقصّة والرسالة والمقالة.' },
+export const LEVELS_PLANNED: { n: number; name: string; desc: string }[] = [
 ]
 export const LTASKS: WStep[] = LEVELS.flatMap((l) => l.sections.flatMap((s) => s.tasks ?? []))
 export const lPassage = (id: string) => LEVELS.flatMap((l) => l.sections.flatMap((s) => s.passages ?? [])).find((p) => p.id === id)
