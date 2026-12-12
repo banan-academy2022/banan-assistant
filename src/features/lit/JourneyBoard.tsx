@@ -71,17 +71,17 @@ export function JourneyBoard({ skill = 'c', rows, studs, ws = [] }: { skill?: 'c
   )
 }
 
-/** 🏆 لوحة المستويات للمعلّمة: مستوى كلّ طالب وحالة أقسامه الأربعة، وتنبيهات مختصرة */
+/** 🏆 لوحة المستويات للمعلّمة: مستوى كلّ طالب وحالة أقسامه، وتنبيهات مختصرة */
 export function LevelsBoard({ rows, studs, ws = [] }: { rows: { student_id: number; journey?: Record<string, unknown> }[]; studs: { id: number; name: string }[]; ws?: { student_id: number; prompt_id: string; status: string; mark: number | null }[] }) {
   const info = studs.map((st) => {
     const j = (rows.find((r) => r.student_id === st.id)?.journey ?? {}) as { L?: { lv: number; sec: Record<string, { b?: Record<string, number>; t?: boolean }> }; days?: Record<string, number>; hist?: Hist[] }
     const L = j.L ?? { lv: 1, sec: {} }, lv = LEVELS[L.lv - 1]
     const secs = lv ? lv.sections.map((sec) => {
       const s = L.sec?.[`${sec.s}${L.lv}`] ?? {}, good = Object.values(s.b ?? {}).filter((x) => x >= L_PRACT_PASS).length
-      const w = sec.task ? ws.filter((x) => x.student_id === st.id && x.prompt_id === sec.task!.id) : []
-      const wPass = w.some((x) => x.status === 'reviewed' && Number(x.mark ?? 0) >= 7), pend = w[0]?.status === 'new'
-      const done = !!s.t && (!sec.task || wPass)
-      return { sec, done, txt: done ? '🏅' : s.t ? (pend ? '⏳ كتابة' : '✍️ مهمّة') : `${num(good)}/${num(Math.min(L_PASS_SETS, sec.sets.length))}` }
+      const tk = (sec.tasks ?? []).map((t) => ws.filter((x) => x.student_id === st.id && x.prompt_id === t.id))
+      const wPass = tk.every((w) => w.some((x) => x.status === 'reviewed' && Number(x.mark ?? 0) >= 7)), pend = tk.some((w) => w[0]?.status === 'new')
+      const done = !!s.t && wPass
+      return { sec, done, txt: done ? (sec.aloud ? '🏅 (+🎙️)' : '🏅') : s.t ? (pend ? '⏳ كتابة' : sec.tasks?.length ? '✍️ مهمّة' : sec.aloud ? '🎙️ قراءة' : '🏅') : `${num(good)}/${num(Math.min(L_PASS_SETS, sec.sets.length))}` }
     }) : []
     const fails = (j.hist ?? []).filter((h) => h.k === 'test' && h.s?.startsWith('L') && h.n === L.lv && h.t && h.c / h.t < 0.9).length
     const last = Object.keys(j.days ?? {}).sort().pop(), idle = daysAgo(last)
@@ -109,7 +109,7 @@ export function LevelsBoard({ rows, studs, ws = [] }: { rows: { student_id: numb
   return (
     <div className="jb">
       <section className="jb-dist">
-        <div className="jb-h"><b>🏆 مستويات لغتي: أين يقف الصفّ؟</b><small>ينتقل الطالب إلى المستوى التالي حين يتقن الأقسام الأربعة كلّها</small></div>
+        <div className="jb-h"><b>🏆 مستويات لغتي: أين يقف الصفّ؟</b><small>ينتقل الطالب إلى المستوى التالي حين يتقن أقسام مستواه كلّها</small></div>
         <div className="jb-bars" style={{ gridTemplateColumns: 'repeat(4, 1fr)' }}>{[1, 2, 3, 4].map((n) => { const g = info.filter((x) => Math.min(x.L.lv, 4) === n), mx = Math.max(1, ...[1, 2, 3, 4].map((k) => info.filter((x) => Math.min(x.L.lv, 4) === k).length)); return (
           <div key={n} className="jb-bar" title={g.map((x) => x.st.name).join('، ')}><span className="n">{g.length ? num(g.length) : ''}</span><i style={{ height: `${(g.length / mx) * 100}%` }} /><small>المستوى {num(n)}</small></div>) })}</div>
       </section>
@@ -140,7 +140,7 @@ export function LevelsBoard({ rows, studs, ws = [] }: { rows: { student_id: numb
               <td>{x.idle == null ? '—' : x.idle === 0 ? 'اليوم' : x.idle === 1 ? 'أمس' : `قبل ${num(x.idle)} يوم`}</td></tr>
           ))}</tbody>
         </table>
-        <p className="muted">في كلّ قسم: تدريبان ناجحان بنسبة {num(L_PRACT_PASS)}٪ يفتحان اختبار الإتقان (٩ من ١٠)، وورشة الكتابة تحتاج مهمّة تصحّحينها بعلامة ٧ من ١٠ فأكثر.</p>
+        <p className="muted">في كلّ قسم: النجاح في كلّ التدريبات بنسبة {num(L_PRACT_PASS)}٪ يفتح اختبار الإتقان (٩٠٪)، وفهم المقروء يحتاج قراءة جهريّة لنصّ الاختبار، وورشة الكتابة تحتاج مهمّتين تصحّحينهما بعلامة ٧ من ١٠ فأكثر.</p>
       </div>
     </div>
   )

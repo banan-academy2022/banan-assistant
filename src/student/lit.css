@@ -219,3 +219,5 @@ body.dev-laptop .lv.has-pas { max-width: 1100px; }
 @media (max-width: 560px) { .lv-secs { grid-template-columns: 1fr; } .lv-path i { width: 52px; } }
 .lv-miss em { display: block; font-style: normal; margin-top: 8px; color: #6b4c00; line-height: 1.8; }
 .lv-set.lk { opacity: .7; background: #f6f6f6; cursor: default; }
+.jr-open { width: 100%; box-sizing: border-box; font: inherit; font-size: 1.15rem; line-height: 1.9; border: 2px solid #d6e6de; border-radius: 14px; padding: 10px 12px; margin-bottom: 8px; } .jr-open:focus { outline: none; border-color: #2e9d7a; }
+.lv-task { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 14px; background: #f3f5f4; margin-bottom: 8px; } .lv-task div { flex: 1; display: grid; gap: 2px; } .lv-task small { color: #6b7a72; line-height: 1.6; } .lv-task.ok { background: #e6f4ea; } .lv-task.wait { background: #fff4d6; } .lv-task em { font-style: normal; font-weight: 800; color: #1d5e3b; }

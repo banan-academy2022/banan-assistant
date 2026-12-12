@@ -8,7 +8,8 @@ import type { JItemId, JLevel } from '../features/lit/journey'
 import { STEPS } from '../features/lit/bank'
 import type { XItemId } from '../features/lit/bank'
 import { N } from './core'
-import { shuffle } from './Spelling'
+import { Question, shuffle } from './Spelling'
+import { colloquial } from '../features/lit/bank'
 import { Model, QBar, REV, S, TM, XQ, call, dur, resetT0, useCountdown } from './Lit'
 
 export interface JSkillState { lv: number; placed: boolean; best: Record<string, number>; tp?: Record<string, boolean>; ups?: { n: number; at: string }[] }
@@ -228,11 +229,26 @@ function Play({ mode, n, items, onQuit, onDone }: { mode: Mode; n: number; items
   )
 }
 
-/** سؤال الفهم: نصّ + سؤال + اختيارات، أو ترتيب/دليل عبر XQ */
+/** سؤال: اختيار، ترتيب/دليل/فراغ (XQ)، إملاء (اسمع واختر/اكتب)، سؤال مفتوح، أو إعادة صياغة بالفصحى */
 export function JQ({ it, disabled, instant, onAnswer }: { it: JItemId; disabled: boolean; instant: boolean; onAnswer: (v: unknown) => void }) {
   const [pick, setPick] = useState<string | null>(null)
+  const [txt, setTxt] = useState('')
   const opts = useMemo(() => ('o' in it ? shuffle(it.o) : []), [it.id]) // eslint-disable-line react-hooks/exhaustive-deps
   if (it.t === 'odd' || it.t === 'order' || it.t === 'gap') return <XQ it={it as unknown as XItemId} disabled={disabled} onAnswer={onAnswer} />
+  if (it.t === 'say') return <Question it={{ t: 'choose', say: it.say, o: it.o, ...(it.q ? { q: it.q } : {}) } as never} disabled={disabled} neutral={!instant} onAnswer={onAnswer} />
+  if (it.t === 'dict') return <Question it={{ t: 'write', say: it.say, a: it.a } as never} disabled={disabled} neutral={!instant} onAnswer={onAnswer} />
+  if (it.t === 'open' || it.t === 'rw') {
+    const n = txt.trim() ? txt.trim().split(/\s+/).length : 0, min = it.t === 'open' ? it.min : 2
+    const col = colloquial(txt)
+    return (
+      <>
+        <p className="jr-q">{it.t === 'open' ? '✍️' : '🗣️'} {it.q}</p>
+        <textarea className="jr-open" dir="rtl" rows={it.t === 'open' ? 3 : 2} spellCheck={false} disabled={disabled} value={txt} placeholder={it.t === 'open' ? 'اكتب إجابتك بجملة كاملة بالفصحى…' : 'اكتب الجملة بالفصحى…'} onChange={(e) => setTxt(e.target.value)} />
+        {!disabled && col.length > 0 && <div className="lt-colloq"><b>🗣️ اكتب هذه الكلمات بالفصحى:</b>{col.map((c) => <span key={c.w}><s>{c.w}</s> ← {c.fix}</span>)}</div>}
+        {!disabled && <button type="button" className="sl-go sm" disabled={n < min || col.length > 0} onClick={() => { S.key(); onAnswer(txt.trim()) }}>{n < min ? `اكتب ${N(min)} كلمات على الأقلّ` : 'أرسل الإجابة'}</button>}
+      </>
+    )
+  }
   return (
     <>
       {it.t === 'read' && <div className="jr-text">{it.s}</div>}

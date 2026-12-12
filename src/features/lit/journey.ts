@@ -11,6 +11,13 @@ export type JItem =
   | { t: 'order'; q?: string; s: string[] }
   | { t: 'gap'; q?: string; text: string; box: string[]; a: string[] }
   | { t: 'pq'; p: string; q: string; o: string[] }
+  /** سؤال مفتوح: يكتب الطالب جملة من عنده؛ يُقبل إذا بلغ الحدّ الأدنى من الكلمات وتضمّن من كلّ مجموعة كلمة (دليل الفهم) */
+  | { t: 'open'; p?: string; q: string; kw: string[][]; min: number; model: string }
+  /** أعد كتابة الجملة العامّيّة بالفصحى: يُقبل أيّ جواب من الأجوبة المقبولة بعد التطبيع */
+  | { t: 'rw'; q: string; a: string[] }
+  /** إملاء: اسمع واختر / اسمع واكتب */
+  | { t: 'say'; say: string; o: string[]; q?: string }
+  | { t: 'dict'; say: string; a: string }
 export type JItemId = JItem & { id: string }
 export interface JModel { text: string; q: string; a: string; ev?: string; think: string[] }
 export interface JLevel { n: number; title: string; icon: string; goal: string; strat: string[]; model: JModel; items: JItemId[] }
@@ -379,13 +386,23 @@ export function jFind(id: string): JItemId | null {
 }
 const same = (a: unknown, b: string) => String(a ?? '').normalize('NFC').trim() === b.normalize('NFC').trim()
 export function jRight(it: JItem): string {
-  return it.t === 'odd' ? it.s[it.x] : it.t === 'order' ? it.s.join(' ← ') : it.t === 'gap' ? it.a.join(' · ') : it.o[0]
+  return it.t === 'odd' ? it.s[it.x] : it.t === 'order' ? it.s.join(' ← ') : it.t === 'gap' ? it.a.join(' · ') : it.t === 'open' ? it.model : it.t === 'rw' ? it.a[0] : it.t === 'dict' ? it.a : it.o[0]
 }
 export function judgeJ(id: string, given: unknown): { ok: boolean; right: string } | null {
   const it = jFind(id); if (!it) return null
   return judgeItem(it, given)
 }
+/** تطبيع عربيّ للمقارنة المرنة: بلا تشكيل ولا ترقيم، والهمزات ألفًا، والتاء المربوطة هاءً، والألف المقصورة ياءً */
+export const NZ = (s: unknown) => String(s ?? '').normalize('NFC').replace(/[\u064B-\u0652\u0670\u0640]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[^\u0621-\u064A0-9\s]/g, ' ').replace(/\s+/g, ' ').trim()
+const stripT = (s: unknown) => String(s ?? '').normalize('NFC').replace(/[\u064B-\u0652\u0670\u0640]/g, '').replace(/[.,،؛:!?؟«»"'()\-]/g, ' ').replace(/\s+/g, ' ').trim()
+export function openOk(text: unknown, min: number, kw: string[][]) {
+  const t = NZ(text); const n = t ? t.split(' ').length : 0
+  return n >= min && kw.every((g) => g.some((k) => t.includes(NZ(k))))
+}
 export function judgeItem(it: JItem, given: unknown): { ok: boolean; right: string } {
+  if (it.t === 'open') return { ok: openOk(given, it.min, it.kw), right: it.model }
+  if (it.t === 'rw') return { ok: it.a.some((x) => NZ(x) === NZ(given)), right: it.a[0] }
+  if (it.t === 'dict') return { ok: !!stripT(given) && stripT(given) === stripT(it.a), right: it.a }
   const right = jRight(it)
   if (it.t === 'odd') return { ok: Number(given) === it.x && given !== '' && given != null, right }
   if (it.t === 'order' || it.t === 'gap') { const a = it.t === 'order' ? it.s : it.a; return { ok: Array.isArray(given) && given.length === a.length && given.every((x, k) => same(x, a[k])), right } }

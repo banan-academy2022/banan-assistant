@@ -99,7 +99,7 @@ export function Lit({ onExit }: { onExit: () => void }) {
   const back = (to: View = { k: 'hub' }) => () => { load(); setV(to) }
 
   const isLv = [5, 6].includes(Number(d.cfg.grade)) && !d.cfg.junior
-  if (isLv && v.k === 'hub') return <Levels jr={(d.prog.journey ?? {}) as never} writings={d.writings} unlocks={(d as { unlocks?: string[] }).unlocks ?? []} blocked={!!d.time && (!d.time.open || d.time.dailyLeft === 0)} reload={load} onBack={onExit} onMore={() => go({ k: 'more' })} onWrite={(t) => go({ k: 'write', s: t, fromL: true })} />
+  if (isLv && v.k === 'hub') return <Levels jr={(d.prog.journey ?? {}) as never} writings={d.writings} aloud={(d.aloud ?? []) as never} aiAloud={!!d.cfg.aiAloud} unlocks={(d as { unlocks?: string[] }).unlocks ?? []} blocked={!!d.time && (!d.time.open || d.time.dailyLeft === 0)} reload={load} onBack={onExit} onMore={() => go({ k: 'more' })} onWrite={(t) => go({ k: 'write', s: t, fromL: true })} />
   if (v.k === 'journey' && v.skill === 'w') return <Journey key="w" skill="w" jr={d.prog.journey ?? {}} writings={d.writings} start={v.n} blocked={!!d.time && (!d.time.open || d.time.dailyLeft === 0)} reload={load} onBack={back()} onChallenge={() => go({ k: 'freeList' })} onWrite={(n) => go({ k: 'write', s: STEPS[n - 1], fromJ: true })} />
   if (v.k === 'journey' || (d.cfg.junior && v.k === 'hub')) return <Journey key="c" skill="c" jr={d.prog.journey ?? {}} blocked={!!d.time && (!d.time.open || d.time.dailyLeft === 0)} reload={load} onBack={d.cfg.junior ? onExit : back()} onChallenge={d.cfg.junior ? undefined : () => go({ k: 'readList' })} />
   if (v.k === 'read') return <ReadPlay p={v.p} onBack={back({ k: 'readList' })} />
@@ -537,7 +537,7 @@ function Silent({ p, target, history, onBack }: { p: SpeedP; target: number; his
 
 /* ===== القراءة الجهريّة المسجّلة (مع تصحيح الذكاء الاصطناعي إن فعّلته المعلمة) ===== */
 interface Check { hidden?: boolean; pass?: boolean; invalid?: boolean; late?: boolean; errors?: { i: number; word: string; said: string; type: string }[]; wrong?: number; allowed?: number; acc?: number; wcpm?: number; secs?: number; note?: string; fallback?: boolean }
-function AloudRec({ p, ai, onBack }: { p: SpeedP; ai: boolean; onBack: () => void }) {
+export function AloudRec({ p, ai, onBack }: { p: SpeedP; ai: boolean; onBack: () => void }) {
   const [phase, setPhase] = useState<'intro' | 'rec' | 'review' | 'checking' | 'result' | 'sent'>('intro')
   const [err, setErr] = useState('')
   const [sec, setSec] = useState(0)
