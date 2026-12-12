@@ -337,8 +337,8 @@ function AloudDialog({ a, name, onClose, toast }: { a: A; name: string; onClose:
 }
 void READ; void SPELL; void XSETS
 
-const LT_DEF: Record<string, number> = { c: 20, v: 10, f: 10, e: 10, w: 15, ew: 20 }
-const LT_ROWS: [string, string][] = [['c', '📖 فهم المقروء'], ['v', '📚 الثروة اللغويّة'], ['f', '🗣️ الفصحى'], ['e', '🔤 الإملاء'], ['w', '✍️ ورشة الكتابة'], ['ew', '🔤 ثوانٍ لكلّ كلمة في اختبار الإملاء']]
+const LT_DEF: Record<string, number> = { c: 20, v: 10, g: 10, f: 10, e: 10, w: 15, ew: 20 }
+const LT_ROWS: [string, string][] = [['c', '📖 فهم المقروء'], ['v', '📚 الثروة اللغويّة'], ['g', '📐 القواعد'], ['f', '🗣️ الفصحى'], ['e', '🔤 الإملاء'], ['w', '✍️ ورشة الكتابة'], ['ew', '🔤 ثوانٍ لكلّ كلمة في اختبار الإملاء']]
 function NumIn({ label, v, on }: { label: string; v?: number; on: (n: number) => void }) {
   return <label className="lsr-numin"><span>{label}</span><input type="number" min={0} max={999} value={v ?? 0} onChange={(e) => on(Math.max(0, Math.min(999, Number(e.target.value) || 0)))} /></label>
 }

@@ -5,6 +5,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { JSKILLS, JPRACT, JTEST, JPRACT_PASS, jFind, judgeJ } from '../features/lit/journey'
 import type { JItemId, JLevel } from '../features/lit/journey'
+import { NZ } from '../features/lit/journey'
 import { STEPS } from '../features/lit/bank'
 import type { XItemId } from '../features/lit/bank'
 import { N } from './core'
@@ -237,6 +238,19 @@ export function JQ({ it, disabled, instant, onAnswer }: { it: JItemId; disabled:
   if (it.t === 'odd' || it.t === 'order' || it.t === 'gap') return <XQ it={it as unknown as XItemId} disabled={disabled} onAnswer={onAnswer} />
   if (it.t === 'say') return <Question it={{ t: 'choose', say: it.say, o: it.o, ...(it.q ? { q: it.q } : {}) } as never} disabled={disabled} neutral={!instant} onAnswer={onAnswer} />
   if (it.t === 'dict') return <Question it={{ t: 'write', say: it.say, a: it.a } as never} disabled={disabled} neutral={!instant} onAnswer={onAnswer} />
+  if (it.t === 'ext') {
+    const words = it.s.split(/\s+/).map((w) => w.replace(/[.,،؛:!?؟«»"'()]/g, '')).filter(Boolean)
+    return (
+      <>
+        <p className="jr-q">🔍 {it.q}</p>
+        <div className="jr-ext">{words.map((w, k) => (
+          <button type="button" key={k} disabled={disabled}
+            className={pick === `${k}` ? (!instant ? 'sel' : NZ(w) && it.a.some((x) => NZ(x) === NZ(w)) ? 'ok' : 'no') : disabled && instant && it.a.some((x) => NZ(x) === NZ(w)) ? 'ok' : ''}
+            onClick={() => { S.key(); setPick(`${k}`); onAnswer(w) }}>{w}</button>
+        ))}</div>
+      </>
+    )
+  }
   if (it.t === 'open' || it.t === 'rw') {
     const n = txt.trim() ? txt.trim().split(/\s+/).length : 0, min = it.t === 'open' ? it.min : 2
     const col = colloquial(txt)

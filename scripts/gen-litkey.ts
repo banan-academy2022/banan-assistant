@@ -26,7 +26,7 @@ const LS: Record<string, { p: string[][]; t: string[]; tasks?: string[]; aloud?:
 // 'k:{m,kw}' سؤال مفتوح (حدّ أدنى للكلمات + كلمات الدليل)، 'n:hash,hash' أجوبة مقبولة بعد التطبيع، 's:hash' إملاء
 const KEY_OF = (it: { t: string; x?: number; s?: string[]; a?: string[] | string; o?: string[]; min?: number; kw?: string[][] }) =>
   it.t === 'odd' ? it.x! : it.t === 'order' ? A(it.s!) : it.t === 'gap' ? A(it.a as string[]) : it.t === 'open' ? 'k:' + JSON.stringify({ m: it.min, kw: it.kw!.map((g) => g.map(NZ)) })
-    : it.t === 'rw' ? 'n:' + (it.a as string[]).map((x) => H(NZ(x))).join(',') : it.t === 'dict' ? 's:' + H(strip(it.a as string)) : E(it.o![0])
+    : it.t === 'rw' || it.t === 'ext' ? 'n:' + (it.a as string[]).map((x) => H(NZ(x))).join(',') : it.t === 'dict' ? 's:' + H(strip(it.a as string)) : E(it.o![0])
 for (const l of LEVELS) { LSECS[l.n] = l.sections.map((x) => x.s); for (const sec of l.sections) {
   LS[`${sec.s}${l.n}`] = { p: sec.sets.map((st) => st.map((i) => i.id)), t: sec.test.map((i) => i.id), ...(sec.tasks?.length ? { tasks: sec.tasks.map((t) => t.id) } : {}), ...(sec.aloud ? { aloud: sec.aloud } : {}) }
   for (const ps of sec.passages ?? []) TEXT[ps.id] = ps.text

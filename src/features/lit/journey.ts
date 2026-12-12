@@ -18,6 +18,8 @@ export type JItem =
   /** إملاء: اسمع واختر / اسمع واكتب */
   | { t: 'say'; say: string; o: string[]; q?: string }
   | { t: 'dict'; say: string; a: string }
+  /** استخراج: يضغط الطالب على الكلمة المطلوبة في الجملة (قد تُقبل أكثر من كلمة) */
+  | { t: 'ext'; p?: string; q: string; s: string; a: string[] }
 export type JItemId = JItem & { id: string }
 export interface JModel { text: string; q: string; a: string; ev?: string; think: string[] }
 export interface JLevel { n: number; title: string; icon: string; goal: string; strat: string[]; model: JModel; items: JItemId[] }
@@ -386,7 +388,7 @@ export function jFind(id: string): JItemId | null {
 }
 const same = (a: unknown, b: string) => String(a ?? '').normalize('NFC').trim() === b.normalize('NFC').trim()
 export function jRight(it: JItem): string {
-  return it.t === 'odd' ? it.s[it.x] : it.t === 'order' ? it.s.join(' ← ') : it.t === 'gap' ? it.a.join(' · ') : it.t === 'open' ? it.model : it.t === 'rw' ? it.a[0] : it.t === 'dict' ? it.a : it.o[0]
+  return it.t === 'odd' ? it.s[it.x] : it.t === 'order' ? it.s.join(' ← ') : it.t === 'gap' ? it.a.join(' · ') : it.t === 'open' ? it.model : it.t === 'rw' || it.t === 'ext' ? it.a.join(' / ') : it.t === 'dict' ? it.a : it.o[0]
 }
 export function judgeJ(id: string, given: unknown): { ok: boolean; right: string } | null {
   const it = jFind(id); if (!it) return null
@@ -401,7 +403,7 @@ export function openOk(text: unknown, min: number, kw: string[][]) {
 }
 export function judgeItem(it: JItem, given: unknown): { ok: boolean; right: string } {
   if (it.t === 'open') return { ok: openOk(given, it.min, it.kw), right: it.model }
-  if (it.t === 'rw') return { ok: it.a.some((x) => NZ(x) === NZ(given)), right: it.a[0] }
+  if (it.t === 'rw' || it.t === 'ext') return { ok: !!NZ(given) && it.a.some((x) => NZ(x) === NZ(given)), right: it.a.join(' / ') }
   if (it.t === 'dict') return { ok: !!stripT(given) && stripT(given) === stripT(it.a), right: it.a }
   const right = jRight(it)
   if (it.t === 'odd') return { ok: Number(given) === it.x && given !== '' && given != null, right }

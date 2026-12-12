@@ -114,6 +114,9 @@ function Section({ lv, sec, ss, unlocks, cur, blocked, onBack, onPlay, onWrite, 
         <ol className="jr-think">{m.think.slice(0, k).map((t, i) => <li key={i}>{t}</li>)}</ol>
         {k < m.think.length ? <button type="button" className="sl-go sm ghost" onClick={() => { S.key(); setK(k + 1) }}>{k === 0 ? 'كيف أفكّر؟ 🤔' : 'الخطوة التالية ←'}</button> : <div className="jr-ans">✔️ الجواب: <b>{m.a}</b></div>}
       </section>
+      {sec.lessons && <section className="jr-card"><h3>📌 القواعد باختصار</h3><div className="lv-rules">{sec.lessons.map((l, i) => (
+        <div key={i} className="lv-rule"><b>{N(i + 1)}. {l.title}</b><p>{l.rule}</p><ul>{l.ex.map((e, k) => <li key={k}>{e}</li>)}</ul></div>
+      ))}</div></section>}
       {sec.tasks?.[0] && <section className="jr-card"><h3>📄 نموذج كتابة ملوّن</h3><Model s={sec.tasks[0]} /></section>}
       <section className="jr-card">
         <h3>✍️ {sec.s === 'c' ? 'نصوص التدريب' : 'التدريبات'}</h3>
@@ -134,7 +137,7 @@ function Section({ lv, sec, ss, unlocks, cur, blocked, onBack, onPlay, onWrite, 
         <h3>🏅 اختبار الإتقان{sec.s === 'c' ? `: نصّ جديد «${sec.testName}»` : ''}</h3>
         {ss.st.t || !cur ? <p className="jr-rule">اجتزت اختبار الإتقان ✔️</p> : <>
           <button type="button" className={'sl-go' + (ss.testOpen ? ' gold' : ' ghost')} disabled={!ss.testOpen || blocked} onClick={() => onPlay('test')}>🏅 ادخل الاختبار ({N(sec.test.length)} أسئلة)</button>
-          <p className="jr-rule">{ss.testOpen ? `تنجح إذا أجبت ٩٠٪ من الأسئلة صحيحة. إن لم تنجح تعود إلى التدريبات من جديد.${(TM.lt?.[sec.s] ?? ({ c: 20, v: 10, f: 10, e: 10, w: 15 } as Record<string, number>)[sec.s]) > 0 ? ` ⏱️ وقت الاختبار ${N(TM.lt?.[sec.s] ?? ({ c: 20, v: 10, f: 10, e: 10, w: 15 } as Record<string, number>)[sec.s])} دقيقة، ويُسلَّم تلقائيًّا عند انتهائه.` : ''}` : `يُفتح بعد نجاحك في ${N(ss.need)} تدريبات (${N(ss.good)} حتّى الآن).`}</p>
+          <p className="jr-rule">{ss.testOpen ? `تنجح إذا أجبت ٩٠٪ من الأسئلة صحيحة. إن لم تنجح تعود إلى التدريبات من جديد.${(TM.lt?.[sec.s] ?? ({ c: 20, v: 10, g: 10, f: 10, e: 10, w: 15 } as Record<string, number>)[sec.s]) > 0 ? ` ⏱️ وقت الاختبار ${N(TM.lt?.[sec.s] ?? ({ c: 20, v: 10, g: 10, f: 10, e: 10, w: 15 } as Record<string, number>)[sec.s])} دقيقة، ويُسلَّم تلقائيًّا عند انتهائه.` : ''}` : `يُفتح بعد نجاحك في ${N(ss.need)} تدريبات (${N(ss.good)} حتّى الآن).`}</p>
         </>}
       </section>
       {sec.aloud && (
@@ -172,7 +175,7 @@ function Play({ mode, n, s, set, items, onQuit, onDone }: { mode: Mode; n: numbe
   const onTime = useRef(() => {})
   const it = items[i]
   // ⏱️ التدريب بلا عدّاد. الاختبار له وقت كلّيّ للقسم، وكلمات الإملاء في الاختبار لها ثوانٍ محدودة
-  const LT_DEF: Record<string, number> = { c: 20, v: 10, f: 10, e: 10, w: 15, ew: 20 }
+  const LT_DEF: Record<string, number> = { c: 20, v: 10, g: 10, f: 10, e: 10, w: 15, ew: 20 }
   const lt = (k: string) => TM.lt?.[k] ?? LT_DEF[k]
   const isTest = mode === 'test'
   const word = isTest && (it.t === 'say' || it.t === 'dict') && lt('ew') > 0 ? lt('ew') : undefined
