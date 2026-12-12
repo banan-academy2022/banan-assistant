@@ -16,7 +16,7 @@ import { LTASKS } from './levels'
 import '../mental/mental-staff.css'
 import './lit-staff.css'
 
-interface Timing { read?: number; write?: number; silent?: number; aloud?: number; q?: { spell?: number; ex?: number; read?: number }; open?: { days: number[]; from: string; to: string } | null; daily?: number }
+interface Timing { lt?: Record<string, number>; read?: number; write?: number; silent?: number; aloud?: number; q?: { spell?: number; ex?: number; read?: number }; open?: { days: number[]; from: string; to: string } | null; daily?: number }
 interface Cls { device: 'tablet' | 'laptop'; grades: number[] | null; speed_target: number; tracks: string[]; ai_aloud: boolean; timing: Timing; reveal: { instant?: boolean; score?: boolean; marks?: boolean } }
 interface Prog { student_id: number; read: Record<string, number>; skills: Record<string, [number, number]>; spell: Record<string, number>; ex: Record<string, number>; steps: Record<string, { sent?: boolean }>; speed: { id: string; wpm: number; acc: number; at: string }[]; best_wpm: number }
 interface W { id: number; student_id: number; prompt_id: string; blocks: string[]; body: string; words: number; status: 'new' | 'reviewed' | 'redo'; scores: Record<string, number> | null; mark: number | null; feedback: string | null; ai: Record<string, unknown> | null; created_at: string }
@@ -197,12 +197,15 @@ export function LitReport() {
                   <section className="mms-open">
                     <div className="mms-open-h"><b>⏱️ التحكّم بالوقت</b><small>صفر أو فارغ = بلا حدّ. العدّاد يظهر للطالب، وعند انتهائه يُسلَّم النشاط تلقائيًّا.</small></div>
                     <div className="lsr-time">
-                      <b>وقت كلّ نشاط</b>
+                      <b>🏆 اختبارات الإتقان في المستويات (دقائق للاختبار كاملًا)</b>
+                      <small className="muted" style={{ gridColumn: '1 / -1' }}>التدريبات بلا عدّاد حتّى يتعلّم الطالب ويرجع إلى النصّ. عند انتهاء وقت الاختبار يُسلَّم تلقائيًّا. القيم المعروضة هي المقترحة، وصفر = بلا حدّ.</small>
+                      {LT_ROWS.map(([k, label]) => <NumIn key={k} label={label} v={cfg.timing.lt?.[k] ?? LT_DEF[k]} on={(n) => setT({ lt: { ...LT_DEF, ...cfg.timing.lt, [k]: n } })} />)}
+                      <b>وقت كلّ نشاط (التدريبات الإضافيّة)</b>
                       <NumIn label="📖 نصّ الفهم (دقائق)" v={cfg.timing.read} on={(n) => setT({ read: n })} />
                       <NumIn label="✍️ الكتابة (دقائق)" v={cfg.timing.write} on={(n) => setT({ write: n })} />
                       <NumIn label="🤫 القراءة الصامتة (ثوانٍ)" v={cfg.timing.silent} on={(n) => setT({ silent: n })} />
                       <NumIn label="🎙️ القراءة الجهريّة (ثوانٍ)" v={cfg.timing.aloud} on={(n) => setT({ aloud: n })} />
-                      <b>ثوانٍ لكلّ سؤال</b>
+                      <b>ثوانٍ لكلّ سؤال (التدريبات الإضافيّة)</b>
                       <NumIn label="✍️ الإملاء" v={cfg.timing.q?.spell} on={(n) => setT({ q: { ...cfg.timing.q, spell: n } })} />
                       <NumIn label="📚 المفردات وتدريبات الكتابة" v={cfg.timing.q?.ex} on={(n) => setT({ q: { ...cfg.timing.q, ex: n } })} />
                       <NumIn label="📖 أسئلة الفهم" v={cfg.timing.q?.read} on={(n) => setT({ q: { ...cfg.timing.q, read: n } })} />
@@ -334,6 +337,8 @@ function AloudDialog({ a, name, onClose, toast }: { a: A; name: string; onClose:
 }
 void READ; void SPELL; void XSETS
 
+const LT_DEF: Record<string, number> = { c: 20, v: 10, f: 10, e: 10, w: 15, ew: 20 }
+const LT_ROWS: [string, string][] = [['c', '📖 فهم المقروء'], ['v', '📚 الثروة اللغويّة'], ['f', '🗣️ الفصحى'], ['e', '🔤 الإملاء'], ['w', '✍️ ورشة الكتابة'], ['ew', '🔤 ثوانٍ لكلّ كلمة في اختبار الإملاء']]
 function NumIn({ label, v, on }: { label: string; v?: number; on: (n: number) => void }) {
   return <label className="lsr-numin"><span>{label}</span><input type="number" min={0} max={999} value={v ?? 0} onChange={(e) => on(Math.max(0, Math.min(999, Number(e.target.value) || 0)))} /></label>
 }

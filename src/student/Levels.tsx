@@ -9,7 +9,7 @@ import type { JItemId } from '../features/lit/journey'
 import type { WStep } from '../features/lit/bank'
 import { N } from './core'
 import { shuffle } from './Spelling'
-import { Model, QBar, REV, S, TM, call, dur, resetT0, useCountdown } from './Lit'
+import { Clock, Model, QBar, REV, S, TM, call, dur, resetT0, useCountdown } from './Lit'
 import { JQ } from './Journey'
 import { AloudRec } from './Lit'
 
@@ -134,7 +134,7 @@ function Section({ lv, sec, ss, unlocks, cur, blocked, onBack, onPlay, onWrite, 
         <h3>🏅 اختبار الإتقان{sec.s === 'c' ? `: نصّ جديد «${sec.testName}»` : ''}</h3>
         {ss.st.t || !cur ? <p className="jr-rule">اجتزت اختبار الإتقان ✔️</p> : <>
           <button type="button" className={'sl-go' + (ss.testOpen ? ' gold' : ' ghost')} disabled={!ss.testOpen || blocked} onClick={() => onPlay('test')}>🏅 ادخل الاختبار ({N(sec.test.length)} أسئلة)</button>
-          <p className="jr-rule">{ss.testOpen ? `تنجح إذا أجبت ٩٠٪ من الأسئلة صحيحة. إن لم تنجح تعود إلى التدريبات من جديد.` : `يُفتح بعد نجاحك في ${N(ss.need)} تدريبات (${N(ss.good)} حتّى الآن).`}</p>
+          <p className="jr-rule">{ss.testOpen ? `تنجح إذا أجبت ٩٠٪ من الأسئلة صحيحة. إن لم تنجح تعود إلى التدريبات من جديد.${(TM.lt?.[sec.s] ?? ({ c: 20, v: 10, f: 10, e: 10, w: 15 } as Record<string, number>)[sec.s]) > 0 ? ` ⏱️ وقت الاختبار ${N(TM.lt?.[sec.s] ?? ({ c: 20, v: 10, f: 10, e: 10, w: 15 } as Record<string, number>)[sec.s])} دقيقة، ويُسلَّم تلقائيًّا عند انتهائه.` : ''}` : `يُفتح بعد نجاحك في ${N(ss.need)} تدريبات (${N(ss.good)} حتّى الآن).`}</p>
         </>}
       </section>
       {sec.aloud && (
@@ -171,12 +171,19 @@ function Play({ mode, n, s, set, items, onQuit, onDone }: { mode: Mode; n: numbe
   const [open, setOpen] = useState(true)
   const onTime = useRef(() => {})
   const it = items[i]
-  const typed = it.t === 'open' || it.t === 'rw' // الكتابة تحتاج وقتًا: لا عدّاد للسؤال
-  const qLeft = useCountdown(typed ? undefined : TM.q?.read, i, () => onTime.current(), !shown && !busy && !typed)
+  // ⏱️ التدريب بلا عدّاد. الاختبار له وقت كلّيّ للقسم، وكلمات الإملاء في الاختبار لها ثوانٍ محدودة
+  const LT_DEF: Record<string, number> = { c: 20, v: 10, f: 10, e: 10, w: 15, ew: 20 }
+  const lt = (k: string) => TM.lt?.[k] ?? LT_DEF[k]
+  const isTest = mode === 'test'
+  const word = isTest && (it.t === 'say' || it.t === 'dict') && lt('ew') > 0 ? lt('ew') : undefined
+  const qLeft = useCountdown(word, i, () => onTime.current(), !shown && !busy && !!word)
+  const totalSec = isTest && lt(s) > 0 ? lt(s) * 60 : undefined
+  const allLeft = useCountdown(totalSec, 'test', () => onAll.current(), !busy)
+  const onAll = useRef(() => {})
   // لا نكشف الصواب أثناء التدريب أو الاختبار: الطالب يعرف نتيجته في النهاية فقط، حتّى لا يحفظ الإجابات ويعيدها
   const test = mode === 'test', instant = REV.instant && mode === 'review'
-  const pid = it.t === 'pq' ? it.p : null, pas = pid ? lPassage(pid) : null
-  useEffect(() => { if (i > 0 && pid && items[i - 1].t === 'pq' && (items[i - 1] as { p: string }).p !== pid) setOpen(true) }, [i, pid, items])
+  const pid = it.t === 'pq' || it.t === 'open' ? it.p ?? null : null, pas = pid ? lPassage(pid) : null
+  useEffect(() => { if (i > 0 && pid && (items[i - 1] as { p?: string }).p !== pid) setOpen(true) }, [i, pid, items])
   const check = (val: unknown) => {
     if (shown) return
     const j = judgeItem(it, val); setGiven((g) => ({ ...g, [it.id]: val })); setShown(j)
@@ -192,6 +199,8 @@ function Play({ mode, n, s, set, items, onQuit, onDone }: { mode: Mode; n: numbe
     } catch (e) { setErr(e instanceof Error ? e.message : String(e)); setBusy(false) }
   }
   const next = () => { if (i + 1 < items.length) { setI(i + 1); setShown(null) } else submit() }
+  // انتهى وقت الاختبار: يُسلَّم بما أُجيب عنه، والباقي يُحسب خطأ
+  onAll.current = () => { if (!busy) submit() }
   const sec = s ? LSEC_INFO[s as keyof typeof LSEC_INFO] : null
   const title = mode === 'review' ? '🔁 مراجعة أخطائي' : `${sec?.icon} ${test ? 'اختبار الإتقان' : 'تدريب'} · ${sec?.title} · المستوى ${N(n)}`
   return (
@@ -199,6 +208,7 @@ function Play({ mode, n, s, set, items, onQuit, onDone }: { mode: Mode; n: numbe
       <header className="sl-top">
         <button type="button" className="sl-x" onClick={onQuit}>✕</button>
         <div className="sl-prog"><i style={{ width: `${((i + (shown ? 1 : 0)) / items.length) * 100}%` }} /></div>
+        {totalSec ? <Clock left={allLeft} total={totalSec} /> : null}
         <span className="sl-chip">{N(i + 1)}/{N(items.length)}</span>
       </header>
       <p className="jr-mode">{title}</p>
@@ -210,7 +220,7 @@ function Play({ mode, n, s, set, items, onQuit, onDone }: { mode: Mode; n: numbe
           </aside>
         )}
         <div className="sl-q" key={it.id}>
-          {!shown && !typed && <QBar left={qLeft} total={TM.q?.read} />}
+          {!shown && word && <QBar left={qLeft} total={word} />}
           <JQ it={it} disabled={!!shown} instant={instant} onAnswer={check} />
           {shown && (
             <div className={'sl-fb ' + (!instant ? 'neu' : shown.ok ? 'ok' : 'no')}>

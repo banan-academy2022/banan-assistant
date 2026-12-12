@@ -47,7 +47,7 @@ const stars = (n: number) => '★'.repeat(n) + '☆'.repeat(3 - n)
 const mmss = (s: number) => `${N(Math.floor(s / 60))}:${String(Math.floor(s % 60)).padStart(2, '0').replace(/\d/g, (d) => '٠١٢٣٤٥٦٧٨٩'[+d])}`
 const isL = () => DEVICE === 'laptop'
 /* ===== ⏱️ التحكم بالوقت (من إعدادات الصفّ) ===== */
-interface Timing { read?: number; write?: number; silent?: number; aloud?: number; q?: { spell?: number; ex?: number; read?: number }; open?: { days: number[]; from: string; to: string } | null; daily?: number }
+interface Timing { lt?: Record<string, number>; read?: number; write?: number; silent?: number; aloud?: number; q?: { spell?: number; ex?: number; read?: number }; open?: { days: number[]; from: string; to: string } | null; daily?: number }
 export let TM: Timing = {}
 /** 👁️ ما يظهر للطالب (تحدّده المعلّمة)، وعتبات الإتقان */
 export let REV = { instant: true, score: true, marks: true }
@@ -68,7 +68,7 @@ export function useCountdown(total: number | undefined, key: unknown, onEnd: () 
   }, [total, key, run])
   return total ? left : null
 }
-function Clock({ left, total }: { left: number | null; total?: number }) {
+export function Clock({ left, total }: { left: number | null; total?: number }) {
   if (left == null || !total) return null
   return <span className={'lt-timer' + (left < Math.max(10, total * 0.2) ? ' low' : '')}>⏳ {mmss(Math.ceil(left))}</span>
 }
