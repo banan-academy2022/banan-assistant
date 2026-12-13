@@ -58,7 +58,7 @@ export function MentalMath({ onExit }: { onExit: () => void }) {
 
   if (view.k === 'intro') return <Intro n={view.n} have={starOf(st, view.n)} left={failsLeft(view.n)} size={size} pass={pass} onBack={() => setView({ k: 'map' })} onGo={(tier) => setView({ k: 'play', m: { n: view.n, tier } })} />
   if (view.k === 'gate') return <GateIntro lv={view.lv} passed={gatePassed(st, view.lv)} left={gateLeft(view.lv)} size={size} pass={pass} onBack={() => setView({ k: 'map' })} onGo={() => setView({ k: 'play', m: { gate: view.lv } })} />
-  if (view.k === 'play') return <Play m={view.m} size={size} onQuit={() => setView({ k: 'map' })} onDone={(r) => { setView({ k: 'res', m: view.m, r }); load() }} />
+  if (view.k === 'play') return <Play m={view.m} size={size} onQuit={() => { setView({ k: 'map' }); load() }} onDone={(r) => { setView({ k: 'res', m: view.m, r }); load() }} />
   if (view.k === 'res') {
     const { m, r } = view
     const best = r.best ?? st
@@ -230,13 +230,31 @@ function Play({ m, size, onQuit, onDone }: { m: Mode; size: number; onQuit: () =
   const t0 = useRef(performance.now())
   const start = useRef(performance.now())
   const ended = useRef(false)
+  /** جولة النجوم بتنسجّل أول ما تبلّش؛ إذا جاوب وطلع قبل ما يخلّص بتنحسب محاولة */
+  const [sess, setSess] = useState<number | null>(gate ? 0 : null)
+  const [left, setLeft] = useState(3)
+  const [askQuit, setAskQuit] = useState(false)
+  const told = useRef(false)
+  useEffect(() => {
+    if (gate) return
+    let live = true
+    call<{ session: number; left: number }>({ action: 'start', stage: n, tier })
+      .then((r) => { if (!live) return; setSess(r.session); setLeft(r.left); t0.current = performance.now(); start.current = performance.now() })
+      .catch((e) => { if (live) setErr(e instanceof Error ? e.message : String(e)) })
+    return () => { live = false }
+  }, [gate, n, tier])
+  const markAnswered = () => { if (!told.current && sess) { told.current = true; call({ action: 'progress', session: sess }).catch(() => {}) } }
+  const quit = () => {
+    if (!gate && sess && log.current.length > 0) setAskQuit(true)
+    else { if (sess) call({ action: 'quit', session: sess }).catch(() => {}); onQuit() }
+  }
   const [, tick] = useState(0)
   useEffect(() => { const id = setInterval(() => tick((x) => x + 1), 200); return () => clearInterval(id) }, [])
   const q = qs[i]
   /** وقت السؤال حسب النجمة المطلوبة (أو وقت اختبار العبور)، ولأسئلة المراجعة حسب درجتها */
   const qLimit = (x: MQ) => qSecs(x.stage, tier) * 1000
   const limit = qLimit(q)
-  const el = performance.now() - t0.current
+  const el = sess == null ? 0 : performance.now() - t0.current
 
   const finish = useCallback(async () => {
     ended.current = true
@@ -244,13 +262,14 @@ function Play({ m, size, onQuit, onDone }: { m: Mode; size: number; onQuit: () =
     const totalMs = Math.round(performance.now() - start.current)
     void totalMs
     const misses: Miss[] = log.current.filter((x) => !x.ok).map((x) => ({ t: x.t, ans: compute({ a: x.a, b: x.b, op: x.op as MQ['op'] }), given: x.given }))
-    try { onDone({ ...(await call<Res>(gate ? { action: 'gate', level: gate, qs: log.current } : { action: 'finish', stage: n, tier, qs: log.current })), misses }) } catch (e) { setErr(e instanceof Error ? e.message : String(e)); setBusy(false) }
-  }, [n, tier, gate, onDone])
+    try { onDone({ ...(await call<Res>(gate ? { action: 'gate', level: gate, qs: log.current } : { action: 'finish', stage: n, tier, qs: log.current, session: sess || undefined })), misses }) } catch (e) { setErr(e instanceof Error ? e.message : String(e)); setBusy(false) }
+  }, [n, tier, gate, onDone, sess])
 
   /** انتهى وقت السؤال: يُحسب خطأً ويظهر الجواب الصحيح ثم ننتقل */
   const late = useCallback(() => {
     if (fb || ended.current) return
     log.current.push({ a: q.a, b: q.b, op: q.op, s: q.stage, given: -1, ms: Math.round(limit), ok: false, t: show(q, N) })
+    markAnswered()
     setFb({ ok: false, ans: compute(q), late: true }); setStreak(0); S.no()
     setTimeout(() => {
       setFb(null); setVal('')
@@ -260,7 +279,7 @@ function Play({ m, size, onQuit, onDone }: { m: Mode; size: number; onQuit: () =
     }, 1400)
   }, [fb, q, limit, i, qs.length, finish])
   useEffect(() => {
-    if (busy || ended.current) return
+    if (busy || ended.current || sess == null) return
     if (!fb && el >= limit) late()
   })
 
@@ -268,6 +287,7 @@ function Play({ m, size, onQuit, onDone }: { m: Mode; size: number; onQuit: () =
     if (fb || !val) return
     const ans = compute(q), given = Number(val), ok = given === ans
     log.current.push({ a: q.a, b: q.b, op: q.op, s: q.stage, given, ms: Math.round(performance.now() - t0.current), ok, t: show(q, N) })
+    markAnswered()
     setFb({ ok, ans }); setStreak((s) => (ok ? s + 1 : 0)); if (ok) S.ok(); else S.no()
     setTimeout(() => {
       setFb(null); setVal('')
@@ -278,7 +298,7 @@ function Play({ m, size, onQuit, onDone }: { m: Mode; size: number; onQuit: () =
   }, [fb, val, q, i, qs.length, finish])
 
   const press = useCallback((k: string) => {
-    if (fb || busy) return
+    if (fb || busy || sess == null) return
     if (k === 'ok') return submit()
     S.key()
     if (k === 'del') setVal((v) => v.slice(0, -1))
@@ -300,7 +320,7 @@ function Play({ m, size, onQuit, onDone }: { m: Mode; size: number; onQuit: () =
   return (
     <div className="mm mm-play">
       <header className="mm-top">
-        <button type="button" className="mm-x" onClick={onQuit}>✕ إنهاء</button>
+        <button type="button" className="mm-x" onClick={quit}>✕ إنهاء</button>
         <div className="mm-brand"><b>{gate ? `🏁 اختبار عبور المستوى ${N(gate)}` : `الدرجة ${N(n)} · ${'⭐'.repeat(tier)}`}</b><small>{gate ? LEVELS[gate - 1].title : `${stageOf(n).title} · ${TIER_NAME[tier - 1]}`}</small></div>
         <span className={'mm-chip' + (streak >= 3 ? ' fire' : '')}>{streak >= 3 ? `🔥 ${N(streak)}` : `✔ ${N(okCount)}`}</span>
       </header>
@@ -312,7 +332,20 @@ function Play({ m, size, onQuit, onDone }: { m: Mode; size: number; onQuit: () =
           <div className="mm-expr">{show(q, N)}{!q.text && ' ='}</div>
           <div className="mm-ans">{fb && fb.late ? <><small className="mm-late">⏰ انتهى الوقت</small> <b>{N(fb.ans)}</b></> : fb && !fb.ok ? <><s>{N(val)}</s> <b>{N(fb.ans)}</b></> : val ? N(val) : <span className="mm-cursor">؟</span>}</div>
         </div>
-        {err && <div className="mm-err">{err} <button type="button" className="mm-btn" onClick={finish}>أعد الإرسال</button></div>}
+        {err && <div className="mm-err">{err} {sess == null ? <button type="button" className="mm-btn" onClick={onQuit}>رجوع</button> : <button type="button" className="mm-btn" onClick={finish}>أعد الإرسال</button>}</div>}
+        {sess == null && !err && <div className="mm-wait">لحظة… 🧠</div>}
+        {askQuit && (
+          <div className="mm-modal" role="dialog">
+            <div className="mm-card">
+              <h2>متأكد بدك تطلع؟</h2>
+              <p className="mm-limit">إذا طلعت هلأ <b>بتنحسب محاولة</b> بهالدرجة. {left - 1 <= 0 ? 'وهاي آخر محاولة إلك اليوم.' : `بيضلّك ${left - 1 === 1 ? 'محاولة وحدة' : 'محاولتين'} اليوم.`}</p>
+              <div className="mm-row">
+                <button type="button" className="mm-btn" onClick={() => setAskQuit(false)}>كمّل الجولة 💪</button>
+                <button type="button" className="mm-btn ghost" onClick={() => { ended.current = true; if (sess) call({ action: 'quit', session: sess }).catch(() => {}); onQuit() }}>اطلع</button>
+              </div>
+            </div>
+          </div>
+        )}
         <div className="mm-pad" dir="ltr">
           {['7', '8', '9', '4', '5', '6', '1', '2', '3'].map((k) => <button key={k} type="button" onClick={() => press(k)}>{N(k)}</button>)}
           <button type="button" className="del" onClick={() => press('del')} aria-label="مسح">⌫</button>

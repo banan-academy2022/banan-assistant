@@ -116,3 +116,8 @@
 .mm-limit{margin:0;padding:10px 14px;border-radius:14px;background:rgba(255,94,58,.16);border:1px solid rgba(255,94,58,.4);font-weight:800}
 .mm-limit.soft{background:rgba(246,196,83,.12);border-color:#f6c45355;color:#ffe29a;font-weight:700}
 .mm-btn:disabled{opacity:.45;filter:grayscale(.4)}
+/* بداية الجولة والتأكيد قبل الطلوع */
+.mm-wait{text-align:center;font-weight:800;opacity:.8}
+.mm-modal{position:fixed;inset:0;z-index:50;display:grid;place-items:center;padding:20px;background:rgba(6,20,14,.6);backdrop-filter:blur(3px)}
+.mm-modal .mm-card{max-width:420px}
+.mm-modal h2{margin:0}

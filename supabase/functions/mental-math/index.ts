@@ -88,8 +88,10 @@ Deno.serve(async (req) => {
     }
 
     // جولات اليوم: الفاشلة لكل درجة، ومحاولات اختبار العبور لكل مستوى
-    const today = async () => {
-      const { data } = await db.from('mm_sessions').select('stage, passed, created_at').eq('student_id', sid).gte('created_at', new Date(Date.now() - 40 * 3600_000).toISOString())
+    const today = async (skip?: number) => {
+      const { data: raw } = await db.from('mm_sessions').select('id, stage, passed, created_at, status, answered').eq('student_id', sid).gte('created_at', new Date(Date.now() - 40 * 3600_000).toISOString())
+      // الجولة المفتوحة أو المتروكة بتنحسب فاشلة بس إذا جاوب فيها سؤال
+      const data = (raw ?? []).filter((x) => x.id !== skip && (x.status === 'done' || x.answered))
       const d0 = localDay(new Date()), fails: Record<string, number> = {}, gate: Record<string, number> = {}
       for (const x of data ?? []) {
         if (localDay(x.created_at) !== d0) continue
@@ -132,6 +134,31 @@ Deno.serve(async (req) => {
       return { qs, correct, total: qs.length, avg: qs.length ? Math.round(ms / qs.length) : 0 }
     }
 
+    // بداية جولة نجوم: تنسجّل فورًا، فالطلوع بنصها (بعد ما يجاوب) بينحسب محاولة
+    if (b.action === 'start') {
+      const p = await load()
+      const st0 = { ...(p.stars as Record<string, number>) }
+      const stage = Math.round(Number(b.stage)), tier = Math.round(Number(b.tier) || 1)
+      if (!(stage >= 1 && stage <= MAX) || !(tier >= 1 && tier <= 3)) throw new UserError('درجة غير معروفة.')
+      const cfg = await classCfg()
+      if (!openFor(cfg.open, st0).includes(stage) && !(await tasksOf()).some((t) => t.stage === stage)) throw new UserError('هذه الدرجة مقفلة.')
+      if (tier > starOf(st0, stage) + 1) throw new UserError('خذ النجمة السابقة أولًا.')
+      const t0 = await today()
+      const used = t0.fails[String(stage)] ?? 0
+      if (used >= MAX_FAILS) throw new UserError('حاولت ٣ مرات اليوم بهالدرجة. راجع الطريقة الذكية، وارجع بكرة بتركيز 💪')
+      // جولات مفتوحة قديمة بدون إجابات: نسكّرها
+      await db.from('mm_sessions').update({ status: 'abandoned' }).eq('student_id', sid).eq('status', 'open')
+      const { data, error } = await db.from('mm_sessions').insert({ student_id: sid, stage, correct: 0, total: 0, avg_ms: 0, passed: false, stars: 0, status: 'open', answered: false }).select('id').single()
+      if (error) throw error
+      return json({ session: data.id, left: MAX_FAILS - used })
+    }
+    if (b.action === 'progress' || b.action === 'quit') {
+      const id = Math.round(Number(b.session))
+      const patch = b.action === 'progress' ? { answered: true } : { status: 'abandoned' }
+      await db.from('mm_sessions').update(patch).eq('id', id).eq('student_id', sid).eq('status', 'open')
+      return json({ ok: true })
+    }
+
     if (b.action === 'finish') {
       const p = await load()
       const st0 = { ...(p.stars as Record<string, number>) }
@@ -141,13 +168,18 @@ Deno.serve(async (req) => {
       const cfg = await classCfg()
       if (!openFor(cfg.open, st0).includes(stage) && !(await tasksOf()).some((t) => t.stage === stage)) throw new UserError('هذه الدرجة مقفلة.')
       if (tier > starOf(st0, stage) + 1) throw new UserError('خذ النجمة السابقة أولًا.')
-      const t0 = await today()
-      if ((t0.fails[String(stage)] ?? 0) >= MAX_FAILS) throw new UserError('حاولت ٣ مرات اليوم بهالدرجة. راجع الطريقة الذكية، وارجع بكرة بتركيز 💪')
+      const sess = b.session ? Math.round(Number(b.session)) : 0
+      const t0 = await today(sess || undefined)
+      if (!sess && (t0.fails[String(stage)] ?? 0) >= MAX_FAILS) throw new UserError('حاولت ٣ مرات اليوم بهالدرجة. راجع الطريقة الذكية، وارجع بكرة بتركيز 💪')
       const g = grade(b.qs, tier, (n) => n >= 1 && n <= stage, stage)
       if (g.total < Math.min(10, cfg.size)) throw new UserError('الجولة غير مكتملة.')
       const passed = g.correct / g.total >= cfg.pass / 100
       const stars = passed ? tier : 0
-      await db.from('mm_sessions').insert({ student_id: sid, stage, correct: g.correct, total: g.total, avg_ms: g.avg, passed, stars })
+      const row = { student_id: sid, stage, correct: g.correct, total: g.total, avg_ms: g.avg, passed, stars, status: 'done', answered: true }
+      if (sess) {
+        const { data: upd } = await db.from('mm_sessions').update(row).eq('id', sess).eq('student_id', sid).select('id')
+        if (!upd?.length) await db.from('mm_sessions').insert(row)
+      } else await db.from('mm_sessions').insert(row)
       const fails = (t0.fails[String(stage)] ?? 0) + (passed ? 0 : 1)
       if (!passed && fails === MAX_FAILS) {
         await alertTeachers('🧠 طالب متعثّر بالحساب الذهني', `${await studentName()} ما نجح ${MAX_FAILS} مرات اليوم بالدرجة ${stage} (${TITLES[stage - 1]})${tier > 1 ? ` بمستوى ${'⭐'.repeat(tier)}` : ''}. آخر دقة ${Math.round((g.correct / g.total) * 100)}٪. ممكن يحتاج شرح قصير.`).catch(() => {})

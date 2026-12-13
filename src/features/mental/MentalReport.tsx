@@ -39,7 +39,7 @@ export function MentalReport() {
     const since = new Date(Date.now() - 30 * 86400_000).toISOString()
     Promise.all([
       supabase.from('mm_progress').select('*').in('student_id', ids),
-      supabase.from('mm_sessions').select('student_id, stage, correct, total, avg_ms, passed, stars, created_at').in('student_id', ids).gte('created_at', since).order('created_at', { ascending: false }),
+      supabase.from('mm_sessions').select('student_id, stage, correct, total, avg_ms, passed, stars, created_at, status, answered').in('student_id', ids).or('status.eq.done,answered.eq.true').gte('created_at', since).order('created_at', { ascending: false }),
     ]).then(([a, b]) => { if (a.error || b.error) throw new Error((a.error ?? b.error)!.message); setRows({ p: (a.data ?? []) as Prog[], s: (b.data ?? []) as Sess[] }) })
       .catch((e) => { toast.fail(e); setRows({ p: [], s: [] }) })
   }, [classId, d, ver]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -60,7 +60,8 @@ export function MentalReport() {
     const todayFails = ss.filter((x) => !x.passed && new Date(x.created_at).toLocaleDateString('en-CA', { timeZone: 'Asia/Hebron' }) === d0)
     // متعثّر: ٣ محاولات فاشلة ورا بعض على درجته، أو ٣ فشل اليوم بأي درجة (وقف اليوم)
     const stuck = (onStage.length >= 3 && onStage.slice(0, 3).every((x) => !x.passed)) || [...new Set(todayFails.map((x) => x.stage))].some((sg) => todayFails.filter((x) => x.stage === sg).length >= 3)
-    const last = ss[0]
+    // آخر جولة مكتملة (الطلوع بنص الجولة بينحسب فشل بس ما إله نسبة)
+    const last = ss.find((x) => x.total > 0)
     const stars = starSum(p?.stars)
     return { st, stage, mastered, open: openSet.length, gates: LEVELS.filter((lv) => gatePassed(p?.stars, lv.n)).length, stars, last, week: ss.filter((x) => +new Date(x.created_at) > weekAgo).length, stuck }
   }).sort((a, b) => b.stage - a.stage || b.stars - a.stars)
