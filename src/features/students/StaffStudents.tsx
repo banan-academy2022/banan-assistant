@@ -37,11 +37,14 @@ export function SendToStudents({ material, onClose }: { material: { id: number; 
   const [classId, setClassId] = useState<number | null>(material.classId)
   const [who, setWho] = useState<'all' | 'some'>('all')
   const [picked, setPicked] = useState<number[]>([])
-  const [minutes, setMinutes] = useState('15')
+  // مدة الامتحان: من المكتوب بالامتحان إن وُجد (مثل «٤٥ دقيقة»)
+  const durMin = Number(String(material.content.duration ?? '').replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).match(/\d+/)?.[0] ?? 0)
+  const needLimit = material.kind === 'exam' || material.kind === 'quiz'
+  const [minutes, setMinutes] = useState(String(durMin || 15))
   const [opens, setOpens] = useState(localInput(new Date()))
   const [closes, setCloses] = useState(localInput(new Date(Date.now() + 2 * 86400000)))
   const [show, setShow] = useState(true)
-  const [limit, setLimit] = useState(material.content.format === 'reading' ? '15' : '')
+  const [limit, setLimit] = useState(durMin ? String(durMin) : material.content.format === 'reading' ? '15' : '')
   const [busy, setBusy] = useState(false)
   const [reviewed, setReviewed] = useState(false)
   // تنحسب علامة بدفتر العلامات (نظام بنان) ولا مهارات بس
@@ -131,9 +134,10 @@ export function SendToStudents({ material, onClose }: { material: { id: number; 
             <div className="mg-range">
               <div className="field" style={{ width: 220 }}><label htmlFor="ss-o">يُفتح</label><input id="ss-o" className="input" type="datetime-local" value={opens} onChange={(e) => setOpens(e.target.value)} /></div>
               <div className="field" style={{ width: 220 }}><label htmlFor="ss-c">يُغلق</label><input id="ss-c" className="input" type="datetime-local" value={closes} onChange={(e) => setCloses(e.target.value)} /></div>
-              <div className="field" style={{ width: 220 }}><label htmlFor="ss-l">مدة الحل لكل طالب (دقائق)</label>
-                <input id="ss-l" className="input" type="number" min={1} max={300} inputMode="numeric" placeholder="بدون حد" value={limit} onChange={(e) => setLimit(e.target.value)} />
-                <small className="muted">اختياري: يبدأ العدّاد لحظة ما يفتح الطالب المهمة.</small></div>
+              <div className={`field ss-dur${needLimit && !(Number(limit) > 0) ? ' need' : ''}`} style={{ width: 260 }}><label htmlFor="ss-l">{needLimit ? 'مدة الامتحان (دقائق) *' : 'مدة الحل لكل طالب (دقائق)'}</label>
+                <input id="ss-l" className="input" type="number" min={1} max={300} inputMode="numeric" placeholder={needLimit ? 'لازم تحدّديها' : 'بدون حد'} value={limit} onChange={(e) => setLimit(e.target.value)} />
+                <div className="chips">{[10, 15, 20, 30, 40, 45, 60].map((m) => <button key={m} type="button" className="mg-pick mg-chip" aria-pressed={Number(limit) === m} onClick={() => setLimit(String(m))}>{m}</button>)}</div>
+                <small className="muted">{needLimit ? 'العدّاد بيبلّش لحظة ما يفتح الطالب الامتحان، ولما يخلص الوقت بيسكّر وبتنبعت إجاباته لحالها.' : 'اختياري: يبدأ العدّاد لحظة ما يفتح الطالب المهمة.'}</small></div>
             </div>
           )}
           {hasShort && (
@@ -165,7 +169,7 @@ export function SendToStudents({ material, onClose }: { material: { id: number; 
           </div>
           <Checkbox checked={show} onChange={setShow} label="يرى الطالب علامته بعد التسليم (تقدر تغيّرها لاحقًا من صفحة النتائج)" />
           {noAcc > 0 && <Notice tone="warn">{num(noAcc)} من الطلاب المختارين ليس لهم حساب بعد — أنشئ حساباتهم من «حسابات الطلاب».</Notice>}
-          <button type="button" className="btn btn-primary" disabled={busy || !targets.length || nQ === 0 || !reviewed} onClick={send}>
+          <button type="button" className="btn btn-primary" disabled={busy || !targets.length || nQ === 0 || !reviewed || (mode === 'task' && needLimit && !(Number(limit) > 0)) || (mode === 'live' && !(Number(minutes) > 0))} onClick={send}>
             <Send size={18} /> {busy ? 'جارٍ الإرسال…' : mode === 'live' ? 'ابدأ الآن' : 'أرسل المهمة'}
           </button>
         </div>

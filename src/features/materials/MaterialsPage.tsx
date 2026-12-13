@@ -935,7 +935,7 @@ export function PastePage() {
   const [busy, setBusy] = useState(false)
   const [saved, setSaved] = useState<Material | null>(null)
   const [help, setHelp] = useState(false)
-  const [view, setView] = useState(false)
+  const [view, setView] = useState(true) // المعاينة بتطلع أوّل اشي
   const classes = d ? d.classes.filter((c) => pairs.some((p) => p.classId === c.id)) : []
   const subjects = d && classId ? d.subjects.filter((s) => pairs.some((p) => p.classId === classId && p.subjectId === s.id)) : []
   const cls = d?.classes.find((c) => c.id === classId)
