@@ -42,6 +42,7 @@ const keys=[];
     const ol=h("ol","items");
     (s.items||[]).forEach((it,ii)=>{
       const li=h("li");
+      if(it.img&&/^https:\/\//.test(it.img)){const im=document.createElement("img");im.src=it.img;im.className="qimg";im.alt="";li.appendChild(im)}
       if(s.type==="mcq"){li.appendChild(h("div","",it.q));const o=h("div","ops");(it.options||[]).forEach((x,k)=>{const sp=h("span","",x);sp.dataset.l=LET[k];o.appendChild(sp)});li.appendChild(o);kl.push((ii+1)+") "+LET[it.answer]+" — "+(it.options||[])[it.answer])}
       else if(s.type==="tf"){li.appendChild(h("span","",it.q));li.appendChild(h("span","tf","(      )"));kl.push((ii+1)+") "+(it.answer?"صح":"خطأ")+(it.fix?" — "+it.fix:""))}
       else if(s.type==="fill"){li.appendChild(h("span","",it.q));kl.push((ii+1)+") "+it.answer)}

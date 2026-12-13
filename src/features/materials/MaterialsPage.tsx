@@ -3,8 +3,10 @@
  * الإدارة ترفع كتب كل صف ومادة مرة واحدة من تبويب «مكتبة الكتب».
  */
 import { supabase } from '../../lib/supabase'
+import { convertExamFile } from './fileImport'
+import type { Stage } from './fileImport'
 import { BookOpen, ChevronLeft, Download, Send, ExternalLink, FileText, Library as LibraryIcon, School, Trash2, Upload, Users, User, Wand2 } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useAuth } from '../../auth/AuthContext'
 import { Checkbox, ConfirmDialog, Dialog, EmptyState, ErrorMessage, LoadingState, Notice, PageHeader, Panel, Row, SelectField, StatusBadge, Tabs } from '../../components/ui'
 import { LiveOnly, loadAcademic, nameOf, useLoader, useToast } from '../../pages/admin/shared'
@@ -940,6 +942,20 @@ export function PastePage() {
   const subjects = d && classId ? d.subjects.filter((s) => pairs.some((p) => p.classId === classId && p.subjectId === s.id)) : []
   const cls = d?.classes.find((c) => c.id === classId)
   const [fixing, setFixing] = useState(false)
+  const [fstage, setFstage] = useState<Stage | null>(null)
+  const fileRef = useRef<HTMLInputElement>(null)
+  /** رفع ملف امتحان (PDF/Word/صورة) ← إلكتروني مع صور الأسئلة */
+  const fromFile = async (f: File | undefined) => {
+    if (!f) return
+    if (f.size > 25 * 1024 * 1024) return setErr('الملف كبير (أكثر من ٢٥ ميغا).')
+    setErr(''); setRes(null); setSaved(null); setText('')
+    try {
+      const r = await convertExamFile(f, CLAUDE_PROMPT, setFstage)
+      const p = parseClaude(JSON.stringify(r.content))
+      setRes(p)
+      toast.ok(`تحوّل الامتحان: ${num(p.count)} سؤال${r.images ? ` و${num(r.images)} صورة` : ''} — راجعه قبل الحفظ`)
+    } catch (e) { setErr(e instanceof Error ? e.message : String(e)) } finally { setFstage(null); if (fileRef.current) fileRef.current.value = '' }
+  }
   const check = (v: string) => {
     setText(v); setRes(null); setErr(''); setSaved(null)
     if (!v.trim()) return
@@ -988,6 +1004,12 @@ export function PastePage() {
                   </div>
                 </Notice>
               )}
+              <div className="mg-file">
+                <input ref={fileRef} type="file" hidden accept=".pdf,.docx,.doc,image/*,application/pdf" onChange={(e) => fromFile(e.target.files?.[0])} />
+                <button type="button" className="btn btn-primary" disabled={!!fstage} onClick={() => fileRef.current?.click()}>📄 {fstage === 'read' ? 'بقرأ الملف…' : fstage === 'ai' ? 'بحوّل الأسئلة… (حتى دقيقتين)' : fstage === 'images' ? 'بقصّ الصور وبرفعها…' : 'ارفع ملف الامتحان (PDF · Word · صورة)'}</button>
+                <small className="muted">الأسئلة بتتحوّل للإلكتروني، وصور الأسئلة بتنقصّ من الملف وبتنرفق مع سؤالها. لحد ١٠ صفحات.</small>
+              </div>
+              <div className="mg-or"><span>أو الصق النص</span></div>
               <textarea className="input" rows={7} dir="auto" placeholder="الصق الامتحان هنا بأي شكل: نص عادي أو صيغة JSON" value={text} onChange={(e) => check(e.target.value)} style={{ resize: 'vertical', fontFamily: 'monospace', fontSize: 13 }} />
               {err && <div style={{ marginTop: 10 }}><Notice tone="warn">{err}</Notice></div>}
               {text.trim().length > 20 && !res && !saved && (

@@ -32,3 +32,5 @@ ol.items>li{margin:0 0 9px;break-inside:avoid;font-size:15.5px}
 @media(max-width:700px){.page{padding:16px}.hd .meta{grid-template-columns:1fr 1fr}.ops{grid-template-columns:1fr}}
 @page{size:A4;margin:12mm}
 @media print{body{background:#fff}.page{box-shadow:none;margin:0;padding:0;width:auto;min-height:0}.pr{display:none}.key{break-before:page}}
+
+.qimg{display:block;max-width:100%;max-height:260px;margin:4px 0 8px;border-radius:8px;border:1px solid #e5e0d0;object-fit:contain}

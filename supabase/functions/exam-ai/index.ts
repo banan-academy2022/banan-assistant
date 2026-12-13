@@ -48,6 +48,26 @@ Deno.serve(async (req) => {
         throw new UserError('ما قدرت أحوّل النص. جرّب تلصق الامتحان كامل.')
       }
     }
+    if (b.action === 'convert_file') {
+      // ملف امتحان (صفحات PDF/صور، أو نص Word مع علامات صور) ← صيغة مبتكر بنان مع مواقع الصور
+      const spec = String(b.spec ?? '').slice(0, 9_000)
+      const pages: string[] = (Array.isArray(b.pages) ? b.pages : []).slice(0, 12).map(String)
+      const text = String(b.text ?? '').slice(0, 60_000)
+      const imgs: string[] = (Array.isArray(b.imgs) ? b.imgs : []).slice(0, 60).map(String)
+      if (!pages.length && text.trim().length < 20) throw new UserError('الملف فاضي أو ما قدرت أقرأه.')
+      const how = pages.length
+        ? `الامتحان مرفق كصور صفحات بالترتيب (الصفحة ١ أول صورة). إذا السؤال بيعتمد على صورة/رسمة/شكل/جدول مرسوم/خريطة، ضع للعنصر:\n"image": {"page": رقم الصفحة يبدأ من 1, "box": [ymin, xmin, ymax, xmax], "desc": "وصف قصير"}\nحيث box إحداثيات الصورة فقط (بدون نص السؤال) من 0 إلى 1000 نسبةً لأبعاد الصفحة. لا تضع image للأسئلة النصية العادية.`
+        : `الامتحان نص مستخرج من ملف Word، والصور مكانها علامات مثل [IMG3]. إذا السؤال بيعتمد على صورة، ضع للعنصر "image": "IMG3" (اسم العلامة كما هي) واحذف العلامة من نص السؤال. الصور الموجودة: ${imgs.join('، ') || 'لا يوجد'}.`
+      const prompt = `${spec}\n\nقواعد إضافية مهمّة:\n- حوّل الامتحان كما هو دون حذف أو تغيير أي سؤال أو خيار أو نص، واقرأ كل الصفحات.\n- تجاهل ترويسة المدرسة واسم الطالب والتاريخ والتوقيع.\n- إذا ما في إجابات مكتوبة، حُلّ كل سؤال بدقة.\n- استعمل الأنواع اللي بتتصحّح تلقائيًا لكلّ سؤال ممكن، و"short" فقط للأسئلة المفتوحة الحقيقية.\n- ${how}\n- أعد JSON فقط.${text ? `\n\nالامتحان:\n${text}` : ''}`
+      const parts = pages.map((d) => ({ inline_data: { mime_type: 'image/jpeg', data: d.replace(/^data:image\/\w+;base64,/, '') } }))
+      try {
+        const r = await gemini(prompt, { pro: true, timeout: Math.max(30_000, T0 + 140_000 - Date.now()), temperature: 0.1 }, parts)
+        return json({ content: r })
+      } catch (e) {
+        if (e instanceof QuotaError) throw new UserError('خدمة الذكاء الاصطناعي مشغولة الآن (انتهت الحصة اليومية). جرّب بعد شوي.')
+        throw new UserError('ما قدرت أقرأ الملف. جرّب ملف أوضح أو صفحات أقل.')
+      }
+    }
     throw new UserError('طلب غير معروف.')
   } catch (e) {
     const msg = e instanceof UserError ? e.message : 'حدث خطأ، أعد المحاولة.'

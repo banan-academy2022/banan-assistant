@@ -21,7 +21,7 @@ async function models(key: string) {
 }
 export class QuotaError extends Error {}
 /** يعيد JSON من أول نموذج ينجح؛ يرمي QuotaError إن كانت كل النماذج بلا حصة */
-export async function gemini(prompt: string, opt: { pro?: boolean; timeout: number; temperature?: number }): Promise<Record<string, unknown>> {
+export async function gemini(prompt: string, opt: { pro?: boolean; timeout: number; temperature?: number }, extra?: unknown[]): Promise<Record<string, unknown>> {
   const key = Deno.env.get('GEMINI_API_KEY')
   if (!key) throw new Error('no key')
   const m = await models(key)
@@ -36,7 +36,7 @@ export async function gemini(prompt: string, opt: { pro?: boolean; timeout: numb
       const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
         method: 'POST', signal: AbortSignal.timeout(model.includes('pro') ? Math.max(15_000, Math.min(left - 25_000, 70_000)) : left),
         headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-        body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { responseMimeType: 'application/json', temperature: opt.temperature ?? 0.2 } }),
+        body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }, ...(extra ?? [])] }], generationConfig: { responseMimeType: 'application/json', temperature: opt.temperature ?? 0.2 } }),
       })
       if (!res.ok) { if (res.status === 429) quota++; if (res.status === 404) cache = null; console.error('gemini', model, res.status); continue }
       const out = await res.json()

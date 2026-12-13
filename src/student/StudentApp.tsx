@@ -13,7 +13,7 @@ import { Spelling } from './Spelling'
 
 interface Me { id: number; name: string; className: string; username: string; device?: string }
 interface Item { id: number; title: string; mode: 'live' | 'task'; opensAt: string; closesAt: string | null; timeLimit: number | null; state: 'open' | 'upcoming' | 'closed'; subject: string; kind: string; submitted: boolean; started: boolean; score?: number; max?: number; review?: boolean }
-interface PQ { id: string; type: 'mcq' | 'tf' | 'fill' | 'text' | 'order' | 'match' | 'short' | 'pick' | 'dict'; say?: string; q: string; options?: string[]; items?: string[]; left?: string[]; right?: string[]; points: number; section?: string; stage?: string; paper?: boolean }
+interface PQ { id: string; type: 'mcq' | 'tf' | 'fill' | 'text' | 'order' | 'match' | 'short' | 'pick' | 'dict'; say?: string; q: string; options?: string[]; items?: string[]; left?: string[]; right?: string[]; points: number; section?: string; stage?: string; paper?: boolean; img?: string }
 interface Started { done: false; title: string; mode: 'live' | 'task'; closesAt: string | null; questions: PQ[]; saved: Record<string, unknown>; passage: { title: string; text: string } | null; fresh: boolean }
 interface Result { done: true; title: string; showResults: boolean; score?: number; max?: number; review?: boolean; detail?: Record<string, { ok: boolean | null }>; questions?: PQ[]; answers?: Record<string, unknown> }
 
@@ -308,7 +308,7 @@ function Player({ item, young, onExit }: { item: Item; young: boolean; onExit: (
               {flagBtn(q.id)}
               {q.stage && <span className="sp-stage">{q.stage}</span>}
               {q.section && <small>{q.section}</small>}
-              <h2>{q.type === 'fill' ? q.q.replace(/_{2,}|\.{3,}|…/g, ' ____ ') : q.q}</h2>
+              {q.img && <img className="sp-qimg" src={q.img} alt="" />}<h2>{q.type === 'fill' ? q.q.replace(/_{2,}|\.{3,}|…/g, ' ____ ') : q.q}</h2>
               <Answer q={q} v={ans[q.id]} text={data.passage?.text ?? ''} set={(v) => { SND.tap(); set(q.id, v) }} />
             </div>
           ))}
@@ -338,7 +338,7 @@ function Player({ item, young, onExit }: { item: Item; young: boolean; onExit: (
           {flagBtn(q.id)}
           {q.stage && <span className="sp-stage">{q.stage}</span>}
           {q.section && <small>{q.section}</small>}
-          <h2>{q.type === 'fill' ? q.q.replace(/_{2,}|\.{3,}|…/g, ' ____ ') : q.q}</h2>
+          {q.img && <img className="sp-qimg" src={q.img} alt="" />}<h2>{q.type === 'fill' ? q.q.replace(/_{2,}|\.{3,}|…/g, ' ____ ') : q.q}</h2>
           <Answer q={q} v={ans[q.id]} text={data.passage?.text ?? ''} set={(v) => { SND.tap(); set(q.id, v) }} />
         </div>
         <div className="sp-dots">

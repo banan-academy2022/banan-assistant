@@ -10,7 +10,7 @@ export interface Q {
   id: string; type: 'mcq' | 'tf' | 'fill' | 'text' | 'order' | 'match' | 'short' | 'pick' | 'dict'
   say?: string; skill?: string
   q: string; options?: string[]; items?: string[]; left?: string[]; right?: string[]
-  answer?: unknown; points: number; section?: string; stage?: string
+  answer?: unknown; points: number; section?: string; stage?: string; img?: string
 }
 
 const norm = (s: unknown) => String(s ?? '').normalize('NFKC')
@@ -59,6 +59,8 @@ export function toQuestions(c: Any): Q[] {
     const sec = c.sections[Number(m[1])], it = m[2] != null ? sec?.items?.[Number(m[2])] : null
     const sk = String(it?.skill ?? sec?.skill ?? '').trim()
     if (sk) q.skill = sk.slice(0, 60)
+    const im = String(it?.img ?? '')
+    if (/^https:\/\//.test(im)) q.img = im.slice(0, 500)
   }
   if (Array.isArray(c?.levels)) {
     c.levels.forEach((l: Any, li: number) => (l.questions ?? []).forEach((it: Any, ii: number) => {
@@ -78,6 +80,7 @@ function shuffle<T>(a: T[]): T[] { a = a.slice(); for (let i = a.length - 1; i >
 export function publicQuestions(qs: Q[]) {
   return qs.map((q) => ({
     id: q.id, type: q.type, q: q.q, points: q.points, section: q.section, stage: q.stage,
+    ...(q.img ? { img: q.img } : {}),
     ...(q.options ? { options: q.options } : {}),
     ...(q.type === 'order' ? { items: shuffle(q.items!) } : {}),
     ...(q.type === 'dict' ? { say: q.say } : {}),

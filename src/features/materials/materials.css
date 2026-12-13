@@ -136,3 +136,4 @@
 .mg-qm-opts label { display: inline-flex; gap: 6px; align-items: center; border: 1px solid #cfe0d4; border-radius: 99px; padding: 4px 12px; font-weight: 500; cursor: pointer; background: #fff; }
 .mg-qm-opts label.on { border-color: #2e7d4f; background: #e6f4ea; }
 .mg-qm-edit { order: 10; }
+.mg-file{display:flex;flex-direction:column;gap:6px;align-items:flex-start;padding:14px;border:2px dashed #cfe3d6;border-radius:14px;background:#f6fbf8;margin-bottom:10px}.mg-or{display:flex;align-items:center;gap:10px;color:#8a8a7a;font-size:13px;margin:6px 0}.mg-or::before,.mg-or::after{content:"";flex:1;height:1px;background:#e5e0d0}
