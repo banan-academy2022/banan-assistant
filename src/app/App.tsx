@@ -6,6 +6,7 @@ import { CorePage } from '../features/core/CorePage'
 import { MentalReport } from '../features/mental/MentalReport'
 import { SpellingReport } from '../features/spelling/SpellingReport'
 import { LitReport } from '../features/lit/LitReport'
+import { TRACKS, TrackAccessPage, useTracks } from '../features/core/tracks'
 import { AuthProvider, useAuth } from '../auth/AuthContext'
 import { LoginPage } from '../pages/LoginPage'
 import { ForcedPasswordPage } from '../pages/ChangePasswordPage'
@@ -19,10 +20,10 @@ import logoMark from '../assets/logo-mark.webp'
 const ALLOWED = new Set(['admin', 'assistant', 'teacher'])
 
 type Page = 'materials' | 'paste' | 'tasks' | 'skills' | 'admin'
-type AdminTab = 'core' | 'library' | 'accounts'
+type AdminTab = 'core' | 'library' | 'accounts' | 'tracks'
 // أقسام المعلمة: أنشئ، المهام والنتائج، تقدّم الطلاب — والإدارة تضيف «الإدارة» (العلاج والإثراء، حسابات الطلاب)
 const readPage = (): Page => (/^#paste/.test(location.hash) ? 'paste' : /^#tasks/.test(location.hash) ? 'tasks' : /^#skills/.test(location.hash) ? 'skills' : /^#(admin|core|accounts)/.test(location.hash) ? 'admin' : 'materials')
-const readAdmin = (): AdminTab => (/^#(admin-accounts|accounts)/.test(location.hash) ? 'accounts' : /^#admin-library/.test(location.hash) ? 'library' : 'core')
+const readAdmin = (): AdminTab => (/^#(admin-accounts|accounts)/.test(location.hash) ? 'accounts' : /^#admin-library/.test(location.hash) ? 'library' : /^#admin-tracks/.test(location.hash) ? 'tracks' : 'core')
 
 function Shell() {
   const { user, signOut } = useAuth()
@@ -58,8 +59,8 @@ function Shell() {
       <main className="st-main">
         {allowed ? (page === 'paste' ? <PastePage /> : page === 'tasks' ? <AssignmentsPage /> : page === 'skills' ? <Progress /> : page === 'admin' && manager ? (
           <>
-            <Tabs tabs={[{ id: 'core' as const, label: 'العلاج والإثراء' }, { id: 'library' as const, label: 'الكتب والمصادر' }, { id: 'accounts' as const, label: 'حسابات الطلاب' }]} value={adm} onChange={goAdm} />
-            <div style={{ marginTop: 14 }}>{adm === 'core' ? <CorePage /> : adm === 'library' ? <LibraryPage /> : <AccountsPage />}</div>
+            <Tabs tabs={[{ id: 'core' as const, label: 'العلاج والإثراء' }, { id: 'library' as const, label: 'الكتب والمصادر' }, { id: 'accounts' as const, label: 'حسابات الطلاب' }, { id: 'tracks' as const, label: 'صلاحيات المسارات' }]} value={adm} onChange={goAdm} />
+            <div style={{ marginTop: 14 }}>{adm === 'core' ? <CorePage /> : adm === 'library' ? <LibraryPage /> : adm === 'tracks' ? <TrackAccessPage /> : <AccountsPage />}</div>
           </>
         ) : <MaterialsPage />) : (
           <EmptyState icon={Wand2} title="هذا الموقع للمعلمات والإدارة" text="حسابك لا يملك صلاحية استخدام مولّد المواد. تواصل مع الإدارة إن احتجت إليه." />
@@ -87,11 +88,15 @@ export default function App() {
 
 /** تقدّم الطلاب: المهارات من المهام، وسلّم الحساب الذهني، وسلّم القراءة والإملاء */
 function Progress() {
-  const [t, setT] = useState<'skills' | 'mental' | 'spelling' | 'lit'>(/mental/.test(location.hash) ? 'mental' : /spelling/.test(location.hash) ? 'spelling' : /lit/.test(location.hash) ? 'lit' : 'skills')
+  const allowed = useTracks()
+  const [t0, setT] = useState<'skills' | 'mental' | 'spelling' | 'lit'>(/mental/.test(location.hash) ? 'mental' : /spelling/.test(location.hash) ? 'spelling' : /lit/.test(location.hash) ? 'lit' : 'skills')
+  // المسارات للإدارة وشروق، وللمعلمة اللي إلها صلاحية بس
+  const tabs = [{ id: 'skills' as const, label: 'المهارات' }, ...TRACKS.filter((x) => allowed?.has(x.id))]
+  const t = t0 !== 'skills' && !allowed?.has(t0) ? 'skills' : t0
   return (
     <>
-      <Tabs tabs={[{ id: 'skills' as const, label: 'المهارات' }, { id: 'mental' as const, label: '🧠 الحساب الذهني' }, { id: 'spelling' as const, label: '✍️ القراءة والإملاء' }, { id: 'lit' as const, label: '🏆 لغتي المتقدّمة' }]} value={t}
-        onChange={(v) => { setT(v); location.hash = v === 'skills' ? 'skills' : 'skills-' + v }} />
+      {tabs.length > 1 && <Tabs tabs={tabs} value={t}
+        onChange={(v) => { setT(v); location.hash = v === 'skills' ? 'skills' : 'skills-' + v }} />}
       <div style={{ marginTop: 14 }}>{t === 'skills' ? <SkillsPage /> : t === 'mental' ? <MentalReport /> : t === 'spelling' ? <SpellingReport /> : <LitReport />}</div>
     </>
   )

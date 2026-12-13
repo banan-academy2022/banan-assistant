@@ -18,3 +18,10 @@
 .core-badge{justify-self:start;font-size:12px;border-radius:99px;padding:2px 10px;font-weight:700}
 .core-badge.diag{background:#e8f1fb;color:#1d4f8a}.core-badge.task{background:#fff3d6;color:#8a5a00}
 @media (max-width:560px){.core-purpose{grid-template-columns:1fr}}
+/* صلاحيات المسارات */
+.ta-list{display:grid;gap:8px}
+.ta-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;border:1px solid var(--line-2,#e4e9e5);border-radius:12px;background:#fff}
+.ta-chips{display:flex;flex-wrap:wrap;gap:6px}
+.ta-chip{border:1px solid #d9e2dc;background:#fff;border-radius:99px;padding:6px 12px;font-weight:700;font-size:13px;cursor:pointer;font-family:inherit;color:#55625a}
+.ta-chip.on{background:#2f7d4f;border-color:transparent;color:#fff}
+.ta-chip:disabled{opacity:.6}
