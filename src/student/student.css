@@ -116,3 +116,11 @@ body.dev-laptop .sp-main { max-width: 1180px; }
 @media (max-width: 900px) { .sp-split { grid-template-columns: 1fr; } .sp-side { position: static; max-height: none; } }
 .sp-paper{padding:16px;border-radius:14px;background:#fff8e6;border:2px dashed #e9c97a;color:#7a5512;font-weight:700;text-align:center;font-size:17px}
 .sp-qimg{display:block;max-width:100%;max-height:42vh;margin:0 auto 12px;border-radius:14px;border:1px solid #e6e0cf;background:#fff;object-fit:contain}
+.sp-group{background:#fff;border-radius:22px;padding:14px;margin-bottom:14px;box-shadow:0 2px 10px rgba(0,0,0,.05)}
+.sp-ghead{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:4px 4px 12px;border-bottom:2px solid #eef3ee;margin-bottom:12px}
+.sp-ghead .sp-qn{position:static}
+.sp-ghead h2{font-size:clamp(20px,3vw,27px);margin:0;flex:1;color:#1f5135}
+.sp-ghead small{color:#8a8a7a;font-weight:700}
+.sp-group .sp-qp{box-shadow:none;border:1px solid #eef0ea;border-radius:16px}
+.sp-group .sp-qp.sub h2{font-size:clamp(18px,2.6vw,24px)}
+.sp-group .sp-qp.sub .sp-qn{background:#c99536}

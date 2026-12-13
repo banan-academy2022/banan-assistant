@@ -153,7 +153,6 @@ function Home() {
 const when = (s: string) => new Date(s).toLocaleString('ar-EG', { weekday: 'short', hour: '2-digit', minute: '2-digit' })
 
 /** الامتحانات وأوراق العمل والقراءة: صفحات من ٥ أسئلة؛ الكويزات والإملاء وصفوف التأسيس حتى الثالث: سؤال سؤال */
-const PER_PAGE = 5
 function Player({ item, young, onExit }: { item: Item; young: boolean; onExit: () => void }) {
   const [data, setData] = useState<Started | Result | null>(null)
   const [err, setErr] = useState('')
@@ -243,7 +242,13 @@ function Player({ item, young, onExit }: { item: Item; young: boolean; onExit: (
     </div>
   )
   const answered = qs.filter((x) => isAnswered(x, ans[x.id])).length
-  const paged = !young && qs.length > 3 && (['exam', 'worksheet'].includes(item.kind) || !!data.passage)
+  const paged = !young && qs.length > 3 && (['exam', 'worksheet', 'quiz'].includes(item.kind) || !!data.passage || qs.some((x) => x.section))
+  // صفحات حسب السؤال الرئيسي: كل سؤال رئيسي بفروعه بصفحة وحدة (والطويل بينقسم كل ١٠)
+  const groups: number[][] = []
+  { let cur: number[] = [], key = ''
+    qs.forEach((x, k) => { const sk = x.id.split('-')[0] + '|' + (x.section ?? ''); if (cur.length && (sk !== key || cur.length >= 10)) { groups.push(cur); cur = [] } key = sk; cur.push(k) })
+    if (cur.length) groups.push(cur) }
+  const pageOf = (k: number) => Math.max(0, groups.findIndex((g) => g.includes(k)))
   const wide = DEVICE === 'laptop' && !!data.passage
   const header = (sub: string) => (
     <>
@@ -257,7 +262,7 @@ function Player({ item, young, onExit }: { item: Item; young: boolean; onExit: (
   )
   const dots = (
     <div className="sp-dots">
-      {qs.map((x, k) => <button key={x.id} type="button" className={(paged ? (Math.floor(k / PER_PAGE) === Math.floor(i / PER_PAGE) ? 'cur ' : '') : (k === i ? 'cur ' : '')) + (isAnswered(x, ans[x.id]) ? 'on ' : '') + (flags.includes(x.id) ? 'flag' : '')}
+      {qs.map((x, k) => <button key={x.id} type="button" className={(paged ? (pageOf(k) === pageOf(i) ? 'cur ' : '') : (k === i ? 'cur ' : '')) + (isAnswered(x, ans[x.id]) ? 'on ' : '') + (flags.includes(x.id) ? 'flag' : '')}
         onClick={() => { setReview(false); setI(k); if (paged) setTimeout(() => document.getElementById('q-' + x.id)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 60) }} aria-label={`سؤال ${k + 1}`}>{N(k + 1)}</button>)}
     </div>
   )
@@ -290,28 +295,35 @@ function Player({ item, young, onExit }: { item: Item; young: boolean; onExit: (
     )
   }
   if (paged) {
-    const pages = Math.ceil(qs.length / PER_PAGE)
-    const p = Math.floor(i / PER_PAGE)
-    const goP = (n: number) => { setI(n * PER_PAGE); window.scrollTo({ top: 0, behavior: 'smooth' }) }
+    const pages = groups.length
+    const p = pageOf(i)
+    const goP = (n: number) => { setI(groups[n][0]); window.scrollTo({ top: 0, behavior: 'smooth' }) }
+    const grp = groups[p].map((k) => qs[k])
+    const head = grp[0]?.section
+    const multi = grp.length > 1
+    const SUB = 'أبجدهوزحطيكلمنسعفصقرشت'
     return (
       <div className="sp-app sp-play">
-        {header(`${data.mode === 'live' ? 'نشاط الحصة' : 'مهمة'} · صفحة ${N(p + 1)} من ${N(pages)}`)}
+        {header(`${data.mode === 'live' ? 'نشاط الحصة' : 'مهمة'} · السؤال ${N(p + 1)} من ${N(pages)}`)}
         <main className={'sp-main' + (wide ? ' sp-split' : '')}>
           {wide && <aside className="sp-side">{passage}</aside>}
           <div className="sp-col">
           {data.passage && !wide && <button type="button" className="sp-btn ghost sp-showtext" onClick={() => setShowText((v) => !v)}>{showText ? 'أخفِ النص ▲' : '📖 ارجع للنص ▼'}</button>}
           {showText && !wide && passage}
           {dots}
-          {qs.slice(p * PER_PAGE, p * PER_PAGE + PER_PAGE).map((q, k) => (
-            <div key={q.id} id={'q-' + q.id} className={'sp-q sp-qp' + (isAnswered(q, ans[q.id]) ? ' done' : '')}>
-              <span className="sp-qn">{N(p * PER_PAGE + k + 1)}</span>
-              {flagBtn(q.id)}
-              {q.stage && <span className="sp-stage">{q.stage}</span>}
-              {q.section && <small>{q.section}</small>}
-              {q.img && <img className="sp-qimg" src={q.img} alt="" />}<h2>{q.type === 'fill' ? q.q.replace(/_{2,}|\.{3,}|…/g, ' ____ ') : q.q}</h2>
-              <Answer q={q} v={ans[q.id]} text={data.passage?.text ?? ''} set={(v) => { SND.tap(); set(q.id, v) }} />
-            </div>
-          ))}
+          <div className={'sp-group' + (multi ? ' multi' : '')}>
+            {head && <div className="sp-ghead"><span className="sp-qn">{N(p + 1)}</span><h2>{head}</h2>{grp[0]?.points != null && <small>({N(Math.round(grp.reduce((a, x) => a + (x.points || 0), 0) * 100) / 100)} علامات)</small>}</div>}
+            {grp.map((q, k) => (
+              <div key={q.id} id={'q-' + q.id} className={'sp-q sp-qp' + (multi ? ' sub' : '') + (isAnswered(q, ans[q.id]) ? ' done' : '')}>
+                <span className="sp-qn">{multi ? SUB[k] ?? N(k + 1) : N(p + 1)}</span>
+                {flagBtn(q.id)}
+                {q.stage && <span className="sp-stage">{q.stage}</span>}
+                {!head && q.section && <small>{q.section}</small>}
+                {q.img && <img className="sp-qimg" src={q.img} alt="" />}<h2>{q.type === 'fill' || q.type === 'text' ? q.q.replace(/_{2,}|\.{3,}|…/g, ' ____ ') : q.q}</h2>
+                <Answer q={q} v={ans[q.id]} text={data.passage?.text ?? ''} set={(v) => { SND.tap(); set(q.id, v) }} />
+              </div>
+            ))}
+          </div>
           <div className="sp-nav">
             <button type="button" className="sp-btn ghost" disabled={p === 0} onClick={() => goP(p - 1)}>الصفحة السابقة</button>
             {p < pages - 1
