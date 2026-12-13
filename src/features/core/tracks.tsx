@@ -53,11 +53,11 @@ export function TrackAccessPage() {
     setBusy('')
   }
   if (!staff) return err ? <p className="field-error">{err}</p> : <LoadingState rows={3} />
-  if (!staff.length) return <p className="muted">ما في معلمات.</p>
+  if (!staff.length) return <p className="muted">لا توجد معلمات.</p>
   return (
     <section className="card" style={{ padding: 16 }}>
       <h3 style={{ marginTop: 0 }}>صلاحيات المسارات</h3>
-      <p className="muted" style={{ marginTop: 0 }}>الحساب الذهني ومسارات العربي للإدارة وشروق. فعّلي المسار للمعلمة اللي بدها تتابعه، فبيظهرلها بـ«تقدّم الطلاب» لصفوفها.</p>
+      <p className="muted" style={{ marginTop: 0 }}>الحساب الذهني ومسارات العربي متاحة للإدارة والمساعدة الأكاديمية. فعّل المسار للمعلمة التي تتابعه، فيظهر لها في «تقدّم الطلاب» لصفوفها فقط.</p>
       {err && <p className="field-error">{err}</p>}
       <div className="ta-list">
         {staff.map((s) => (
