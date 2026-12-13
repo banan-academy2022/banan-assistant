@@ -45,6 +45,8 @@ export function SendToStudents({ material, onClose }: { material: { id: number; 
   const [busy, setBusy] = useState(false)
   const [reviewed, setReviewed] = useState(false)
   // تنحسب علامة بدفتر العلامات (نظام بنان) ولا مهارات بس
+  const hasShort = useMemo(() => toQuestions(material.content).some((q) => q.type === 'short'), [material.content])
+  const [shortMode, setShortMode] = useState<'device' | 'paper'>('device')
   const [counts, setCounts] = useState(material.kind === 'exam' || material.kind === 'worksheet')
   const [markKind, setMarkKind] = useState(material.kind === 'worksheet' ? 'worksheet' : material.kind === 'quiz' ? 'quiz' : 'daily')
   const nQ = useMemo(() => toQuestions(material.content).length, [material.content])
@@ -76,7 +78,7 @@ export function SendToStudents({ material, onClose }: { material: { id: number; 
       const now = new Date()
       const opensAt = mode === 'live' ? now.toISOString() : new Date(opens).toISOString()
       const closesAt = mode === 'live' ? new Date(now.getTime() + (Number(minutes) || 15) * 60000).toISOString() : new Date(closes).toISOString()
-      await assignApi.create({ materialId: material.id, title: material.title, mode, classId, subjectId: material.subjectId, studentIds: targets, opensAt, closesAt, showResults: show, timeLimit: mode === 'task' && Number(limit) > 0 ? Math.min(300, Math.round(Number(limit))) : null, counts: counts && !!material.subjectId && !!classId, markKind })
+      await assignApi.create({ materialId: material.id, title: material.title, mode, classId, subjectId: material.subjectId, studentIds: targets, opensAt, closesAt, showResults: show, timeLimit: mode === 'task' && Number(limit) > 0 ? Math.min(300, Math.round(Number(limit))) : null, counts: counts && !!material.subjectId && !!classId, markKind, shortMode })
       toast.ok(mode === 'live' ? 'بدأ النشاط — يظهر الآن على أجهزة الطلاب' : 'أُرسلت المهمة للطلاب')
       setTimeout(onClose, 900)
     } catch (e) { toast.fail(e) } finally { setBusy(false) }
@@ -132,6 +134,15 @@ export function SendToStudents({ material, onClose }: { material: { id: number; 
               <div className="field" style={{ width: 220 }}><label htmlFor="ss-l">مدة الحل لكل طالب (دقائق)</label>
                 <input id="ss-l" className="input" type="number" min={1} max={300} inputMode="numeric" placeholder="بدون حد" value={limit} onChange={(e) => setLimit(e.target.value)} />
                 <small className="muted">اختياري: يبدأ العدّاد لحظة ما يفتح الطالب المهمة.</small></div>
+            </div>
+          )}
+          {hasShort && (
+            <div className="ss-counts">
+              <b>الأسئلة المفتوحة (الإنشائية)</b>
+              <div className="ss-modes">
+                <button type="button" className="mg-pick" aria-pressed={shortMode === 'device'} onClick={() => setShortMode('device')}><b>💻 يكتبها على الجهاز</b><small>بتتصحّح بالذكاء الاصطناعي، وإنتِ بتراجعي وبتعدّلي</small></button>
+                <button type="button" className="mg-pick" aria-pressed={shortMode === 'paper'} onClick={() => setShortMode('paper')}><b>✍️ يحلّها على ورقة</b><small>السؤال بيظهر عالجهاز، والحل عالورقة، وإنتِ بتحطّي العلامة</small></button>
+              </div>
             </div>
           )}
           <div className="ss-counts">

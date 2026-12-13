@@ -57,12 +57,12 @@ const toA = (r: any): Assignment => ({
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
 export const assignApi = {
-  async create(p: { materialId: number; title: string; mode: Mode; classId: number | null; subjectId: number | null; studentIds: number[]; opensAt: string; closesAt: string | null; showResults: boolean; timeLimit?: number | null; counts?: boolean; markKind?: string | null }) {
+  async create(p: { materialId: number; title: string; mode: Mode; classId: number | null; subjectId: number | null; studentIds: number[]; opensAt: string; closesAt: string | null; showResults: boolean; timeLimit?: number | null; counts?: boolean; markKind?: string | null; shortMode?: 'device' | 'paper' }) {
     const { data: u } = await sb().auth.getUser()
     const a = await q<{ id: number }>(sb().from('assignments').insert({
       material_id: p.materialId, title: p.title, mode: p.mode, class_id: p.classId, subject_id: p.subjectId,
       opens_at: p.opensAt, closes_at: p.closesAt, show_results: p.showResults, time_limit_min: p.timeLimit ?? null, created_by: u.user?.id,
-      counts: !!p.counts && !!p.markKind, mark_kind: p.counts ? p.markKind ?? null : null,
+      counts: !!p.counts && !!p.markKind, short_mode: p.shortMode ?? 'device', mark_kind: p.counts ? p.markKind ?? null : null,
     }).select('id').single())
     try {
       await q(sb().from('assignment_students').insert(p.studentIds.map((s) => ({ assignment_id: a.id, student_id: s }))).select('assignment_id'))

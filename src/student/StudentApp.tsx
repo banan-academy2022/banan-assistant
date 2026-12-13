@@ -13,7 +13,7 @@ import { Spelling } from './Spelling'
 
 interface Me { id: number; name: string; className: string; username: string; device?: string }
 interface Item { id: number; title: string; mode: 'live' | 'task'; opensAt: string; closesAt: string | null; timeLimit: number | null; state: 'open' | 'upcoming' | 'closed'; subject: string; kind: string; submitted: boolean; started: boolean; score?: number; max?: number; review?: boolean }
-interface PQ { id: string; type: 'mcq' | 'tf' | 'fill' | 'text' | 'order' | 'match' | 'short' | 'pick' | 'dict'; say?: string; q: string; options?: string[]; items?: string[]; left?: string[]; right?: string[]; points: number; section?: string; stage?: string }
+interface PQ { id: string; type: 'mcq' | 'tf' | 'fill' | 'text' | 'order' | 'match' | 'short' | 'pick' | 'dict'; say?: string; q: string; options?: string[]; items?: string[]; left?: string[]; right?: string[]; points: number; section?: string; stage?: string; paper?: boolean }
 interface Started { done: false; title: string; mode: 'live' | 'task'; closesAt: string | null; questions: PQ[]; saved: Record<string, unknown>; passage: { title: string; text: string } | null; fresh: boolean }
 interface Result { done: true; title: string; showResults: boolean; score?: number; max?: number; review?: boolean; detail?: Record<string, { ok: boolean | null }>; questions?: PQ[]; answers?: Record<string, unknown> }
 
@@ -362,6 +362,7 @@ function Player({ item, young, onExit }: { item: Item; young: boolean; onExit: (
 }
 
 function isAnswered(q: PQ, v: unknown) {
+  if (q.paper) return true
   if (v == null || v === '') return false
   if (q.type === 'order') return Array.isArray(v) && v.length === q.items!.length
   if (q.type === 'match') return Array.isArray(v) && v.filter(Boolean).length === q.left!.length
@@ -378,6 +379,7 @@ function Answer({ q, v, set, text }: { q: PQ; v: unknown; set: (v: unknown) => v
     <div className="sp-opts two"><button type="button" className={v === true ? 'sel' : ''} onClick={() => set(true)}>✔️ صح</button><button type="button" className={v === false ? 'sel' : ''} onClick={() => set(false)}>❌ خطأ</button></div>
   )
   if (q.type === 'text') return <input className="sp-in" value={String(v ?? '')} onChange={(e) => set(e.target.value)} placeholder="اكتب الإجابة هنا" />
+  if (q.type === 'short' && q.paper) return <div className="sp-paper">✍️ جاوب هاد السؤال على الورقة، والمعلمة بتصحّحه.</div>
   if (q.type === 'short') return <textarea className="sp-in" rows={4} value={String(v ?? '')} onChange={(e) => set(e.target.value)} placeholder="اكتب إجابتك" />
   if (q.type === 'order') return <Order items={q.items!} v={Array.isArray(v) ? (v as string[]) : []} set={set} />
   if (q.type === 'match') return <Match left={q.left!} right={q.right!} v={Array.isArray(v) ? (v as string[]) : []} set={set} />

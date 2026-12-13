@@ -114,3 +114,4 @@ body.dev-laptop .sp-main { max-width: 1180px; }
 .sp-side { position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow: auto; }
 .sp-col { display: grid; gap: 14px; min-width: 0; }
 @media (max-width: 900px) { .sp-split { grid-template-columns: 1fr; } .sp-side { position: static; max-height: none; } }
+.sp-paper{padding:16px;border-radius:14px;background:#fff8e6;border:2px dashed #e9c97a;color:#7a5512;font-weight:700;text-align:center;font-size:17px}

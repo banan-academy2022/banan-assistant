@@ -63,6 +63,7 @@ Deno.serve(async (req) => {
     const now = Date.now()
     const content = a.generated_materials?.content ?? {}
     const qs = toQuestions(content)
+    const paper = a.short_mode === 'paper' // الأسئلة المفتوحة بتنحلّ على ورقة وبتصحّحها المعلمة
     let { data: sub } = await db.from('submissions').select('*').eq('assignment_id', aid).eq('student_id', sid).maybeSingle()
     // الموعد الشخصي: من لحظة فتح الطالب للمهمة + المدة، دون تجاوز موعد إغلاق المهمة
     const personal = sub && a.time_limit_min ? Date.parse(sub.started_at) + a.time_limit_min * 60_000 : null
@@ -74,8 +75,9 @@ Deno.serve(async (req) => {
     const finalize = async (answers: Record<string, unknown>) => {
       const g0 = grade(qs, answers)
       // الأسئلة المفتوحة: تصحيح آلي فوري حسب الإجابة النموذجية (تبقى «تحتاج تصحيحًا» إن تعذّر)
-      const items = g0.review ? shortItems(qs, answers) : []
+      const items = g0.review && !paper ? shortItems(qs, answers) : []
       const g = settle(qs, answers, g0.detail, items.length ? await aiGrade(items, 20_000) : null)
+      if (paper) for (const q of qs) if (q.type === 'short') { g.detail[q.id] = { ok: null, got: 0, of: q.points }; g.review = true }
       const row = { answers, score: g.score, max_score: g.max, needs_review: g.review, detail: g.detail, submitted_at: new Date().toISOString() }
       const { data: saved, error } = sub
         ? await db.from('submissions').update(row).eq('id', sub.id).is('submitted_at', null).select('*').maybeSingle()
@@ -110,7 +112,7 @@ Deno.serve(async (req) => {
       const ps = content.passage && typeof content.passage === 'object' ? content.passage : null
       return json({
         done: false, title: a.title, mode: a.mode, closesAt: ends.length ? new Date(Math.min(...ends)).toISOString() : null, kind: a.generated_materials?.kind,
-        theme: content.theme ?? null, questions: publicQuestions(qs), saved: sub?.answers ?? {},
+        theme: content.theme ?? null, questions: publicQuestions(qs).map((q) => (paper && q.type === 'short' ? { ...q, paper: true } : q)), saved: sub?.answers ?? {},
         passage: ps ? { title: String(ps.title ?? ''), text: String(ps.text ?? '') } : null, fresh: !sub,
       })
     }
