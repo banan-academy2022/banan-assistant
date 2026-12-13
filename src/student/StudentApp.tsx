@@ -319,7 +319,7 @@ function Player({ item, young, onExit }: { item: Item; young: boolean; onExit: (
                 {flagBtn(q.id)}
                 {q.stage && <span className="sp-stage">{q.stage}</span>}
                 {!head && q.section && <small>{q.section}</small>}
-                {q.img && <img className="sp-qimg" src={q.img} alt="" />}<h2>{q.type === 'fill' || q.type === 'text' ? q.q.replace(/_{2,}|\.{3,}|…/g, ' ____ ') : q.q}</h2>
+                {q.img && (k === 0 || grp[k - 1].img !== q.img) && <img className="sp-qimg" src={q.img} alt="" />}<h2>{q.type === 'fill' || q.type === 'text' ? q.q.replace(/_{2,}|\.{3,}|…/g, ' ____ ') : q.q}</h2>
                 <Answer q={q} v={ans[q.id]} text={data.passage?.text ?? ''} set={(v) => { SND.tap(); set(q.id, v) }} />
               </div>
             ))}

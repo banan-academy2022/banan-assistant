@@ -113,8 +113,10 @@ export async function convertExamFile(file: File, spec: string, onStage: (s: Sta
   const content = data.content as Record<string, any>
   onStage('images')
   let images = 0, missed = 0
-  for (const s of Array.isArray(content.sections) ? content.sections : []) {
-    for (const it of Array.isArray(s.items) ? s.items : []) {
+  const targets: any[] = []
+  for (const s of Array.isArray(content.sections) ? content.sections : []) { if (s?.image) targets.push(s); for (const it of Array.isArray(s.items) ? s.items : []) targets.push(it) }
+  {
+    for (const it of targets) {
       const im = it?.image
       if (!im) continue
       try {

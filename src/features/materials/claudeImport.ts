@@ -44,7 +44,8 @@ export const CLAUDE_PROMPT = `أنت محوّل امتحانات لموقع «م
 قواعد مهمّة:
 - استعمل الأنواع ١–٨ (بتتصحّح تلقائيًا) لكل سؤال ممكن، و"short" فقط للأسئلة المفتوحة الحقيقية.
 - العلامات: "marks" على كل قسم. إذا فروع القسم الواحد علاماتها مختلفة، ضع "marks" على كل عنصر أيضًا. ومجموع كل شيء يساوي "total".
-- الصور والرسومات والجداول: إذا السؤال يعتمد على صورة أو شكل، أضف للعنصر "image": "وصف دقيق لما في الصورة"، واكتب الجدول نصًّا داخل السؤال.
+- الصور والرسومات والجداول: إذا الفرع يعتمد على صورة أو شكل، أضف للعنصر "image": "وصف دقيق لما في الصورة". إذا الصورة وحدة لكل السؤال الرئيسي (مثل مخطط بتنكتب عليه أسماء)، ضع "image" على القسم نفسه مرّة وحدة وليس على كل فرع. واكتب الجداول نصًّا داخل السؤال.
+- لا تحذف أي سؤال لأنه فيه صورة أو رسمة: حوّله لأقرب نوع (أكمل، صِل، اختيار) واربطه بالصورة.
 - ضع "skill" على كل عنصر: اسم المهارة بكلمتين أو ثلاث (مثل «الاستنتاج»، «جمع الكسور»، «المفردات في السياق»).
 - اكتب الامتحان بلغته الأصلية (عربي أو إنجليزي) ولا تترجم شيئًا.
 - خيارات الاختيار من متعدد معقولة ومتقاربة، ولكل سؤال إجابة صحيحة واضحة.
@@ -142,15 +143,26 @@ export function parseClaude(raw: string): ImportResult {
 
   const sections: Obj[] = []
   for (let si = 0; si < secsIn.length; si++) { let s = secsIn[si]
-    const type = str(s.type)
+    let type = str(s.type)
     const name = str(s.title) || `القسم ${si + 1}`
-    if (!TYPES.includes(type)) { warnings.push(`حُذف «${name}»: نوعه غير معروف (${type || 'بلا نوع'}).`); continue }
+    // صورة على مستوى السؤال الرئيسي ← لكل فروعه (بتظهر مرّة وحدة)
+    if (str(s.img) && Array.isArray(s.items)) s = { ...s, items: (s.items as Obj[]).map((it) => (it && !it.img ? { ...it, img: s.img } : it)) }
+    if (!TYPES.includes(type)) { // نوع غير معروف: نخمّنه من شكل الفروع بدل ما نحذفه
+      const its = Array.isArray(s.items) ? s.items as Obj[] : []
+      const guess = Array.isArray(s.pairs) ? 'match' : its.some((it) => Array.isArray(it.options)) ? 'mcq' : its.some((it) => typeof it.answer === 'boolean') ? 'tf' : its.some((it) => str(it.answer).length && str(it.answer).length <= 40) ? 'fill' : its.length ? 'short' : ''
+      if (!guess) { warnings.push(`حُذف «${name}»: ما قدرت أفهم نوعه (${type || 'بلا نوع'}).`); continue }
+      warnings.push(`«${name}»: نوعه (${type || 'بلا نوع'}) تحوّل إلى «${guess}» — راجعه.`)
+      type = guess; s = { ...s, type }
+    }
     if (type === 'match') {
       const pairs = (Array.isArray(s.pairs) ? s.pairs as Obj[] : []).map((p) => ({ a: str(p.a), b: str(p.b) })).filter((p) => p.a && p.b)
-      if (pairs.length < 2) { warnings.push(`حُذف «${name}»: المزاوجة تحتاج زوجين على الأقل.`); continue }
-      sections.push({ ...s, type, title: name, pairs, items: undefined }); continue
+      if (pairs.length >= 2) { sections.push({ ...s, type, title: name, pairs, items: undefined }); continue }
+      if (pairs.length === 1) { s = { ...s, type: 'fill', items: [{ q: `${pairs[0].a}: ______`, answer: pairs[0].b, img: s.img }] }; type = 'fill' }
+      else { warnings.push(`حُذف «${name}»: المزاوجة فاضية.`); continue }
     }
-    if (type === 'pick' && !words) { warnings.push(`حُذف «${name}»: أسئلة «اضغط على الكلمة» تحتاج نص قراءة.`); continue }
+    if (type === 'pick' && !words) { // بدون نص قراءة ← أكمل بالكتابة
+      s = { ...s, type: 'fill', items: (Array.isArray(s.items) ? s.items as Obj[] : []).map((it) => ({ ...it, answer: Array.isArray(it.answer) ? str((it.answer as unknown[])[0]) : it.answer })) }; type = 'fill'
+    }
     // الأسئلة اللي بتعتمد على صورة: الوصف بيصير جزء من السؤال، والمعلمة بتتنبّه
     const imgs = (Array.isArray(s.items) ? s.items as Obj[] : []).filter((it) => str(it.image))
     if (imgs.length) warnings.push(`«${name}» فيه ${imgs.length} سؤال بيعتمد على صورة — كتبنا وصفها داخل السؤال؛ راجعه أو أضف الصورة.`)
