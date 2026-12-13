@@ -2,41 +2,54 @@
    المعلم ينسخ البرومبت، يلصقه في Claude مع طلبه، ثم يلصق ردّ Claude هنا.
    نقرأ الرد، نفحص كل سؤال، نصلح ما يمكن إصلاحه، ونبلّغ بما حُذف. */
 
-export const CLAUDE_PROMPT = `حوّل الامتحان (أو الكويز أو ورقة العمل) الذي عملناه في هذه المحادثة إلى صيغة JSON لموقع «مُبتكِر بنان»، دون أن تغيّر الأسئلة أو النص أو الإجابات.
-اكتب النتيجة كاملة داخل كتلة كود واحدة، بلا أي كلام قبلها أو بعدها.
-تحقق من كل إجابة صحيحة قبل الكتابة. وإذا لم نعمل امتحانًا بعد، فاعمله أولًا حسب طلبي المكتوب تحت هذه التعليمات، ثم حوّله.
+export const CLAUDE_PROMPT = `أنت محوّل امتحانات لموقع «مُبتكِر بنان»: الطالب بيحلّ على الآيباد والنظام بيصحّح تلقائيًا.
+حوّل الامتحان (أو الكويز أو ورقة العمل) الموجود بهذه المحادثة — أو الملصوق تحت — إلى JSON بالصيغة التالية.
+- لا تغيّر نص أي سؤال أو خيار أو نص قراءة، ولا تحذف أي سؤال، ولا تضف أسئلة من عندك.
+- إذا لم يكن هناك امتحان بعد، اعمله أولًا حسب طلبي المكتوب في آخر هذه التعليمات، ثم حوّله.
+- إذا الإجابات غير مكتوبة، حُلّ كل سؤال بنفسك بدقة وتأكّد من كل إجابة مرّتين.
+- اكتب النتيجة كاملة داخل كتلة كود واحدة \`\`\`json، بلا أي كلام قبلها أو بعدها.
 
-الصيغة (المفاتيح بالإنجليزية كما هي حرفيًا):
+الشكل العام (المفاتيح بالإنجليزية حرفيًا):
 {
   "kind": "exam" أو "quiz" أو "worksheet",
-  "title": "عنوان الامتحان",
-  "duration": "٤٥ دقيقة",
-  "passage": { "title": "عنوان النص", "text": "نص القراءة كاملًا، والفقرات مفصولة بـ \\n" },
+  "title": "العنوان كما هو",
+  "subject": "المادة إن عُرفت",
+  "duration": "المدة فقط إذا كانت مكتوبة بالامتحان، وإلا احذف المفتاح",
+  "total": مجموع العلامات الكلي (رقم),
+  "passages": [ { "title": "عنوان النص", "text": "النص كاملًا والفقرات مفصولة بـ \\n" } ],
   "sections": [
-    { "type": "mcq", "title": "السؤال الأول: اختر الإجابة الصحيحة", "marks": 10, "items": [ … ] }
+    { "type": "…", "title": "عنوان السؤال كما في الامتحان", "instructions": "التعليمات إن وجدت", "marks": علامة القسم, "items": [ … ] }
   ]
 }
+- "passages": فقط إذا في نص قراءة أو قصيدة أو فقرة (واحد أو أكثر)، وإلا احذفه.
+- رتّب الأقسام بنفس ترتيب الامتحان. كل سؤال رئيسي = قسم، وكل فرع = عنصر في items.
 
-أنواع الأسئلة وشكل كل فرع:
-- "mcq" اختيار من متعدد: { "q": "السؤال", "options": ["أ","ب","ج","د"], "answer": رقم الخيار الصحيح يبدأ من 0 }
-- "tf" صح أو خطأ: { "q": "العبارة", "answer": true أو false, "fix": "التصحيح إن كانت خاطئة" }
-- "fill" أكمل الفراغ: { "q": "جملة فيها ________", "answer": "الكلمة الصحيحة", "options": ["٤ كلمات منها الصحيحة"] }
-- "match" صِل: بدل items اكتب "pairs": [ { "a": "الكلمة", "b": "ما يقابلها" } ] من ٤ إلى ٦ أزواج
-- "order" رتّب: { "q": "رتّب …", "items": ["العناصر بالترتيب الصحيح"] }
-- "pick" اضغط على الكلمة في النص: { "q": "اضغط في النص على …", "answer": ["الكلمة كما وردت في النص حرفيًا"] } (فقط مع وجود passage)
-- "short" سؤال مفتوح: { "q": "السؤال", "answer": "الإجابة النموذجية" } (يصححه المعلم يدويًا)
+أنواع الأقسام وشكل كل عنصر:
+1. "mcq" اختيار من متعدد: { "q": "…", "options": ["…","…","…","…"], "answer": رقم الخيار الصحيح يبدأ من 0 }
+   - إذا المطلوب «اختر كل الإجابات الصحيحة»: "answer": [أرقام الخيارات الصحيحة كلها].
+2. "tf" صح أو خطأ: { "q": "العبارة", "answer": true أو false, "fix": "التصحيح إن كانت خاطئة" }
+3. "fill" أكمل الفراغ / أجب بكلمة: { "q": "جملة فيها ______", "answer": "الإجابة", "options": ["٣ أو ٤ خيارات منها الصحيحة"] }
+   - ضع "options" دائمًا إلا إذا الامتحان يطلب صراحة كتابة الكلمة بدون اختيارات.
+4. "num" جواب رقمي (حساب، مسائل، قياس): { "q": "…", "answer": "الرقم فقط بأرقام إنجليزية مثل 12 أو 3.5 أو 3/4", "unit": "الوحدة إن وجدت" }
+5. "match" صِل: بدل items اكتب "pairs": [ { "a": "…", "b": "…" } ]
+6. "order" رتّب: { "q": "رتّب …", "items": ["العناصر بالترتيب الصحيح"] }
+7. "pick" اضغط على الكلمة في النص: { "q": "استخرج من النص …", "answer": ["الكلمة كما وردت في النص حرفيًا"] } (فقط مع وجود نص)
+8. "dict" إملاء مسموع: { "answer": "الجملة أو الكلمة التي يسمعها الطالب ويكتبها" }
+9. "short" سؤال مفتوح (علّل، اشرح، عبّر، اكتب فقرة، ارسم): { "q": "…", "answer": "إجابة نموذجية واضحة بعناصرها" }
 
-قواعد:
-- "passage" فقط إذا كان في الامتحان نص قراءة، وإلا احذفه.
-- "marks" عدد صحيح لكل قسم، ومجموع العلامات يساوي العلامة الكلية.
-- ضع "skill" على كل فرع: اسم المهارة بكلمتين أو ثلاث، مثل «الاستنتاج» أو «المفردات في السياق».
-- كل سؤال له إجابة صحيحة واحدة واضحة، وخيارات الاختيار من متعدد معقولة ومتقاربة.
+قواعد مهمّة:
+- استعمل الأنواع ١–٨ (بتتصحّح تلقائيًا) لكل سؤال ممكن، و"short" فقط للأسئلة المفتوحة الحقيقية.
+- العلامات: "marks" على كل قسم. إذا فروع القسم الواحد علاماتها مختلفة، ضع "marks" على كل عنصر أيضًا. ومجموع كل شيء يساوي "total".
+- الصور والرسومات والجداول: إذا السؤال يعتمد على صورة أو شكل، أضف للعنصر "image": "وصف دقيق لما في الصورة"، واكتب الجدول نصًّا داخل السؤال.
+- ضع "skill" على كل عنصر: اسم المهارة بكلمتين أو ثلاث (مثل «الاستنتاج»، «جمع الكسور»، «المفردات في السياق»).
+- اكتب الامتحان بلغته الأصلية (عربي أو إنجليزي) ولا تترجم شيئًا.
+- خيارات الاختيار من متعدد معقولة ومتقاربة، ولكل سؤال إجابة صحيحة واضحة.
 
-طلبي (اتركه فارغًا إذا كان الامتحان جاهزًا في المحادثة):
+طلبي (اتركه فارغًا إذا كان الامتحان جاهزًا):
 `
 
 type Obj = Record<string, unknown>
-const TYPES = ['mcq', 'tf', 'fill', 'match', 'order', 'pick', 'short']
+const TYPES = ['mcq', 'tf', 'fill', 'match', 'order', 'pick', 'short', 'dict', 'num']
 const KINDS = ['exam', 'quiz', 'worksheet']
 const AR = '٠١٢٣٤٥٦٧٨٩'
 const toNum = (x: unknown) => typeof x === 'number' ? x : Number(String(x ?? '').replace(/[٠-٩]/g, (d) => String(AR.indexOf(d))).trim())
@@ -51,6 +64,9 @@ const TYPE_ALIAS: Record<string, string> = {
   match: 'match', matching: 'match', pairs: 'match', 'صل': 'match', 'صِل': 'match', 'توصيل': 'match',
   order: 'order', ordering: 'order', sequence: 'order', sort: 'order', arrange: 'order', 'رتب': 'order', 'ترتيب': 'order',
   pick: 'pick', tap: 'pick', select_word: 'pick', highlight: 'pick',
+  num: 'num', numeric: 'num', number: 'num', calculation: 'num', calc: 'num', 'رقمي': 'num', 'احسب': 'num',
+  dict: 'dict', dictation: 'dict', 'إملاء': 'dict', 'املاء': 'dict',
+  multi: 'mcq', multi_select: 'mcq', multiple_answers: 'mcq', checkbox: 'mcq',
   short: 'short', short_answer: 'short', open: 'short', essay: 'short', written: 'short', 'مفتوح': 'short', 'سؤال مفتوح': 'short',
 }
 const pickKey = (o: Obj, keys: string[]) => { for (const k of keys) if (o[k] !== undefined && o[k] !== null && o[k] !== '') return o[k]; return undefined }
@@ -97,9 +113,11 @@ export function parseClaude(raw: string): ImportResult {
   }
   const warnings: string[] = []
   const kind = (KINDS.includes(str(r.kind)) ? str(r.kind) : /امتحان|اختبار/.test(str(r.title)) ? 'exam' : 'quiz') as ImportResult['content']['kind']
-  const psRaw = pickKey(r, ['passage', 'reading', 'text', 'story', 'نص'])
-  const ps0 = (typeof psRaw === 'string' ? { title: '', text: psRaw } : psRaw) as Obj | undefined
-  const passage = ps0 && typeof ps0 === 'object' && str(ps0.text).length > 20 ? { title: str(ps0.title), text: str(ps0.text) } : null
+  // نص واحد أو أكثر: نجمعها بنص واحد بعناوينها
+  const psList = ([] as unknown[]).concat(pickKey(r, ['passages', 'texts']) ?? [], pickKey(r, ['passage', 'reading', 'text', 'story', 'نص']) ?? [])
+    .map((p) => (typeof p === 'string' ? { title: '', text: p } : p as Obj)).filter((p) => p && str(p.text).length > 20)
+  const passage = psList.length === 0 ? null : psList.length === 1 ? { title: str(psList[0].title), text: str(psList[0].text) }
+    : { title: psList.map((p) => str(p.title)).filter(Boolean).join(' · '), text: psList.map((p, i) => `${str(p.title) || `النص ${i + 1}`}\n${str(p.text)}`).join('\n\n') }
   const words = passage ? new Set(passage.text.split(/\s+/).map(normW).filter(Boolean)) : null
   // الأقسام: sections أو questions؛ وإن كانت الأسئلة مسطّحة كل منها بنوعه نجمعها في أقسام حسب النوع
   let secRaw = (pickKey(r, ['sections', 'parts', 'أقسام']) ?? []) as Obj[]
@@ -119,34 +137,62 @@ export function parseClaude(raw: string): ImportResult {
   if (!secsIn.length) throw new Error('لا توجد أسئلة في النص الملصق (القائمة "sections" فارغة أو غير موجودة).')
 
   const sections: Obj[] = []
-  secsIn.forEach((s, si) => {
+  for (let si = 0; si < secsIn.length; si++) { let s = secsIn[si]
     const type = str(s.type)
     const name = str(s.title) || `القسم ${si + 1}`
-    if (!TYPES.includes(type)) { warnings.push(`حُذف «${name}»: نوعه غير معروف (${type || 'بلا نوع'}).`); return }
+    if (!TYPES.includes(type)) { warnings.push(`حُذف «${name}»: نوعه غير معروف (${type || 'بلا نوع'}).`); continue }
     if (type === 'match') {
       const pairs = (Array.isArray(s.pairs) ? s.pairs as Obj[] : []).map((p) => ({ a: str(p.a), b: str(p.b) })).filter((p) => p.a && p.b)
-      if (pairs.length < 2) { warnings.push(`حُذف «${name}»: المزاوجة تحتاج زوجين على الأقل.`); return }
-      sections.push({ ...s, type, title: name, pairs, items: undefined }); return
+      if (pairs.length < 2) { warnings.push(`حُذف «${name}»: المزاوجة تحتاج زوجين على الأقل.`); continue }
+      sections.push({ ...s, type, title: name, pairs, items: undefined }); continue
     }
-    if (type === 'pick' && !words) { warnings.push(`حُذف «${name}»: أسئلة «اضغط على الكلمة» تحتاج نص قراءة.`); return }
+    if (type === 'pick' && !words) { warnings.push(`حُذف «${name}»: أسئلة «اضغط على الكلمة» تحتاج نص قراءة.`); continue }
+    // الأسئلة اللي بتعتمد على صورة: الوصف بيصير جزء من السؤال، والمعلمة بتتنبّه
+    const imgs = (Array.isArray(s.items) ? s.items as Obj[] : []).filter((it) => str(it.image))
+    if (imgs.length) warnings.push(`«${name}» فيه ${imgs.length} سؤال بيعتمد على صورة — كتبنا وصفها داخل السؤال؛ راجعه أو أضف الصورة.`)
+    if (type === 'num') { // جواب رقمي ← أكمل الفراغ بدون خيارات (التصحيح بيوحّد الأرقام العربية والإنجليزية)
+      s = { ...s, type: 'fill', items: (s.items as Obj[]).map((it) => ({ ...it, options: undefined, answer: str(it.answer).replace(/\s+/g, ''), q: str(it.q) + (str(it.unit) ? ` (${str(it.unit)})` : '') })) }
+    }
+    if (type === 'mcq') { // «اختر كل الإجابات الصحيحة» ← صح/خطأ لكل خيار
+      const multi = (s.items as Obj[]).filter((it) => Array.isArray(it.answer) && (it.answer as unknown[]).length > 1)
+      if (multi.length) {
+        const tf: Obj[] = []
+        for (const it of multi) {
+          const right = (it.answer as unknown[]).map(toNum)
+          ;(Array.isArray(it.options) ? it.options : []).forEach((o, oi) => tf.push({ q: `${str(it.q)} — «${str(o)}»`, answer: right.includes(oi), skill: it.skill }))
+        }
+        // توزيع العلامة: من علامات الفروع إن وُجدت، وإلا بالتناسب
+        const all = s.items as Obj[], rest = all.filter((it) => !multi.includes(it))
+        const mk = (xs: Obj[]) => xs.reduce((x, it) => x + (toNum(it.marks) || 0), 0)
+        const secM = toNum(s.marks)
+        const mMulti = mk(multi) || (secM > 0 ? (secM * multi.length) / all.length : undefined)
+        const mRest = mk(rest) || (secM > 0 ? (secM * rest.length) / all.length : undefined)
+        secsIn.splice(si + 1, 0, { ...s, type: 'tf', title: `${name} (اختر كل الصحيح)`, marks: mMulti, items: tf.map((x) => ({ ...x, marks: undefined })) })
+        s = { ...s, marks: mRest, items: rest }
+        warnings.push(`«${name}»: أسئلة «اختر كل الصحيح» تحوّلت لصح/خطأ لكل خيار.`)
+        if (!(s.items as Obj[]).length) continue
+      }
+    }
+    const t2 = str(s.type)
     const items: Obj[] = []
     ;(Array.isArray(s.items) ? s.items as Obj[] : []).forEach((it0, ii) => {
       const it: Obj = { ...it0, q: str(it0.q) }
       const bad = (why: string) => warnings.push(`حُذف السؤال ${ii + 1} من «${name}»: ${why}.`)
-      if (!it.q && type !== 'order') return bad('بلا نص')
-      if (type === 'mcq') {
+      if (str(it.image)) it.q = `${it.q}\n🖼 [${str(it.image)}]`
+      if (!it.q && t2 !== 'order' && t2 !== 'dict') return bad('بلا نص')
+      if (t2 === 'mcq') {
         const opts = (Array.isArray(it.options) ? it.options : []).map(str).filter(Boolean)
         let ans = toNum(it.answer)
         if (!Number.isInteger(ans) || !opts[ans]) { const i = opts.findIndex((o) => o === str(it.answer)); ans = i }
         if (opts.length < 2) return bad('خياراته أقل من اثنين')
         if (ans < 0) return bad('الإجابة الصحيحة غير محددة')
         it.options = opts; it.answer = ans
-      } else if (type === 'tf') {
+      } else if (t2 === 'tf') {
         const v = it.answer
         const ans = v === true || /^(true|صح|صحيح|صحيحة|✓)$/i.test(str(v)) ? true : v === false || /^(false|خطأ|خاطئ|خاطئة|✗)$/i.test(str(v)) ? false : null
         if (ans == null) return bad('لم يُحدَّد صح أم خطأ')
         it.answer = ans
-      } else if (type === 'fill') {
+      } else if (t2 === 'fill') {
         const ans = str(it.answer)
         if (!ans) return bad('بلا إجابة')
         if (Array.isArray(it.options)) {
@@ -155,24 +201,36 @@ export function parseClaude(raw: string): ImportResult {
           it.options = opts.slice(0, 5)
         }
         it.answer = ans
-      } else if (type === 'order') {
+      } else if (t2 === 'order') {
         const w = (Array.isArray(it.items) ? it.items : []).map(str).filter(Boolean)
         if (w.length < 3) return bad('يحتاج ٣ كلمات على الأقل')
         it.items = w
         if (!it.q) it.q = 'رتّب الكلمات لتكوّن جملة مفيدة'
-      } else if (type === 'pick') {
+      } else if (t2 === 'pick') {
         const ans = (Array.isArray(it.answer) ? it.answer : [it.answer]).map(str).filter((x) => x && words!.has(normW(x)))
         if (!ans.length) return bad('الكلمة المطلوبة غير موجودة في النص')
         it.answer = ans
-      } else if (type === 'short') { // قد تأتي الإجابة كائنًا (كلمات مفتاحية…): نحوّلها نصًّا مقروءًا للمعلم
+      } else if (t2 === 'dict') {
+        it.answer = str(it.answer); if (!it.answer) return bad('بلا جملة إملاء'); it.say = str(it.say) || it.answer
+      } else if (t2 === 'short') { // قد تأتي الإجابة كائنًا (كلمات مفتاحية…): نحوّلها نصًّا مقروءًا للمعلم
         const flat = (x: unknown): string[] => Array.isArray(x) ? x.flatMap(flat) : x && typeof x === 'object' ? Object.values(x as Obj).flatMap(flat) : x == null ? [] : [String(x)]
         it.answer = typeof it.answer === 'string' ? it.answer.trim() : flat(it.answer).join('، ')
       }
       items.push(it)
     })
-    if (!items.length) { warnings.push(`حُذف «${name}»: لم يبقَ فيه أسئلة صالحة.`); return }
-    sections.push({ ...s, type, title: name, items })
-  })
+    if (!items.length) { warnings.push(`حُذف «${name}»: لم يبقَ فيه أسئلة صالحة.`); continue }
+    // علامات مختلفة للفروع بنفس القسم ← نقسمه لأقسام متتالية (كل قسم علاماته متساوية)
+    const im = items.map((it) => toNum(it.marks))
+    if (im.every((m) => Number.isFinite(m) && m > 0) && new Set(im).size > 1) {
+      let i = 0
+      while (i < items.length) {
+        let j = i; while (j < items.length && im[j] === im[i]) j++
+        sections.push({ ...s, type: t2, title: name, items: items.slice(i, j), marks: im[i] * (j - i) }); i = j
+      }
+      continue
+    }
+    sections.push({ ...s, type: t2, title: name, items })
+  }
   if (!sections.length) throw new Error('لم يبقَ أي سؤال صالح بعد الفحص. السبب: ' + (warnings.slice(0, 3).join(' ') || 'غير معروف') + ' اطلب من Claude: «أعد كتابة الـ JSON بالصيغة نفسها تمامًا كما في البرومبت».')
 
   // العلامات: نحافظ على ما كتبه Claude ونصلح الأقسام التي بلا علامة
@@ -180,7 +238,10 @@ export function parseClaude(raw: string): ImportResult {
   sections.forEach((s) => { const m = Math.round(toNum(s.marks)); s.marks = Number.isFinite(m) && m > 0 ? m : size(s) })
   const total = sections.reduce((x, s) => x + (s.marks as number), 0)
   const count = sections.reduce((x, s) => x + size(s), 0)
-  if (sections.some((s) => s.type === 'short')) warnings.push('في أسئلة مفتوحة: هذه تحتاج تصحيحك اليدوي بعد التسليم.')
+  const declared = toNum(r.total)
+  if (Number.isFinite(declared) && declared > 0 && Math.abs(declared - total) > 0.01) warnings.push(`المجموع المكتوب ${declared} بس مجموع الأقسام ${total} — تأكّد ما في سؤال ناقص.`)
+  const nShort = sections.filter((s) => s.type === 'short').reduce((x, s) => x + ((s.items as unknown[])?.length ?? 0), 0)
+  if (nShort) warnings.push(`في ${nShort} سؤال مفتوح: بيتصحّح بالذكاء الاصطناعي حسب الإجابة النموذجية، وإنتِ بتراجعي وبتعدّلي العلامة إذا لزم.`)
 
   const content = {
     kind, title: str(r.title).slice(0, 200) || 'مادة من Claude', ...(str(r.duration) ? { duration: str(r.duration) } : {}),
