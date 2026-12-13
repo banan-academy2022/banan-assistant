@@ -9,8 +9,9 @@ import { N, sb, tone } from './core'
 import './mental.css'
 
 interface Task { id: number; stage: number; rounds: number; minStars: number; dueAt: string | null; note: string | null; done: number }
-interface Prog { stage: number; stars: Record<string, number>; open: number[]; size: number; pass: number; tasks: Task[] }
-interface Res { correct: number; total: number; avgMs: number; passed: boolean; stars: number; stage: number; up: boolean; tier?: number; gate?: number; best?: Record<string, number> }
+interface Prog { stage: number; stars: Record<string, number>; open: number[]; size: number; pass: number; tasks: Task[]; today?: { fails: Record<string, number>; gate: Record<string, number> }; maxFails?: number; maxGate?: number }
+interface Miss { t: string; ans: number; given: number }
+interface Res { correct: number; total: number; avgMs: number; passed: boolean; stars: number; stage: number; up: boolean; tier?: number; gate?: number; best?: Record<string, number>; left?: number | null; misses?: Miss[] }
 /** جولة على درجة بمستوى وقت (نجمة ١–٣)، أو اختبار عبور لمستوى */
 type Mode = { n: number; tier: number } | { gate: number }
 const isGate = (m: Mode): m is { gate: number } => 'gate' in m
@@ -49,11 +50,14 @@ export function MentalMath({ onExit }: { onExit: () => void }) {
   const full = (n: number) => starOf(st, n) >= 3
   /** الدرجة المقترحة: أول درجة مفتوحة لم تكتمل نجومها الثلاث */
   const nextOf = (after = 0) => STAGES.find((s) => s.n > after && open.has(s.n) && !full(s.n))?.n ?? null
+  /** الجدية: ٣ محاولات فاشلة بالدرجة باليوم، ومحاولتين لاختبار العبور */
+  const failsLeft = (n: number) => (p?.maxFails ?? 3) - (p?.today?.fails[String(n)] ?? 0)
+  const gateLeft = (lv: number) => (p?.maxGate ?? 2) - (p?.today?.gate[String(lv)] ?? 0)
   /** اختبار عبور جاهز ولم يُجتز بعد */
   const gateDue = LEVELS.find((lv) => gateReady(st, lv.n) && !gatePassed(st, lv.n))?.n ?? null
 
-  if (view.k === 'intro') return <Intro n={view.n} have={starOf(st, view.n)} size={size} pass={pass} onBack={() => setView({ k: 'map' })} onGo={(tier) => setView({ k: 'play', m: { n: view.n, tier } })} />
-  if (view.k === 'gate') return <GateIntro lv={view.lv} passed={gatePassed(st, view.lv)} size={size} pass={pass} onBack={() => setView({ k: 'map' })} onGo={() => setView({ k: 'play', m: { gate: view.lv } })} />
+  if (view.k === 'intro') return <Intro n={view.n} have={starOf(st, view.n)} left={failsLeft(view.n)} size={size} pass={pass} onBack={() => setView({ k: 'map' })} onGo={(tier) => setView({ k: 'play', m: { n: view.n, tier } })} />
+  if (view.k === 'gate') return <GateIntro lv={view.lv} passed={gatePassed(st, view.lv)} left={gateLeft(view.lv)} size={size} pass={pass} onBack={() => setView({ k: 'map' })} onGo={() => setView({ k: 'play', m: { gate: view.lv } })} />
   if (view.k === 'play') return <Play m={view.m} size={size} onQuit={() => setView({ k: 'map' })} onDone={(r) => { setView({ k: 'res', m: view.m, r }); load() }} />
   if (view.k === 'res') {
     const { m, r } = view
@@ -69,7 +73,7 @@ export function MentalMath({ onExit }: { onExit: () => void }) {
       else if (gateReady(best, lv) && !gatePassed(best, lv)) next = { label: '🏁 اختبار العبور ←', go: () => setView({ k: 'gate', lv }) }
       else { const nx = nextOf(m.n); if (nx) next = { label: `الدرجة ${N(nx)} ←`, go: () => setView({ k: 'intro', n: nx }) } }
     }
-    return <Result m={m} r={r} next={next} onMap={() => setView({ k: 'map' })} onAgain={() => setView({ k: 'play', m })} />
+    return <Result m={m} r={r} next={next} onIntro={() => setView(isGate(m) ? { k: 'gate', lv: m.gate } : { k: 'intro', n: m.n })} onMap={() => setView({ k: 'map' })} onAgain={() => setView({ k: 'play', m })} />
   }
 
   const cur = nextOf()
@@ -131,6 +135,7 @@ export function MentalMath({ onExit }: { onExit: () => void }) {
                         <small>{s.example}</small>
                         {state !== 'lock' && <i className={'mm-stars' + (n ? '' : ' dim')}>{stars(n)}</i>}
                         {state === 'cur' && <i className="mm-now">أنت هنا</i>}
+                        {state !== 'lock' && failsLeft(s.n) <= 0 && <i className="mm-soon">⛔ ارجع بكرة</i>}
                         {state === 'lock' && <i className="mm-soon">تفتح بعد ⭐⭐⭐ في السابقة</i>}
                       </button>
                     )
@@ -151,7 +156,7 @@ export function MentalMath({ onExit }: { onExit: () => void }) {
   )
 }
 
-function Intro({ n, have, size, pass, onBack, onGo }: { n: number; have: number; size: number; pass: number; onBack: () => void; onGo: (tier: number) => void }) {
+function Intro({ n, have, left, size, pass, onBack, onGo }: { n: number; have: number; left: number; size: number; pass: number; onBack: () => void; onGo: (tier: number) => void }) {
   const s = stageOf(n), lv = LEVELS[s.level - 1]
   const [tier, setTier] = useState(Math.min(3, have + 1))
   return (
@@ -177,16 +182,18 @@ function Intro({ n, have, size, pass, onBack, onGo }: { n: number; have: number;
           })}
         </div>
         <p className="mm-rule">{N(size)} سؤالًا · كل سؤال {N(qSecs(n, tier))} ثوانٍ · النجمة بـ {N(Math.ceil((size * pass) / 100))} إجابة صحيحة</p>
+        {left <= 0 ? <p className="mm-limit">⛔ حاولت ٣ مرات اليوم بهالدرجة. راجع الطريقة فوق، وارجع بكرة بتركيز 💪</p>
+          : left < 3 && <p className="mm-limit soft">ضايلك {left === 1 ? 'محاولة وحدة' : 'محاولتين'} اليوم بهالدرجة — ركّز 🎯</p>}
         <div className="mm-row">
           <button type="button" className="mm-btn ghost" onClick={onBack}>الخريطة</button>
-          <button type="button" className="mm-btn" onClick={() => onGo(tier)}>ابدأ {'⭐'.repeat(tier)} ⚡</button>
+          <button type="button" className="mm-btn" disabled={left <= 0} onClick={() => onGo(tier)}>ابدأ {'⭐'.repeat(tier)} ⚡</button>
         </div>
       </div>
     </div>
   )
 }
 
-function GateIntro({ lv, passed, size, pass, onBack, onGo }: { lv: number; passed: boolean; size: number; pass: number; onBack: () => void; onGo: () => void }) {
+function GateIntro({ lv, passed, left, size, pass, onBack, onGo }: { lv: number; passed: boolean; left: number; size: number; pass: number; onBack: () => void; onGo: () => void }) {
   const L = LEVELS[lv - 1], ss = stagesOf(lv)
   return (
     <div className="mm mm-center" style={{ ['--lc' as string]: L.color }}>
@@ -197,10 +204,11 @@ function GateIntro({ lv, passed, size, pass, onBack, onGo }: { lv: number; passe
           <b>أسئلة مخلوطة من كل الدرجات</b>
           <ol>{ss.map((s, i) => <li key={s.n} style={{ animationDelay: `${0.2 + i * 0.15}s` }}>{s.title} <small>({N(qSecs(s.n, 0))} ث)</small></li>)}</ol>
         </div>
+        <p className={'mm-limit' + (left > 0 ? ' soft' : '')}>{left <= 0 ? '⛔ خلصت محاولتيك اليوم. تدرّب وارجع بكرة 💪' : `الاختبار إله محاولتين باليوم · ضايلك ${left === 1 ? 'محاولة وحدة' : 'محاولتين'}`}</p>
         <p className="mm-rule">{N(size)} سؤالًا مخلوطًا · انجح بـ {N(Math.ceil((size * pass) / 100))} إجابة صحيحة {lv < LEVELS.length ? `لتنتقل للمستوى ${N(lv + 1)}` : 'لتصير بطل الحساب الذهني'}{passed ? ' · اجتزته من قبل 🏆' : ''}</p>
         <div className="mm-row">
           <button type="button" className="mm-btn ghost" onClick={onBack}>الخريطة</button>
-          <button type="button" className="mm-btn" onClick={onGo}>ابدأ الاختبار 🏁</button>
+          <button type="button" className="mm-btn" disabled={left <= 0} onClick={onGo}>ابدأ الاختبار 🏁</button>
         </div>
       </div>
     </div>
@@ -218,7 +226,7 @@ function Play({ m, size, onQuit, onDone }: { m: Mode; size: number; onQuit: () =
   const [streak, setStreak] = useState(0)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
-  const log = useRef<{ a: number; b: number; op: string; s: number; given: number; ms: number; ok: boolean }[]>([])
+  const log = useRef<{ a: number; b: number; op: string; s: number; given: number; ms: number; ok: boolean; t: string }[]>([])
   const t0 = useRef(performance.now())
   const start = useRef(performance.now())
   const ended = useRef(false)
@@ -235,13 +243,14 @@ function Play({ m, size, onQuit, onDone }: { m: Mode; size: number; onQuit: () =
     setBusy(true)
     const totalMs = Math.round(performance.now() - start.current)
     void totalMs
-    try { onDone(await call<Res>(gate ? { action: 'gate', level: gate, qs: log.current } : { action: 'finish', stage: n, tier, qs: log.current })) } catch (e) { setErr(e instanceof Error ? e.message : String(e)); setBusy(false) }
+    const misses: Miss[] = log.current.filter((x) => !x.ok).map((x) => ({ t: x.t, ans: compute({ a: x.a, b: x.b, op: x.op as MQ['op'] }), given: x.given }))
+    try { onDone({ ...(await call<Res>(gate ? { action: 'gate', level: gate, qs: log.current } : { action: 'finish', stage: n, tier, qs: log.current })), misses }) } catch (e) { setErr(e instanceof Error ? e.message : String(e)); setBusy(false) }
   }, [n, tier, gate, onDone])
 
   /** انتهى وقت السؤال: يُحسب خطأً ويظهر الجواب الصحيح ثم ننتقل */
   const late = useCallback(() => {
     if (fb || ended.current) return
-    log.current.push({ a: q.a, b: q.b, op: q.op, s: q.stage, given: -1, ms: Math.round(limit), ok: false })
+    log.current.push({ a: q.a, b: q.b, op: q.op, s: q.stage, given: -1, ms: Math.round(limit), ok: false, t: show(q, N) })
     setFb({ ok: false, ans: compute(q), late: true }); setStreak(0); S.no()
     setTimeout(() => {
       setFb(null); setVal('')
@@ -258,7 +267,7 @@ function Play({ m, size, onQuit, onDone }: { m: Mode; size: number; onQuit: () =
   const submit = useCallback(() => {
     if (fb || !val) return
     const ans = compute(q), given = Number(val), ok = given === ans
-    log.current.push({ a: q.a, b: q.b, op: q.op, s: q.stage, given, ms: Math.round(performance.now() - t0.current), ok })
+    log.current.push({ a: q.a, b: q.b, op: q.op, s: q.stage, given, ms: Math.round(performance.now() - t0.current), ok, t: show(q, N) })
     setFb({ ok, ans }); setStreak((s) => (ok ? s + 1 : 0)); if (ok) S.ok(); else S.no()
     setTimeout(() => {
       setFb(null); setVal('')
@@ -316,7 +325,11 @@ function Play({ m, size, onQuit, onDone }: { m: Mode; size: number; onQuit: () =
   )
 }
 
-function Result({ m, r, next, onMap, onAgain }: { m: Mode; r: Res; next: { label: string; go: () => void } | null; onMap: () => void; onAgain: () => void }) {
+function Result({ m, r, next, onMap, onAgain, onIntro }: { m: Mode; r: Res; next: { label: string; go: () => void } | null; onMap: () => void; onAgain: () => void; onIntro: () => void }) {
+  const [reviewed, setReviewed] = useState(false)
+  const misses = r.misses ?? []
+  /** بعد الرسوب: زر الإعادة بيستنى لحظات حتى يقرأ غلطاته */
+  useEffect(() => { const id = setTimeout(() => setReviewed(true), Math.min(8000, 2000 + (r.misses?.length ?? 0) * 600)); return () => clearTimeout(id) }, [r.misses])
   useEffect(() => { if (r.passed) S.up() }, [r.passed])
   const pct = Math.round((r.correct / r.total) * 100)
   const sec = (r.avgMs / 1000).toFixed(1)
@@ -340,9 +353,18 @@ function Result({ m, r, next, onMap, onAgain }: { m: Mode; r: Res; next: { label
           <div><b>{Number(sec).toLocaleString('ar-EG')}</b><small>ثانية للسؤال</small></div>
         </div>
         <p className="mm-rule">{advice}</p>
+        {misses.length > 0 && (
+          <div className="mm-miss">
+            <b>{r.passed ? 'غلطاتك — تعلّم منها:' : '👀 راجع غلطاتك قبل ما تعيد:'}</b>
+            <ul>{misses.slice(0, 12).map((x, k) => <li key={k}><span>{x.t}{x.t.includes('؟') || x.t.length > 30 ? '' : ' ='}</span> <b>{N(x.ans)}</b>{x.given >= 0 ? <s>{N(x.given)}</s> : <small>⏰</small>}</li>)}</ul>
+          </div>
+        )}
+        {!r.passed && r.left === 0 && <p className="mm-limit">⛔ {gate ? 'خلصت محاولتيك لاختبار العبور اليوم.' : 'خلصت محاولاتك لهالدرجة اليوم.'} تدرّب على درجة ثانية، وارجع بكرة 💪</p>}
+        {!r.passed && (r.left ?? 1) > 0 && <p className="mm-limit soft">ضايلك {r.left === 1 ? 'محاولة وحدة' : `${N(r.left ?? 0)} محاولات`} اليوم{gate ? ' للاختبار' : ' بهالدرجة'}</p>}
         <div className="mm-row">
           <button type="button" className="mm-btn ghost" onClick={onMap}>الخريطة</button>
-          <button type="button" className={'mm-btn' + (next ? ' ghost' : '')} onClick={onAgain}>أعد الجولة</button>
+          {!r.passed && <button type="button" className="mm-btn ghost" onClick={onIntro}>💡 الطريقة</button>}
+          {!(!r.passed && r.left === 0) && <button type="button" className={'mm-btn' + (next ? ' ghost' : '')} disabled={!r.passed && misses.length > 0 && !reviewed} onClick={onAgain}>أعد الجولة</button>}
           {next && <button type="button" className="mm-btn" onClick={next.go}>{next.label}</button>}
         </div>
       </div>

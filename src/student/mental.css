@@ -108,3 +108,11 @@
 .mm-stars.dim{opacity:.35}
 .mm-gate{border-style:dashed;border-color:color-mix(in srgb,var(--lc) 70%,#fff)}
 .mm-gate.done{border-style:solid;background:linear-gradient(160deg,rgba(246,196,83,.22),rgba(255,255,255,.05))}
+/* الجدية: مراجعة الغلطات وحدود المحاولات */
+.mm-miss{width:100%;text-align:start;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);border-radius:16px;padding:12px 14px}
+.mm-miss ul{list-style:none;margin:8px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px}
+.mm-miss li{background:rgba(0,0,0,.18);border-radius:10px;padding:6px 10px;font-size:16px}
+.mm-miss li b{color:#7ee2a4;font-size:18px}.mm-miss li s{opacity:.6;margin-inline-start:8px;color:#ff9a8a}.mm-miss li small{margin-inline-start:6px}
+.mm-limit{margin:0;padding:10px 14px;border-radius:14px;background:rgba(255,94,58,.16);border:1px solid rgba(255,94,58,.4);font-weight:800}
+.mm-limit.soft{background:rgba(246,196,83,.12);border-color:#f6c45355;color:#ffe29a;font-weight:700}
+.mm-btn:disabled{opacity:.45;filter:grayscale(.4)}

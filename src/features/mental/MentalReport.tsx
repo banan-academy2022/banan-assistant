@@ -56,7 +56,10 @@ export function MentalReport() {
     const stage = STAGES.find((x) => openSet.includes(x.n) && !got(x.n))?.n ?? MAX_STAGE + 1
     const mastered = openSet.filter(got).length
     const onStage = ss.filter((x) => x.stage === stage)
-    const stuck = onStage.length >= 3 && onStage.slice(0, 3).every((x) => !x.passed)
+    const d0 = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Hebron' })
+    const todayFails = ss.filter((x) => !x.passed && new Date(x.created_at).toLocaleDateString('en-CA', { timeZone: 'Asia/Hebron' }) === d0)
+    // متعثّر: ٣ محاولات فاشلة ورا بعض على درجته، أو ٣ فشل اليوم بأي درجة (وقف اليوم)
+    const stuck = (onStage.length >= 3 && onStage.slice(0, 3).every((x) => !x.passed)) || [...new Set(todayFails.map((x) => x.stage))].some((sg) => todayFails.filter((x) => x.stage === sg).length >= 3)
     const last = ss[0]
     const stars = starSum(p?.stars)
     return { st, stage, mastered, open: openSet.length, gates: LEVELS.filter((lv) => gatePassed(p?.stars, lv.n)).length, stars, last, week: ss.filter((x) => +new Date(x.created_at) > weekAgo).length, stuck }
@@ -107,7 +110,7 @@ export function MentalReport() {
           <>
             {(stuck.length > 0 || idle.length > 0) && (
               <div className="mms-alerts">
-                {stuck.length > 0 && <div className="mms-alert warn">⚠️ <b>{num(stuck.length)}</b> {stuck.length === 1 ? 'طالب متعثّر' : 'طلاب متعثّرون'} على درجتهم (٣ محاولات دون إتقان): {stuck.map((x) => x.st.fullName.split(' ')[0]).join('، ')}</div>}
+                {stuck.length > 0 && <div className="mms-alert warn">⚠️ <b>{num(stuck.length)}</b> {stuck.length === 1 ? 'طالب متعثّر' : 'طلاب متعثّرون'} (٣ محاولات دون نجاح — بيوصل المعلمة تنبيه، والطالب بيوقف على الدرجة لبكرة): {stuck.map((x) => x.st.fullName.split(' ')[0]).join('، ')}</div>}
                 {idle.length > 0 && <div className="mms-alert">💤 <b>{num(idle.length)}</b> لم يتدرّبوا هذا الأسبوع</div>}
               </div>
             )}

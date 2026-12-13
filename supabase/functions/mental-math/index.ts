@@ -32,6 +32,11 @@ function openFor(classOpen: number[], st: Record<string, number>) {
   }
   return [...s].sort((a, b) => a - b)
 }
+const TITLES = ['الجمع ضمن ١٠', 'الطرح ضمن ١٠', 'تكوين العشرة', 'الطرح ضمن ٢٠', 'جمع العشرات وطرحها', 'منزلتان ± منزلة', 'منزلتان ± منزلة مع حمل', 'منزلتان ± منزلتان', 'المضاعفات والأنصاف',
+  'الضرب ٢، ٥، ١٠', 'الضرب ٣، ٤، ٦', 'الضرب ٧، ٨، ٩', 'القسمة', 'المئات والعشرات', 'ثلاث منازل ± منزلتين', 'الضرب في ١٠ و١٠٠', 'منزلتان × منزلة', 'مسائل كلامية']
+/** حدود الجدية: محاولات فاشلة بنفس الدرجة باليوم، ومحاولات اختبار العبور باليوم */
+const MAX_FAILS = 3, MAX_GATE = 2
+const localDay = (iso: string | Date) => new Date(iso).toLocaleDateString('en-CA', { timeZone: 'Asia/Hebron' })
 const OPS = ['+', '-', '×', '÷', 'ضعف', 'نصف']
 function compute(op: string, a: number, b: number) {
   switch (op) {
@@ -82,11 +87,34 @@ Deno.serve(async (req) => {
         done: Math.min(t.rounds, (ss ?? []).filter((x) => x.stage === t.stage && x.created_at >= t.created_at && x.stars >= t.min_stars).length) }))
     }
 
+    // جولات اليوم: الفاشلة لكل درجة، ومحاولات اختبار العبور لكل مستوى
+    const today = async () => {
+      const { data } = await db.from('mm_sessions').select('stage, passed, created_at').eq('student_id', sid).gte('created_at', new Date(Date.now() - 40 * 3600_000).toISOString())
+      const d0 = localDay(new Date()), fails: Record<string, number> = {}, gate: Record<string, number> = {}
+      for (const x of data ?? []) {
+        if (localDay(x.created_at) !== d0) continue
+        if (x.stage > 100) gate[String(x.stage - 100)] = (gate[String(x.stage - 100)] ?? 0) + 1
+        else if (!x.passed) fails[String(x.stage)] = (fails[String(x.stage)] ?? 0) + 1
+      }
+      return { fails, gate }
+    }
+    // تنبيه لمعلمات الرياضيات بالصف (والإدارة تشوفه بالتقرير)
+    const alertTeachers = async (title: string, body: string) => {
+      if (!st.class_id) return
+      const { data: subs } = await db.from('subjects').select('id, name')
+      const math = (subs ?? []).filter((x) => /رياض|حساب/.test(x.name)).map((x) => x.id)
+      if (!math.length) return
+      const { data: ta } = await db.from('teaching_assignments').select('teacher_id').eq('class_id', st.class_id).in('subject_id', math).is('end_date', null)
+      const ids = [...new Set((ta ?? []).map((x) => x.teacher_id))]
+      if (ids.length) await db.from('alerts').insert(ids.map((t) => ({ target_user: t, kind: 'warn', title, body })))
+    }
+    const studentName = async () => (await db.from('students').select('full_name').eq('id', sid).single()).data?.full_name ?? 'طالب'
+
     if (b.action === 'get') {
       const p = await load()
       const { data: recent } = await db.from('mm_sessions').select('stage, correct, total, avg_ms, passed, stars, created_at').eq('student_id', sid).order('created_at', { ascending: false }).limit(5)
       const cfg = await classCfg()
-      return json({ stage: p.stage, stars: p.stars, open: openFor(cfg.open, p.stars as Record<string, number>), size: cfg.size, pass: cfg.pass, tasks: await tasksOf(), recent: recent ?? [] })
+      return json({ stage: p.stage, stars: p.stars, open: openFor(cfg.open, p.stars as Record<string, number>), size: cfg.size, pass: cfg.pass, tasks: await tasksOf(), recent: recent ?? [], today: await today(), maxFails: MAX_FAILS, maxGate: MAX_GATE })
     }
 
     // تصحيح جولة: كل إجابة نعيد حسابها، والإجابة بعد انتهاء وقت سؤالها (مع هامش ثانية ونصف) تُحسب خطأ
@@ -113,17 +141,23 @@ Deno.serve(async (req) => {
       const cfg = await classCfg()
       if (!openFor(cfg.open, st0).includes(stage) && !(await tasksOf()).some((t) => t.stage === stage)) throw new UserError('هذه الدرجة مقفلة.')
       if (tier > starOf(st0, stage) + 1) throw new UserError('خذ النجمة السابقة أولًا.')
+      const t0 = await today()
+      if ((t0.fails[String(stage)] ?? 0) >= MAX_FAILS) throw new UserError('حاولت ٣ مرات اليوم بهالدرجة. راجع الطريقة الذكية، وارجع بكرة بتركيز 💪')
       const g = grade(b.qs, tier, (n) => n >= 1 && n <= stage, stage)
       if (g.total < Math.min(10, cfg.size)) throw new UserError('الجولة غير مكتملة.')
       const passed = g.correct / g.total >= cfg.pass / 100
       const stars = passed ? tier : 0
       await db.from('mm_sessions').insert({ student_id: sid, stage, correct: g.correct, total: g.total, avg_ms: g.avg, passed, stars })
+      const fails = (t0.fails[String(stage)] ?? 0) + (passed ? 0 : 1)
+      if (!passed && fails === MAX_FAILS) {
+        await alertTeachers('🧠 طالب متعثّر بالحساب الذهني', `${await studentName()} ما نجح ${MAX_FAILS} مرات اليوم بالدرجة ${stage} (${TITLES[stage - 1]})${tier > 1 ? ` بمستوى ${'⭐'.repeat(tier)}` : ''}. آخر دقة ${Math.round((g.correct / g.total) * 100)}٪. ممكن يحتاج شرح قصير.`).catch(() => {})
+      }
       const st2 = { ...st0 }
       if (stars > starOf(st2, stage)) st2[String(stage)] = stars
       // stage = أعلى درجة نجح فيها + ١ (للتقارير)
       const next = passed ? Math.max(p.stage, Math.min(MAX + 1, stage + 1)) : p.stage
       await db.from('mm_progress').upsert({ student_id: sid, stage: next, stars: st2, updated_at: new Date().toISOString() })
-      return json({ correct: g.correct, total: g.total, avgMs: g.avg, passed, stars, tier, stage: next, up: passed && stars > starOf(st0, stage), best: st2 })
+      return json({ correct: g.correct, total: g.total, avgMs: g.avg, passed, stars, tier, stage: next, up: passed && stars > starOf(st0, stage), best: st2, left: passed ? null : Math.max(0, MAX_FAILS - fails) })
     }
 
     // اختبار العبور: مخلوط من كل درجات المستوى، يُفتح بعد ⭐⭐⭐ في كل درجاته، والنجاح يفتح المستوى التالي
@@ -133,6 +167,8 @@ Deno.serve(async (req) => {
       const lv = Math.round(Number(b.level))
       if (!(lv >= 1 && lv <= LEVELS)) throw new UserError('مستوى غير معروف.')
       if (!gateReady(st0, lv)) throw new UserError('اختبار العبور يُفتح بعد ⭐⭐⭐ في كل درجات المستوى.')
+      const t0 = await today()
+      if ((t0.gate[String(lv)] ?? 0) >= MAX_GATE) throw new UserError('اختبار العبور محاولتين باليوم. تدرّب اليوم وارجع بكرة 💪')
       const cfg = await classCfg()
       const g = grade(b.qs, 0, (n) => LEVEL_OF[n - 1] === lv)
       if (g.total < Math.min(10, cfg.size)) throw new UserError('الاختبار غير مكتمل.')
@@ -140,8 +176,10 @@ Deno.serve(async (req) => {
       await db.from('mm_sessions').insert({ student_id: sid, stage: 100 + lv, correct: g.correct, total: g.total, avg_ms: g.avg, passed, stars: passed ? 3 : 0 })
       const st2 = { ...st0 }
       if (passed) st2['g' + lv] = 1
+      const tries = (t0.gate[String(lv)] ?? 0) + 1
+      if (!passed && tries === MAX_GATE) await alertTeachers('🏁 اختبار عبور الحساب الذهني', `${await studentName()} ما نجح باختبار عبور المستوى ${lv} مرتين اليوم. آخر دقة ${Math.round((g.correct / g.total) * 100)}٪.`).catch(() => {})
       await db.from('mm_progress').upsert({ student_id: sid, stage: p.stage, stars: st2, updated_at: new Date().toISOString() })
-      return json({ correct: g.correct, total: g.total, avgMs: g.avg, passed, stars: passed ? 3 : 0, gate: lv, stage: p.stage, up: passed && !st0['g' + lv], best: st2 })
+      return json({ correct: g.correct, total: g.total, avgMs: g.avg, passed, stars: passed ? 3 : 0, gate: lv, stage: p.stage, up: passed && !st0['g' + lv], best: st2, left: passed ? null : Math.max(0, MAX_GATE - tries) })
     }
     throw new UserError('طلب غير معروف.')
   } catch (e) {
