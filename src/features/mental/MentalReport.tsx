@@ -5,7 +5,7 @@ import { Dialog, EmptyState, LoadingState, Notice, SelectField } from '../../com
 import { formatLongDate, num } from '../../lib/dates'
 import { supabase } from '../../lib/supabase'
 import { loadAcademic, useLoader, useToast } from '../../pages/admin/shared'
-import { LEVELS, MAX_STAGE, STAGES, stageOf } from './stages'
+import { LEVELS, MAX_STAGE, STAGES, gatePassed, openFor, stageOf, starSum, stagesOf } from './stages'
 import './mental-staff.css'
 
 interface Prog { student_id: number; stage: number; stars: Record<string, number>; updated_at: string }
@@ -50,15 +50,16 @@ export function MentalReport() {
   const info = studs.map((st) => {
     const p = rows?.p.find((x) => x.student_id === st.id)
     const ss = (rows?.s ?? []).filter((x) => x.student_id === st.id)
-    const got = (n: number) => (p?.stars?.[String(n)] ?? 0) > 0
-    const openSet = saved
+    // أتقن = ⭐⭐⭐ (المستويات الثلاثة للوقت)، والمفتوح يشمل ما فتحه الطالب بنجومه واختبارات العبور
+    const got = (n: number) => (p?.stars?.[String(n)] ?? 0) >= 3
+    const openSet = openFor(saved, p?.stars)
     const stage = STAGES.find((x) => openSet.includes(x.n) && !got(x.n))?.n ?? MAX_STAGE + 1
     const mastered = openSet.filter(got).length
     const onStage = ss.filter((x) => x.stage === stage)
     const stuck = onStage.length >= 3 && onStage.slice(0, 3).every((x) => !x.passed)
     const last = ss[0]
-    const stars = Object.values(p?.stars ?? {}).reduce((a, b) => a + b, 0)
-    return { st, stage, mastered, stars, last, week: ss.filter((x) => +new Date(x.created_at) > weekAgo).length, stuck }
+    const stars = starSum(p?.stars)
+    return { st, stage, mastered, open: openSet.length, gates: LEVELS.filter((lv) => gatePassed(p?.stars, lv.n)).length, stars, last, week: ss.filter((x) => +new Date(x.created_at) > weekAgo).length, stuck }
   }).sort((a, b) => b.stage - a.stage || b.stars - a.stars)
   const stuck = info.filter((x) => x.stuck)
   const toggle = (n: number) => setOpen((o) => { const x = o ?? []; return x.includes(n) ? x.filter((y) => y !== n) : [...x, n].sort((a, b) => a - b) })
@@ -97,7 +98,7 @@ export function MentalReport() {
   const idle = info.filter((x) => x.week === 0)
   return (
     <>
-      <Notice tone="info" icon={Brain}>سلّم من {num(MAX_STAGE)} درجة: من الجمع ضمن ١٠ حتى ضرب منزلتين في منزلة والمسائل الذهنية. أنتم تفتحون الدرجات لكل صف تدريجيًا، والطالب يتقن الدرجة بـ ٩٠٪ دقة وسرعة معقولة.</Notice>
+      <Notice tone="info" icon={Brain}>سلّم من {num(MAX_STAGE)} درجة: من الجمع ضمن ١٠ حتى ضرب منزلتين في منزلة والمسائل الذهنية. لكل درجة ٣ نجوم بوقت يقلّ: ⭐ تعلّم ← ⭐⭐ إتقان ← ⭐⭐⭐ طلاقة (مثلًا ١٠ ← ٦ ← ٤ ثوانٍ للسؤال). ⭐⭐⭐ تفتح الدرجة التالية تلقائيًا، وبآخر كل مستوى «اختبار عبور» مخلوط، والنجاح فيه يفتح المستوى التالي. وتقدرون تفتحون درجات زيادة للصف من هون.</Notice>
       <div className="chips" style={{ margin: '12px 0' }}>
         {classes.map((c) => <button key={c.id} type="button" className="mg-cat" aria-selected={classId === c.id} onClick={() => setClassId(c.id)}>{c.name}</button>)}
       </div>
@@ -183,16 +184,16 @@ export function MentalReport() {
               <div style={{ ['--lc' as string]: '#e9a92b' }}><span>🌟</span><b>{num(info.filter((x) => x.stage > MAX_STAGE).length)}</b><small>أتقنوا كل المفتوح</small></div>
             </div>
             <div className="mms-table">
-              <div className="mms-h"><span>الطالب</span><span>يتدرّب على</span><span>أتقن من المفتوح</span><span>⭐</span><span>آخر جولة</span></div>
-              {info.map(({ st, stage, mastered, stars, last, week, stuck: sk }) => {
+              <div className="mms-h"><span>الطالب</span><span>يتدرّب على</span><span>⭐⭐⭐ من المفتوح</span><span>⭐</span><span>آخر جولة</span></div>
+              {info.map(({ st, stage, mastered, open: nOpen, gates, stars, last, week, stuck: sk }) => {
                 const s = stageOf(Math.min(stage, MAX_STAGE)), lv = LEVELS[s.level - 1]
                 return (
                   <div key={st.id} className={'mms-r' + (sk ? ' stuck' : '')} role="button" tabIndex={0} onClick={() => setWho(st.id)} onKeyDown={(e) => e.key === 'Enter' && setWho(st.id)}>
                     <span><b>{st.fullName}</b>{week > 0 && <small>{num(week)} جولات هذا الأسبوع</small>}</span>
                     <span>{stage > MAX_STAGE ? '🌟 أتقن كل المفتوح' : <><i className="mms-badge" style={{ background: lv.color }}>{num(stage)}</i> {s.title}</>}</span>
-                    <span className="mms-prog"><span className="mms-bar"><i style={{ width: `${(mastered / Math.max(1, saved.length)) * 100}%`, background: lv.color }} /></span><small>{num(mastered)} / {num(saved.length)}</small></span>
-                    <span>{num(stars)}</span>
-                    <span>{last ? <>{num(Math.round((last.correct / last.total) * 100))}٪ · {(last.avg_ms / 1000).toFixed(1)} ث<small>{formatLongDate(new Date(last.created_at))}</small></> : <small className="muted">لم يبدأ</small>}</span>
+                    <span className="mms-prog"><span className="mms-bar"><i style={{ width: `${(mastered / Math.max(1, nOpen)) * 100}%`, background: lv.color }} /></span><small>{num(mastered)} / {num(nOpen)}</small></span>
+                    <span>{num(stars)}{gates > 0 && <small title="اختبارات عبور ناجحة">🏆 {num(gates)}</small>}</span>
+                    <span>{last ? <>{last.stage > 100 ? '🏁 ' : ''}{num(Math.round((last.correct / last.total) * 100))}٪ · {(last.avg_ms / 1000).toFixed(1)} ث<small>{formatLongDate(new Date(last.created_at))}</small></> : <small className="muted">لم يبدأ</small>}</span>
                   </div>
                 )
               })}
@@ -203,15 +204,25 @@ export function MentalReport() {
         const p = rows?.p.find((x) => x.student_id === who)
         return (
           <Dialog open title={nameOf(who)} onClose={() => setWho(null)}>
-            <p className="muted" style={{ marginTop: 0 }}>نجوم كل درجة. «أعد الدرجة» تمسح إتقانها فيتدرّب عليها الطالب من جديد.</p>
+            <p className="muted" style={{ marginTop: 0 }}>كل نجمة مستوى وقت: ⭐ تعلّم ← ⭐⭐ إتقان ← ⭐⭐⭐ طلاقة. «أعد الدرجة» تمسح نجومها فيتدرّب عليها الطالب من جديد.</p>
             <div className="mms-stu">
-              {STAGES.map((x) => {
+              {LEVELS.flatMap((lv) => [...stagesOf(lv.n), { n: -lv.n, level: lv.n, title: '🏁 اختبار العبور' } as unknown as typeof STAGES[number]]).map((x) => {
+                if (x.n < 0) {
+                  const ok = gatePassed(p?.stars, -x.n), tries = (rows?.s ?? []).filter((r) => r.student_id === who && r.stage === 100 - x.n)
+                  return (
+                    <div key={x.n} className={ok ? 'got' : ''}>
+                      <span className="mms-badge" style={{ background: LEVELS[x.level - 1].color }}>🏁</span>
+                      <span>اختبار عبور المستوى {num(x.level)}</span>
+                      <span className="mms-st">{ok ? 'ناجح 🏆' : tries.length ? `${num(tries.length)} محاولات` : '—'}</span>
+                    </div>
+                  )
+                }
                 const n = p?.stars?.[String(x.n)] ?? 0
                 return (
                   <div key={x.n} className={n ? 'got' : ''}>
                     <span className="mms-badge" style={{ background: LEVELS[x.level - 1].color }}>{num(x.n)}</span>
                     <span>{x.title}</span>
-                    <span className="mms-st">{n ? '★'.repeat(n) + '☆'.repeat(3 - n) : saved.includes(x.n) ? 'مفتوحة' : '—'}</span>
+                    <span className="mms-st">{n ? '★'.repeat(n) + '☆'.repeat(3 - n) : openFor(saved, p?.stars).includes(x.n) ? 'مفتوحة' : '—'}</span>
                     {n > 0 && <button type="button" className="btn btn-ghost btn-sm" onClick={() => reset(who, x.n)}>↺ أعد الدرجة</button>}
                   </div>
                 )

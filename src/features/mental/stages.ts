@@ -148,7 +148,58 @@ export function show(x: MQ, N: (n: number) => string) {
   return `${N(x.a)} ${x.op === '-' ? '−' : x.op} ${N(x.b)}`
 }
 
-/** النجوم والنجاح — نفس القاعدة في دالة الخادم */
+/**
+ * ثلاث نجوم = ثلاثة مستويات وقت لكل درجة: ⭐ تعلّم ← ⭐⭐ إتقان ← ⭐⭐⭐ طلاقة.
+ * وقت السؤال = الهدف × المعامل (الدرجة الأولى: ١٠ ← ٦ ← ٤ ثوانٍ). النجمة تُؤخذ بنسبة الإتقان (٩٠٪) ضمن وقتها.
+ * نفس الأرقام في دالة الخادم mental-math.
+ */
+/** ثوانٍ للسؤال لكل درجة: [⭐ تعلّم، ⭐⭐ إتقان، ⭐⭐⭐ طلاقة] — تراعي التفكير + كتابة الجواب بالتابلت (رقم/رقمان/ثلاثة) + القراءة في المسائل الكلامية */
+export const TIER_SECS: Record<number, [number, number, number]> = {
+  1: [10, 6, 4], 2: [10, 6, 4], 3: [12, 7, 5], 4: [12, 8, 5],
+  5: [10, 6, 4], 6: [10, 7, 5], 7: [15, 10, 7], 8: [20, 13, 9], 9: [15, 10, 7],
+  10: [10, 6, 4], 11: [12, 7, 5], 12: [12, 8, 5], 13: [12, 8, 5],
+  14: [12, 8, 6], 15: [25, 16, 10], 16: [10, 7, 5], 17: [25, 16, 10], 18: [40, 25, 15],
+}
+export const TIER_NAME = ['تعلّم', 'إتقان', 'طلاقة'] as const
+/** وقت السؤال: tier ١–٣، و٠ = اختبار العبور (بين الإتقان والطلاقة، لأن خلط الأنواع يحتاج لحظة تفكير إضافية) */
+export const qSecs = (stage: number, tier: number) => { const t = TIER_SECS[stage] ?? [10, 6, 4]; return tier >= 1 && tier <= 3 ? t[tier - 1] : Math.round((t[1] + t[2]) / 2) }
+export const gateKey = (lv: number) => 'g' + lv
+export const stagesOf = (lv: number) => STAGES.filter((s) => s.level === lv)
+/** نجوم الدرجات فقط (بدون مفاتيح اختبارات العبور) */
+export const starOf = (stars: Record<string, number> | undefined, n: number) => stars?.[String(n)] ?? 0
+export const starSum = (stars: Record<string, number> | undefined) => Object.entries(stars ?? {}).filter(([k]) => /^\d+$/.test(k)).reduce((a, [, v]) => a + v, 0)
+export const gateReady = (stars: Record<string, number> | undefined, lv: number) => stagesOf(lv).every((s) => starOf(stars, s.n) >= 3)
+export const gatePassed = (stars: Record<string, number> | undefined, lv: number) => (stars?.[gateKey(lv)] ?? 0) > 0
+
+/**
+ * الدرجات المفتوحة لطالب: ما فتحته المعلمة للصف، وفوقه تلقائيًا:
+ * ⭐⭐⭐ في درجة تفتح التي بعدها في نفس المستوى، والنجاح في اختبار العبور يفتح أول درجة في المستوى التالي.
+ * نفس المنطق في دالة الخادم.
+ */
+export function openFor(classOpen: number[], stars: Record<string, number> | undefined): number[] {
+  const s = new Set(classOpen)
+  s.add(1)
+  for (const lv of LEVELS) {
+    const ns = stagesOf(lv.n).map((x) => x.n)
+    if (lv.n > 1 && gatePassed(stars, lv.n - 1)) s.add(ns[0])
+    for (let k = 1; k < ns.length; k++) if (s.has(ns[k - 1]) && starOf(stars, ns[k - 1]) >= 3) s.add(ns[k])
+  }
+  return [...s].sort((a, b) => a - b)
+}
+
+/** جولة اختبار العبور: أسئلة موزّعة بالتساوي على كل درجات المستوى، مخلوطة */
+export function makeGate(lv: number, size = ROUND): MQ[] {
+  const ss = stagesOf(lv), out: MQ[] = [], seen = new Set<string>()
+  for (let k = 0, tries = 0; out.length < size && tries < 600; tries++) {
+    const x = ss[k % ss.length].gen(), key = `${x.a}${x.op}${x.b}${x.text ?? ''}`
+    if (seen.has(key)) continue
+    seen.add(key); out.push(x); k++
+  }
+  for (let i = out.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [out[i], out[j]] = [out[j], out[i]] }
+  return out
+}
+
+/** النجوم والنجاح (القاعدة القديمة — محفوظة للتوافق) */
 export function judge(stage: number, correct: number, total: number, avgMs: number) {
   const t = stageOf(stage).target * 1000
   const passed = total > 0 && correct / total >= 0.9 && avgMs <= t * 2.5

@@ -3,14 +3,17 @@
  * الدرجات المفتوحة يختارها المعلم لكل صف تدريجيًا. لكل درجة: بطاقة استراتيجية ← جولة ٢٠ سؤالًا ← نجوم؛ الإتقان = ٩٠٪ وسرعة معقولة.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { LEVELS, MAX_STAGE, ROUND, STAGES, compute, makeRound, show, stageOf } from '../features/mental/stages'
+import { LEVELS, MAX_STAGE, ROUND, STAGES, TIER_NAME, compute, gatePassed, gateReady, makeGate, makeRound, qSecs, show, stageOf, starOf, starSum, stagesOf } from '../features/mental/stages'
 import type { MQ } from '../features/mental/stages'
 import { N, sb, tone } from './core'
 import './mental.css'
 
 interface Task { id: number; stage: number; rounds: number; minStars: number; dueAt: string | null; note: string | null; done: number }
 interface Prog { stage: number; stars: Record<string, number>; open: number[]; size: number; pass: number; tasks: Task[] }
-interface Res { correct: number; total: number; avgMs: number; passed: boolean; stars: number; stage: number; up: boolean; totalMs?: number; limitMs?: number }
+interface Res { correct: number; total: number; avgMs: number; passed: boolean; stars: number; stage: number; up: boolean; tier?: number; gate?: number; best?: Record<string, number> }
+/** جولة على درجة بمستوى وقت (نجمة ١–٣)، أو اختبار عبور لمستوى */
+type Mode = { n: number; tier: number } | { gate: number }
+const isGate = (m: Mode): m is { gate: number } => 'gate' in m
 
 async function call<T>(body: Record<string, unknown>): Promise<T> {
   if (!sb) throw new Error('الموقع غير متصل.')
@@ -31,26 +34,47 @@ const S = {
   up: () => [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, 0.32, i * 0.11)),
 }
 const stars = (n: number) => '★'.repeat(n) + '☆'.repeat(3 - n)
+const lvColor = (lv: number) => LEVELS[lv - 1].color
 
 export function MentalMath({ onExit }: { onExit: () => void }) {
   const [p, setP] = useState<Prog | null>(null)
   const [err, setErr] = useState('')
-  const [view, setView] = useState<{ k: 'map' } | { k: 'intro'; n: number } | { k: 'play'; n: number } | { k: 'res'; n: number; r: Res }>({ k: 'map' })
+  const [view, setView] = useState<{ k: 'map' } | { k: 'intro'; n: number } | { k: 'gate'; lv: number } | { k: 'play'; m: Mode } | { k: 'res'; m: Mode; r: Res }>({ k: 'map' })
   const load = useCallback(() => call<Prog>({ action: 'get' }).then(setP).catch((e) => setErr(e.message)), [])
   useEffect(() => { load() }, [load])
 
   const size = p?.size ?? ROUND, pass = p?.pass ?? 90
-  if (view.k === 'intro') return <Intro n={view.n} size={size} pass={pass} onBack={() => setView({ k: 'map' })} onGo={() => setView({ k: 'play', n: view.n })} />
-  if (view.k === 'play') return <Play n={view.n} size={size} onQuit={() => setView({ k: 'map' })} onDone={(r) => { setView({ k: 'res', n: view.n, r }); load() }} />
+  const st = p?.stars ?? {}
   const open = new Set(p?.open ?? [1])
-  const got = (n: number) => (p?.stars[String(n)] ?? 0) > 0
-  /** الدرجة المقترحة: أول درجة مفتوحة لم تُتقن بعد */
-  const nextOf = (after = 0) => STAGES.find((s) => s.n > after && open.has(s.n) && !got(s.n))?.n ?? null
-  if (view.k === 'res') { const nx = nextOf(view.n); return <Result n={view.n} r={view.r} next={view.r.passed ? nx : null} onMap={() => setView({ k: 'map' })} onAgain={() => setView({ k: 'play', n: view.n })} onNext={() => nx && setView({ k: 'intro', n: nx })} /> }
+  const full = (n: number) => starOf(st, n) >= 3
+  /** الدرجة المقترحة: أول درجة مفتوحة لم تكتمل نجومها الثلاث */
+  const nextOf = (after = 0) => STAGES.find((s) => s.n > after && open.has(s.n) && !full(s.n))?.n ?? null
+  /** اختبار عبور جاهز ولم يُجتز بعد */
+  const gateDue = LEVELS.find((lv) => gateReady(st, lv.n) && !gatePassed(st, lv.n))?.n ?? null
+
+  if (view.k === 'intro') return <Intro n={view.n} have={starOf(st, view.n)} size={size} pass={pass} onBack={() => setView({ k: 'map' })} onGo={(tier) => setView({ k: 'play', m: { n: view.n, tier } })} />
+  if (view.k === 'gate') return <GateIntro lv={view.lv} passed={gatePassed(st, view.lv)} size={size} pass={pass} onBack={() => setView({ k: 'map' })} onGo={() => setView({ k: 'play', m: { gate: view.lv } })} />
+  if (view.k === 'play') return <Play m={view.m} size={size} onQuit={() => setView({ k: 'map' })} onDone={(r) => { setView({ k: 'res', m: view.m, r }); load() }} />
+  if (view.k === 'res') {
+    const { m, r } = view
+    const best = r.best ?? st
+    let next: { label: string; go: () => void } | null = null
+    if (isGate(m)) {
+      const first = m.gate < LEVELS.length ? stagesOf(m.gate + 1)[0] : null
+      if (r.passed && first) next = { label: `المستوى ${N(m.gate + 1)} ←`, go: () => setView({ k: 'intro', n: first.n }) }
+    } else if (r.passed) {
+      const have = Math.max(r.stars, best[String(m.n)] ?? 0)
+      const lv = stageOf(m.n).level
+      if (have < 3) next = { label: `${'⭐'.repeat(have + 1)} ${TIER_NAME[have]} ←`, go: () => setView({ k: 'play', m: { n: m.n, tier: have + 1 } }) }
+      else if (gateReady(best, lv) && !gatePassed(best, lv)) next = { label: '🏁 اختبار العبور ←', go: () => setView({ k: 'gate', lv }) }
+      else { const nx = nextOf(m.n); if (nx) next = { label: `الدرجة ${N(nx)} ←`, go: () => setView({ k: 'intro', n: nx }) } }
+    }
+    return <Result m={m} r={r} next={next} onMap={() => setView({ k: 'map' })} onAgain={() => setView({ k: 'play', m })} />
+  }
 
   const cur = nextOf()
-  const total = Object.values(p?.stars ?? {}).reduce((a, b) => a + b, 0)
-  const done = STAGES.filter((s) => got(s.n)).length
+  const total = starSum(st)
+  const done = STAGES.filter((s) => full(s.n)).length
   return (
     <div className="mm">
       <header className="mm-top">
@@ -64,8 +88,10 @@ export function MentalMath({ onExit }: { onExit: () => void }) {
           <section className="mm-hero">
             <div className="mm-ring" style={{ ['--p' as string]: `${(done / MAX_STAGE) * 360}deg` }}><b>{N(done)}</b><small>من {N(MAX_STAGE)}</small></div>
             <div>
-              {cur == null ? <><h1>{done >= MAX_STAGE ? 'بطل الحساب الذهني 🏆' : 'أتقنت كل الدرجات المفتوحة 🌟'}</h1><p>{done >= MAX_STAGE ? 'حسّن نجومك في أي درجة.' : 'انتظر معلمتك لتفتح الدرجة التالية، وحسّن نجومك الآن.'}</p></>
-                : <><h1>الدرجة {N(cur)}: {stageOf(cur).title}</h1><p>أتقنها بـ ٩٠٪ دقة لتأخذ نجومها</p>
+              {gateDue != null ? <><h1>🏁 اختبار عبور المستوى {N(gateDue)} جاهز!</h1><p>جمعت كل النجوم. انجح فيه وانتقل للمستوى التالي</p>
+                <button type="button" className="mm-go" onClick={() => setView({ k: 'gate', lv: gateDue })}>ادخل الاختبار ←</button></>
+                : cur == null ? <><h1>{done >= MAX_STAGE ? 'بطل الحساب الذهني 🏆' : 'أكملت كل الدرجات المفتوحة 🌟'}</h1><p>{done >= MAX_STAGE ? 'حسّن سرعتك في أي درجة.' : 'انتظر معلمتك لتفتح الدرجة التالية.'}</p></>
+                : <><h1>الدرجة {N(cur)}: {stageOf(cur).title}</h1><p>النجمة التالية: {'⭐'.repeat(starOf(st, cur) + 1)} {TIER_NAME[starOf(st, cur)]} · {N(qSecs(cur, starOf(st, cur) + 1))} ثوانٍ للسؤال</p>
                   <button type="button" className="mm-go" onClick={() => setView({ k: 'intro', n: cur })}>ابدأ الآن ←</button></>}
             </div>
           </section>
@@ -88,35 +114,46 @@ export function MentalMath({ onExit }: { onExit: () => void }) {
               })}
             </section>
           )}
-          {LEVELS.map((lv) => (
-            <section key={lv.n} className="mm-level" style={{ ['--lc' as string]: lv.color }}>
-              <h2><span>{lv.icon}</span> المستوى {N(lv.n)}: {lv.title}</h2>
-              <div className="mm-path">
-                {STAGES.filter((s) => s.level === lv.n).map((s) => {
-                  const st = p.stars[String(s.n)] ?? 0
-                  const state = !open.has(s.n) ? 'lock' : got(s.n) ? 'done' : s.n === cur ? 'cur' : 'open'
-                  return (
-                    <button key={s.n} type="button" className={'mm-node ' + state} disabled={state === 'lock'} onClick={() => setView({ k: 'intro', n: s.n })}>
-                      <span className="mm-dot">{state === 'lock' ? '🔒' : N(s.n)}</span>
-                      <b>{s.title}</b>
-                      <small>{s.example}</small>
-                      {state === 'done' && <i className="mm-stars">{stars(st)}</i>}
-                      {state === 'cur' && <i className="mm-now">أنت هنا</i>}
-                      {state === 'lock' && <i className="mm-soon">تفتحها المعلمة</i>}
-                    </button>
-                  )
-                })}
-              </div>
-            </section>
-          ))}
+          {LEVELS.map((lv) => {
+            const ready = gateReady(st, lv.n), passed = gatePassed(st, lv.n)
+            const left = stagesOf(lv.n).reduce((a, s) => a + Math.max(0, 3 - starOf(st, s.n)), 0)
+            return (
+              <section key={lv.n} className="mm-level" style={{ ['--lc' as string]: lv.color }}>
+                <h2><span>{lv.icon}</span> المستوى {N(lv.n)}: {lv.title}</h2>
+                <div className="mm-path">
+                  {stagesOf(lv.n).map((s) => {
+                    const n = starOf(st, s.n)
+                    const state = !open.has(s.n) ? 'lock' : n >= 3 ? 'done' : s.n === cur && gateDue == null ? 'cur' : 'open'
+                    return (
+                      <button key={s.n} type="button" className={'mm-node ' + state} disabled={state === 'lock'} onClick={() => setView({ k: 'intro', n: s.n })}>
+                        <span className="mm-dot">{state === 'lock' ? '🔒' : N(s.n)}</span>
+                        <b>{s.title}</b>
+                        <small>{s.example}</small>
+                        {state !== 'lock' && <i className={'mm-stars' + (n ? '' : ' dim')}>{stars(n)}</i>}
+                        {state === 'cur' && <i className="mm-now">أنت هنا</i>}
+                        {state === 'lock' && <i className="mm-soon">تفتح بعد ⭐⭐⭐ في السابقة</i>}
+                      </button>
+                    )
+                  })}
+                  <button type="button" className={'mm-node mm-gate' + (passed ? ' done' : ready ? ' cur' : ' lock')} disabled={!ready && !passed} onClick={() => setView({ k: 'gate', lv: lv.n })}>
+                    <span className="mm-dot">{passed ? '🏆' : ready ? '🏁' : '🔒'}</span>
+                    <b>اختبار العبور</b>
+                    <small>مخلوط من كل درجات المستوى</small>
+                    {passed ? <i className="mm-stars">ناجح ✓</i> : ready ? <i className="mm-now">جاهز!</i> : <i className="mm-soon">باقي {N(left)} نجمة</i>}
+                  </button>
+                </div>
+              </section>
+            )
+          })}
         </main>
       )}
     </div>
   )
 }
 
-function Intro({ n, size, pass, onBack, onGo }: { n: number; size: number; pass: number; onBack: () => void; onGo: () => void }) {
+function Intro({ n, have, size, pass, onBack, onGo }: { n: number; have: number; size: number; pass: number; onBack: () => void; onGo: (tier: number) => void }) {
   const s = stageOf(n), lv = LEVELS[s.level - 1]
+  const [tier, setTier] = useState(Math.min(3, have + 1))
   return (
     <div className="mm mm-center" style={{ ['--lc' as string]: lv.color }}>
       <div className="mm-card">
@@ -126,50 +163,85 @@ function Intro({ n, size, pass, onBack, onGo }: { n: number; size: number; pass:
           <b>💡 {s.tip.title}</b>
           <ol>{s.tip.lines.map((l, i) => <li key={i} style={{ animationDelay: `${0.25 + i * 0.35}s` }}>{l}</li>)}</ol>
         </div>
-        <p className="mm-rule">{N(size)} سؤالًا · احسب في رأسك واكتب الجواب · أتقنها بـ {N(Math.ceil((size * pass) / 100))} إجابة صحيحة</p>
+        <div className="mm-tiers">
+          {[1, 2, 3].map((t) => {
+            const got = have >= t, lock = t > have + 1
+            return (
+              <button key={t} type="button" disabled={lock} className={'mm-tier' + (tier === t ? ' on' : '') + (got ? ' got' : '') + (lock ? ' lock' : '')} onClick={() => setTier(t)}>
+                <b>{lock ? '🔒' : '⭐'.repeat(t)}</b>
+                <span>{TIER_NAME[t - 1]}</span>
+                <small>{N(qSecs(n, t))} ث للسؤال</small>
+                {got && <i>✓</i>}
+              </button>
+            )
+          })}
+        </div>
+        <p className="mm-rule">{N(size)} سؤالًا · كل سؤال {N(qSecs(n, tier))} ثوانٍ · النجمة بـ {N(Math.ceil((size * pass) / 100))} إجابة صحيحة</p>
         <div className="mm-row">
           <button type="button" className="mm-btn ghost" onClick={onBack}>الخريطة</button>
-          <button type="button" className="mm-btn" onClick={onGo}>ابدأ الجولة ⚡</button>
+          <button type="button" className="mm-btn" onClick={() => onGo(tier)}>ابدأ {'⭐'.repeat(tier)} ⚡</button>
         </div>
       </div>
     </div>
   )
 }
 
-function Play({ n, size, onQuit, onDone }: { n: number; size: number; onQuit: () => void; onDone: (r: Res) => void }) {
-  const [qs] = useState<MQ[]>(() => makeRound(n, size))
+function GateIntro({ lv, passed, size, pass, onBack, onGo }: { lv: number; passed: boolean; size: number; pass: number; onBack: () => void; onGo: () => void }) {
+  const L = LEVELS[lv - 1], ss = stagesOf(lv)
+  return (
+    <div className="mm mm-center" style={{ ['--lc' as string]: L.color }}>
+      <div className="mm-card">
+        <span className="mm-tag">🏁 اختبار عبور المستوى {N(lv)}</span>
+        <h1>{L.icon} {L.title}</h1>
+        <div className="mm-tip">
+          <b>أسئلة مخلوطة من كل الدرجات</b>
+          <ol>{ss.map((s, i) => <li key={s.n} style={{ animationDelay: `${0.2 + i * 0.15}s` }}>{s.title} <small>({N(qSecs(s.n, 0))} ث)</small></li>)}</ol>
+        </div>
+        <p className="mm-rule">{N(size)} سؤالًا مخلوطًا · انجح بـ {N(Math.ceil((size * pass) / 100))} إجابة صحيحة {lv < LEVELS.length ? `لتنتقل للمستوى ${N(lv + 1)}` : 'لتصير بطل الحساب الذهني'}{passed ? ' · اجتزته من قبل 🏆' : ''}</p>
+        <div className="mm-row">
+          <button type="button" className="mm-btn ghost" onClick={onBack}>الخريطة</button>
+          <button type="button" className="mm-btn" onClick={onGo}>ابدأ الاختبار 🏁</button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function Play({ m, size, onQuit, onDone }: { m: Mode; size: number; onQuit: () => void; onDone: (r: Res) => void }) {
+  const gate = isGate(m) ? m.gate : 0
+  const n = isGate(m) ? stagesOf(m.gate)[0].n : m.n
+  const tier = isGate(m) ? 0 : m.tier
+  const [qs] = useState<MQ[]>(() => (gate ? makeGate(gate, size) : makeRound(n, size)))
   const [i, setI] = useState(0)
   const [val, setVal] = useState('')
   const [fb, setFb] = useState<null | { ok: boolean; ans: number; late?: boolean }>(null)
   const [streak, setStreak] = useState(0)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
-  const log = useRef<{ a: number; b: number; op: string; given: number; ms: number; ok: boolean }[]>([])
+  const log = useRef<{ a: number; b: number; op: string; s: number; given: number; ms: number; ok: boolean }[]>([])
   const t0 = useRef(performance.now())
   const start = useRef(performance.now())
   const ended = useRef(false)
   const [, tick] = useState(0)
   useEffect(() => { const id = setInterval(() => tick((x) => x + 1), 200); return () => clearInterval(id) }, [])
   const q = qs[i]
-  /** وقت السؤال: ٢٫٥ ضعف الهدف؛ ووقت الجولة كلها: ضعف الهدف لكل سؤال */
-  const qLimit = (x: MQ) => stageOf(x.stage).target * 2500
+  /** وقت السؤال حسب النجمة المطلوبة (أو وقت اختبار العبور)، ولأسئلة المراجعة حسب درجتها */
+  const qLimit = (x: MQ) => qSecs(x.stage, tier) * 1000
   const limit = qLimit(q)
-  const roundLimit = useRef(qs.reduce((a, x) => a + stageOf(x.stage).target * 2000, 0)).current
   const el = performance.now() - t0.current
-  const roundEl = performance.now() - start.current
-  const roundLeft = Math.max(0, Math.ceil((roundLimit - roundEl) / 1000))
 
   const finish = useCallback(async () => {
     ended.current = true
     setBusy(true)
     const totalMs = Math.round(performance.now() - start.current)
-    try { onDone({ ...(await call<Res>({ action: 'finish', stage: n, qs: log.current })), totalMs, limitMs: roundLimit }) } catch (e) { setErr(e instanceof Error ? e.message : String(e)); setBusy(false) }
-  }, [n, onDone, roundLimit])
+    void totalMs
+    try { onDone(await call<Res>(gate ? { action: 'gate', level: gate, qs: log.current } : { action: 'finish', stage: n, tier, qs: log.current })) } catch (e) { setErr(e instanceof Error ? e.message : String(e)); setBusy(false) }
+  }, [n, tier, gate, onDone])
 
   /** انتهى وقت السؤال: يُحسب خطأً ويظهر الجواب الصحيح ثم ننتقل */
   const late = useCallback(() => {
     if (fb || ended.current) return
-    log.current.push({ a: q.a, b: q.b, op: q.op, given: -1, ms: Math.round(limit), ok: false })
+    log.current.push({ a: q.a, b: q.b, op: q.op, s: q.stage, given: -1, ms: Math.round(limit), ok: false })
     setFb({ ok: false, ans: compute(q), late: true }); setStreak(0); S.no()
     setTimeout(() => {
       setFb(null); setVal('')
@@ -178,23 +250,15 @@ function Play({ n, size, onQuit, onDone }: { n: number; size: number; onQuit: ()
       else { setI(i + 1); t0.current = performance.now() }
     }, 1400)
   }, [fb, q, limit, i, qs.length, finish])
-  /** انتهى وقت الجولة: الأسئلة الباقية بلا إجابة، ونسلّم */
-  const timeUp = useCallback(() => {
-    if (ended.current) return
-    ended.current = true
-    for (let k = log.current.length; k < qs.length; k++) log.current.push({ a: qs[k].a, b: qs[k].b, op: qs[k].op, given: -1, ms: Math.round(qLimit(qs[k])), ok: false })
-    S.no(); finish()
-  }, [qs, finish])
   useEffect(() => {
     if (busy || ended.current) return
-    if (roundEl >= roundLimit) timeUp()
-    else if (!fb && el >= limit) late()
+    if (!fb && el >= limit) late()
   })
 
   const submit = useCallback(() => {
     if (fb || !val) return
     const ans = compute(q), given = Number(val), ok = given === ans
-    log.current.push({ a: q.a, b: q.b, op: q.op, given, ms: Math.round(performance.now() - t0.current), ok })
+    log.current.push({ a: q.a, b: q.b, op: q.op, s: q.stage, given, ms: Math.round(performance.now() - t0.current), ok })
     setFb({ ok, ans }); setStreak((s) => (ok ? s + 1 : 0)); if (ok) S.ok(); else S.no()
     setTimeout(() => {
       setFb(null); setVal('')
@@ -228,8 +292,7 @@ function Play({ n, size, onQuit, onDone }: { n: number; size: number; onQuit: ()
     <div className="mm mm-play">
       <header className="mm-top">
         <button type="button" className="mm-x" onClick={onQuit}>✕ إنهاء</button>
-        <div className="mm-brand"><b>الدرجة {N(n)}</b><small>{stageOf(n).title}</small></div>
-        <span className={'mm-clock' + (roundLeft <= 10 ? ' low' : '')}>⏱ {N(Math.floor(roundLeft / 60))}:{N(String(roundLeft % 60).padStart(2, '0'))}</span>
+        <div className="mm-brand"><b>{gate ? `🏁 اختبار عبور المستوى ${N(gate)}` : `الدرجة ${N(n)} · ${'⭐'.repeat(tier)}`}</b><small>{gate ? LEVELS[gate - 1].title : `${stageOf(n).title} · ${TIER_NAME[tier - 1]}`}</small></div>
         <span className={'mm-chip' + (streak >= 3 ? ' fire' : '')}>{streak >= 3 ? `🔥 ${N(streak)}` : `✔ ${N(okCount)}`}</span>
       </header>
       <div className="mm-segs">{qs.map((_, k) => <i key={k} className={k < log.current.length ? (log.current[k].ok ? 'ok' : 'no') : k === i ? 'cur' : ''} />)}</div>
@@ -247,38 +310,40 @@ function Play({ n, size, onQuit, onDone }: { n: number; size: number; onQuit: ()
           <button type="button" onClick={() => press('0')}>{N(0)}</button>
           <button type="button" className="ok" disabled={!val || !!fb || busy} onClick={() => press('ok')} aria-label="تأكيد">✓</button>
         </div>
-        <small className="mm-count">سؤال {N(i + 1)} من {N(qs.length)}{q.stage !== n ? ' · مراجعة 🔁' : ''}</small>
+        <small className="mm-count">سؤال {N(i + 1)} من {N(qs.length)}{!gate && q.stage !== n ? ' · مراجعة 🔁' : ''}</small>
       </main>
     </div>
   )
 }
 
-function Result({ n, r, next, onMap, onAgain, onNext }: { n: number; r: Res; next: number | null; onMap: () => void; onAgain: () => void; onNext: () => void }) {
+function Result({ m, r, next, onMap, onAgain }: { m: Mode; r: Res; next: { label: string; go: () => void } | null; onMap: () => void; onAgain: () => void }) {
   useEffect(() => { if (r.passed) S.up() }, [r.passed])
   const pct = Math.round((r.correct / r.total) * 100)
   const sec = (r.avgMs / 1000).toFixed(1)
-  const t = stageOf(n).target
-  const advice = r.passed ? (r.stars < 3 ? `للنجمة الثالثة: حاول أن تجيب خلال ${N(t)} ثوانٍ للسؤال.` : 'أداء بطل! سرعة ودقة معًا.')
-    : pct < 90 ? 'ركّز على الدقة قبل السرعة، وارجع لبطاقة الطريقة الذكية.' : 'دقتك ممتازة! الآن حاول أن تكون أسرع قليلًا.'
+  const gate = isGate(m) ? m.gate : 0
+  const tier = isGate(m) ? 0 : m.tier
+  const title = gate ? (r.passed ? (gate < LEVELS.length ? `عبرت إلى المستوى ${N(gate + 1)}!` : 'بطل الحساب الذهني!') : 'قربت! الاختبار يحتاج تركيز')
+    : r.passed ? `أخذت ${'⭐'.repeat(tier)} ${TIER_NAME[tier - 1]}!` : 'قربت! جرّب مرة ثانية'
+  const advice = gate ? (r.passed ? 'أثبتّ أنك متمكّن من كل المستوى. 🏆' : 'راجع الدرجات اللي غلطت فيها، وارجع للاختبار.')
+    : r.passed ? (tier < 3 ? `الخطوة الجاية: نفس الدرجة بوقت أقل — ${N(qSecs((m as { n: number }).n, tier + 1))} ثوانٍ للسؤال.` : 'دقة وسرعة معًا. أداء بطل!')
+    : 'ركّز على الدقة، وارجع لبطاقة الطريقة الذكية إذا احتجت.'
   return (
-    <div className="mm mm-center">
+    <div className="mm mm-center" style={{ ['--lc' as string]: lvColor(gate || stageOf((m as { n: number }).n).level) }}>
       <div className={'mm-card res' + (r.passed ? ' win' : '')}>
         {r.passed && <div className="mm-confetti">{Array.from({ length: 24 }, (_, k) => <i key={k} style={{ left: `${(k * 37) % 100}%`, animationDelay: `${(k % 8) * 0.12}s` }} />)}</div>}
-        <div className="mm-big">{r.passed ? (r.up ? '🏅' : '🌟') : '💪'}</div>
-        <h1>{r.passed ? (r.up ? 'أتقنت الدرجة!' : 'أحسنت!') : 'قربت! جرّب مرة ثانية'}</h1>
-        <div className="mm-starsbig">{[0, 1, 2].map((k) => <span key={k} className={k < r.stars ? 'on' : ''} style={{ animationDelay: `${0.3 + k * 0.25}s` }}>★</span>)}</div>
+        <div className="mm-big">{r.passed ? (gate ? '🏆' : tier === 3 ? '🏅' : '🌟') : '💪'}</div>
+        <h1>{title}</h1>
+        {!gate && <div className="mm-starsbig">{[0, 1, 2].map((k) => <span key={k} className={k < Math.max(r.stars, (r.best ?? {})[String((m as { n: number }).n)] ?? 0) ? 'on' : ''} style={{ animationDelay: `${0.3 + k * 0.25}s` }}>★</span>)}</div>}
         <div className="mm-stats">
           <div><b>{N(r.correct)}/{N(r.total)}</b><small>صحيحة</small></div>
           <div><b>{N(pct)}٪</b><small>الدقة</small></div>
           <div><b>{Number(sec).toLocaleString('ar-EG')}</b><small>ثانية للسؤال</small></div>
         </div>
-        {r.totalMs != null && <p className="mm-time">⏱ أنجزت الجولة في <b>{N(Math.round(r.totalMs / 1000))} ثانية</b>{r.limitMs ? ` من ${N(Math.round(r.limitMs / 1000))}` : ''}{r.limitMs && r.totalMs >= r.limitMs - 300 ? ' — انتهى وقت الجولة' : ''}</p>}
         <p className="mm-rule">{advice}</p>
-        {r.passed && next != null && <p className="mm-unlock">⬅ التالي: الدرجة {N(next)} — {stageOf(next).title}</p>}
         <div className="mm-row">
           <button type="button" className="mm-btn ghost" onClick={onMap}>الخريطة</button>
-          <button type="button" className={'mm-btn' + (r.passed && next != null ? ' ghost' : '')} onClick={onAgain}>أعد الجولة</button>
-          {r.passed && next != null && <button type="button" className="mm-btn" onClick={onNext}>الدرجة التالية ←</button>}
+          <button type="button" className={'mm-btn' + (next ? ' ghost' : '')} onClick={onAgain}>أعد الجولة</button>
+          {next && <button type="button" className="mm-btn" onClick={next.go}>{next.label}</button>}
         </div>
       </div>
     </div>

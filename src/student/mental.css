@@ -98,3 +98,13 @@
 .mm-qsec{position:absolute;top:10px;left:16px;opacity:.7;font-weight:800}
 .mm-late{font-size:22px;color:#fca5a5;display:block}
 .mm-time{margin:0;padding:10px 16px;border-radius:14px;background:rgba(0,0,0,.2);font-size:18px}.mm-time b{color:#f6c453}
+/* ٣ نجوم = ٣ مستويات وقت، واختبار العبور */
+.mm-tiers{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:6px 0}
+.mm-tier{all:unset;cursor:pointer;position:relative;display:grid;gap:2px;justify-items:center;padding:12px 6px;border-radius:16px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.15);text-align:center}
+.mm-tier b{font-size:17px;letter-spacing:1px}.mm-tier span{font-weight:800}.mm-tier small{opacity:.75;font-size:13px}
+.mm-tier.on{background:linear-gradient(160deg,color-mix(in srgb,var(--lc) 60%,transparent),rgba(255,255,255,.06));border-color:#f6c453;box-shadow:0 0 0 2px #f6c45355}
+.mm-tier.got i{position:absolute;top:6px;inset-inline-start:8px;font-style:normal;color:#7ee2a4;font-weight:900}
+.mm-tier.lock{opacity:.4;cursor:default}
+.mm-stars.dim{opacity:.35}
+.mm-gate{border-style:dashed;border-color:color-mix(in srgb,var(--lc) 70%,#fff)}
+.mm-gate.done{border-style:solid;background:linear-gradient(160deg,rgba(246,196,83,.22),rgba(255,255,255,.05))}
