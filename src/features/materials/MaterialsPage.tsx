@@ -2,6 +2,7 @@
  * مولّد المواد — المعلمة تختار الصف ← الكتاب ← الدرس ← نوع المادة، والنظام يبني المادة من صفحات الكتاب.
  * الإدارة ترفع كتب كل صف ومادة مرة واحدة من تبويب «مكتبة الكتب».
  */
+import { supabase } from '../../lib/supabase'
 import { BookOpen, ChevronLeft, Download, Send, ExternalLink, FileText, Library as LibraryIcon, School, Trash2, Upload, Users, User, Wand2 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useAuth } from '../../auth/AuthContext'
@@ -938,10 +939,23 @@ export function PastePage() {
   const classes = d ? d.classes.filter((c) => pairs.some((p) => p.classId === c.id)) : []
   const subjects = d && classId ? d.subjects.filter((s) => pairs.some((p) => p.classId === classId && p.subjectId === s.id)) : []
   const cls = d?.classes.find((c) => c.id === classId)
+  const [fixing, setFixing] = useState(false)
   const check = (v: string) => {
     setText(v); setRes(null); setErr(''); setSaved(null)
     if (!v.trim()) return
     try { setRes(parseClaude(v)) } catch (e) { setErr(e instanceof Error ? e.message : String(e)) }
+  }
+  /** امتحان ملصوق كنص عادي (أو صيغته معطوبة): الذكاء الاصطناعي بيحوّله للصيغة الصحيحة */
+  const autoFix = async () => {
+    if (!text.trim()) return
+    setFixing(true); setErr('')
+    try {
+      const { data, error } = await supabase!.functions.invoke('exam-ai', { body: { action: 'convert', text, spec: CLAUDE_PROMPT } })
+      if (error) { let m = 'تعذّر التحويل.'; try { const j = await (error as { context?: Response }).context?.json(); if (j?.error) m = j.error } catch { /* */ } throw new Error(m) }
+      if (data?.error) throw new Error(data.error)
+      const r = parseClaude(JSON.stringify(data.content))
+      setRes(r); toast.ok(`تحوّل الامتحان: ${num(r.count)} سؤال — راجعه قبل الحفظ`)
+    } catch (e) { setErr(e instanceof Error ? e.message : String(e)) } finally { setFixing(false) }
   }
   const pasteNow = async () => { try { check(await navigator.clipboard.readText()) } catch { toast.fail(new Error('اضغط مطوّلًا داخل المربع واختر «لصق».')) } }
   const copyPrompt = async () => { try { await navigator.clipboard.writeText(CLAUDE_PROMPT); toast.ok('نُسخ البرومبت') } catch { setHelp(true) } }
@@ -974,8 +988,14 @@ export function PastePage() {
                   </div>
                 </Notice>
               )}
-              <textarea className="input" rows={7} dir="auto" placeholder="أو الصق هنا يدويًا: النص الذي يبدأ بـ { وينتهي بـ }" value={text} onChange={(e) => check(e.target.value)} style={{ resize: 'vertical', fontFamily: 'monospace', fontSize: 13 }} />
+              <textarea className="input" rows={7} dir="auto" placeholder="الصق الامتحان هنا بأي شكل: نص عادي أو صيغة JSON" value={text} onChange={(e) => check(e.target.value)} style={{ resize: 'vertical', fontFamily: 'monospace', fontSize: 13 }} />
               {err && <div style={{ marginTop: 10 }}><Notice tone="warn">{err}</Notice></div>}
+              {text.trim().length > 20 && !res && !saved && (
+                <div className="chips" style={{ marginTop: 10 }}>
+                  <button type="button" className="btn btn-primary" disabled={fixing} onClick={autoFix}>✨ {fixing ? 'جارٍ التحويل… (حتى دقيقة)' : 'حوّله تلقائيًا للإلكتروني'}</button>
+                  <small className="muted" style={{ alignSelf: 'center' }}>الصق الامتحان بأي شكل (نص عادي من Claude أو ChatGPT أو Word) والنظام بيرتّبه.</small>
+                </div>
+              )}
             </Panel>
 
             {res && !saved && (

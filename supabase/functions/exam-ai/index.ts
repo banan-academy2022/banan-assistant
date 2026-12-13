@@ -35,6 +35,19 @@ Deno.serve(async (req) => {
     }
     if (b.action === 'report') return json(await report(b.stats, T0 + 130_000))
     if (b.action === 'essay') return json(await essay(b, T0 + 120_000))
+    if (b.action === 'convert') {
+      // تحويل امتحان ملصوق كنص عادي (أو JSON معطوب) إلى صيغة مبتكر بنان — بدون أيّ بيانات طلاب
+      const text = String(b.text ?? '').slice(0, 60_000), spec = String(b.spec ?? '').slice(0, 8_000)
+      if (text.trim().length < 20) throw new UserError('النص قصير جدًا.')
+      const prompt = `${spec}\n\nقواعد إضافية مهمّة:\n- حوّل الامتحان التالي كما هو، دون حذف أو تغيير أي سؤال أو خيار أو نص.\n- إذا ما في إجابات مكتوبة، استنتج الإجابة الصحيحة بدقة.\n- استعمل الأنواع اللي بتتصحّح تلقائيًا (mcq, tf, fill, match, order, pick) لكلّ سؤال ممكن، و"short" فقط للأسئلة المفتوحة الحقيقية (تعبير، شرح، علّل).\n- أعد JSON فقط.\n\nالامتحان:\n${text}`
+      try {
+        const r = await gemini(prompt, { pro: true, timeout: Math.max(20_000, T0 + 130_000 - Date.now()), temperature: 0.1 })
+        return json({ content: r })
+      } catch (e) {
+        if (e instanceof QuotaError) throw new UserError('خدمة الذكاء الاصطناعي مشغولة الآن (انتهت الحصة اليومية). جرّب بعد شوي.')
+        throw new UserError('ما قدرت أحوّل النص. جرّب تلصق الامتحان كامل.')
+      }
+    }
     throw new UserError('طلب غير معروف.')
   } catch (e) {
     const msg = e instanceof UserError ? e.message : 'حدث خطأ، أعد المحاولة.'

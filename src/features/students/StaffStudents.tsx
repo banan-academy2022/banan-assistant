@@ -44,6 +44,9 @@ export function SendToStudents({ material, onClose }: { material: { id: number; 
   const [limit, setLimit] = useState(material.content.format === 'reading' ? '15' : '')
   const [busy, setBusy] = useState(false)
   const [reviewed, setReviewed] = useState(false)
+  // تنحسب علامة بدفتر العلامات (نظام بنان) ولا مهارات بس
+  const [counts, setCounts] = useState(material.kind === 'exam' || material.kind === 'worksheet')
+  const [markKind, setMarkKind] = useState(material.kind === 'worksheet' ? 'worksheet' : material.kind === 'quiz' ? 'quiz' : 'daily')
   const nQ = useMemo(() => toQuestions(material.content).length, [material.content])
   // اختيار الطلاب حسب المهارات: من نتائجهم السابقة في هذا الصف
   const [classAgg, setClassAgg] = useState<ReturnType<typeof aggregate> | null>(null)
@@ -73,7 +76,7 @@ export function SendToStudents({ material, onClose }: { material: { id: number; 
       const now = new Date()
       const opensAt = mode === 'live' ? now.toISOString() : new Date(opens).toISOString()
       const closesAt = mode === 'live' ? new Date(now.getTime() + (Number(minutes) || 15) * 60000).toISOString() : new Date(closes).toISOString()
-      await assignApi.create({ materialId: material.id, title: material.title, mode, classId, subjectId: material.subjectId, studentIds: targets, opensAt, closesAt, showResults: show, timeLimit: mode === 'task' && Number(limit) > 0 ? Math.min(300, Math.round(Number(limit))) : null })
+      await assignApi.create({ materialId: material.id, title: material.title, mode, classId, subjectId: material.subjectId, studentIds: targets, opensAt, closesAt, showResults: show, timeLimit: mode === 'task' && Number(limit) > 0 ? Math.min(300, Math.round(Number(limit))) : null, counts: counts && !!material.subjectId && !!classId, markKind })
       toast.ok(mode === 'live' ? 'بدأ النشاط — يظهر الآن على أجهزة الطلاب' : 'أُرسلت المهمة للطلاب')
       setTimeout(onClose, 900)
     } catch (e) { toast.fail(e) } finally { setBusy(false) }
@@ -131,6 +134,20 @@ export function SendToStudents({ material, onClose }: { material: { id: number; 
                 <small className="muted">اختياري: يبدأ العدّاد لحظة ما يفتح الطالب المهمة.</small></div>
             </div>
           )}
+          <div className="ss-counts">
+            <b>العلامة</b>
+            <div className="ss-modes">
+              <button type="button" className="mg-pick" aria-pressed={counts} onClick={() => setCounts(true)}><b>تنحسب علامة</b><small>بتنزل لحالها مسودّة بدفتر العلامات، بتراجعيها وبتبعتيها</small></button>
+              <button type="button" className="mg-pick" aria-pressed={!counts} onClick={() => setCounts(false)}><b>مهارات بس</b><small>للمتابعة والتدريب، ما بتدخل العلامات</small></button>
+            </div>
+            {counts && (
+              <div className="chips">
+                {[['daily', 'امتحان يومي'], ['worksheet', 'ورقة عمل'], ['quiz', 'كويز'], ['dictation', 'إملاء'], ['recitation', 'تسميع'], ['midterm', 'امتحان الشهرين'], ['final', 'الامتحان النهائي']].map(([k, l]) => (
+                  <button key={k} type="button" className="mg-pick mg-chip" aria-pressed={markKind === k} onClick={() => setMarkKind(k)}>{l}</button>
+                ))}
+              </div>
+            )}
+          </div>
           <div className="ss-review">
             <Checkbox checked={reviewed} onChange={setReviewed} label="راجعتُ الأسئلة والإجابات الصحيحة، وهي سليمة" />
             <small className="muted">المواد يكتبها الذكاء الاصطناعي وقد تحتوي أخطاء؛ افتح المادة وراجعها قبل إرسالها للطلاب.</small>
