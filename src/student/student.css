@@ -124,3 +124,9 @@ body.dev-laptop .sp-main { max-width: 1180px; }
 .sp-group .sp-qp{box-shadow:none;border:1px solid #eef0ea;border-radius:16px}
 .sp-group .sp-qp.sub h2{font-size:clamp(18px,2.6vw,24px)}
 .sp-group .sp-qp.sub .sp-qn{background:#c99536}
+.sp-dots.grouped{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.sp-dgrp{display:inline-flex;flex-wrap:wrap;gap:4px;padding:4px 6px;border-radius:14px;background:#f3f1ea;border:1px solid #e6e1d2}
+.sp-dgrp.all{background:#e8f5ec;border-color:#bfe3cb}
+.sp-dgrp button{min-width:40px!important;font-size:13px!important}
+.sp-qn{min-width:34px;padding:0 6px}
+.sp-group .sp-qp.sub .sp-qn{background:#2e7d4f;opacity:.85}

@@ -183,7 +183,7 @@ export function parseClaude(raw: string): ImportResult {
         const secM = toNum(s.marks)
         const mMulti = mk(multi) || (secM > 0 ? (secM * multi.length) / all.length : undefined)
         const mRest = mk(rest) || (secM > 0 ? (secM * rest.length) / all.length : undefined)
-        secsIn.splice(si + 1, 0, { ...s, type: 'tf', title: `${name} (اختر كل الصحيح)`, marks: mMulti, items: tf.map((x) => ({ ...x, marks: undefined })) })
+        secsIn.splice(si + 1, 0, { ...s, type: 'tf', title: name, marks: mMulti, items: tf.map((x) => ({ ...x, marks: undefined })) })
         s = { ...s, marks: mRest, items: rest }
         warnings.push(`«${name}»: أسئلة «اختر كل الصحيح» تحوّلت لصح/خطأ لكل خيار.`)
         if (!(s.items as Obj[]).length) continue

@@ -244,10 +244,9 @@ function Player({ item, young, onExit }: { item: Item; young: boolean; onExit: (
   const answered = qs.filter((x) => isAnswered(x, ans[x.id])).length
   const paged = !young && qs.length > 3 && (['exam', 'worksheet', 'quiz'].includes(item.kind) || !!data.passage || qs.some((x) => x.section))
   // صفحات حسب السؤال الرئيسي: كل سؤال رئيسي بفروعه بصفحة وحدة (والطويل بينقسم كل ١٠)
-  const groups: number[][] = []
-  { let cur: number[] = [], key = ''
-    qs.forEach((x, k) => { const sk = x.id.split('-')[0] + '|' + (x.section ?? ''); if (cur.length && (sk !== key || cur.length >= 10)) { groups.push(cur); cur = [] } key = sk; cur.push(k) })
-    if (cur.length) groups.push(cur) }
+  const groups = qGroups(qs)
+  const lab = qLabels(qs, groups)
+  const mainOf = (k: number) => lab[k].split('.')[0]
   const pageOf = (k: number) => Math.max(0, groups.findIndex((g) => g.includes(k)))
   const wide = DEVICE === 'laptop' && !!data.passage
   const header = (sub: string) => (
@@ -261,9 +260,13 @@ function Player({ item, young, onExit }: { item: Item; young: boolean; onExit: (
     </>
   )
   const dots = (
-    <div className="sp-dots">
-      {qs.map((x, k) => <button key={x.id} type="button" className={(paged ? (pageOf(k) === pageOf(i) ? 'cur ' : '') : (k === i ? 'cur ' : '')) + (isAnswered(x, ans[x.id]) ? 'on ' : '') + (flags.includes(x.id) ? 'flag' : '')}
-        onClick={() => { setReview(false); setI(k); if (paged) setTimeout(() => document.getElementById('q-' + x.id)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 60) }} aria-label={`سؤال ${k + 1}`}>{N(k + 1)}</button>)}
+    <div className="sp-dots grouped">
+      {groups.map((g, gi) => (
+        <span key={gi} className={'sp-dgrp' + (g.every((k) => isAnswered(qs[k], ans[qs[k].id])) ? ' all' : '')}>
+          {g.map((k) => { const x = qs[k]; return <button key={x.id} type="button" className={(paged ? (pageOf(k) === pageOf(i) ? 'cur ' : '') : (k === i ? 'cur ' : '')) + (isAnswered(x, ans[x.id]) ? 'on ' : '') + (flags.includes(x.id) ? 'flag' : '')}
+            onClick={() => { setReview(false); setI(k); if (paged) setTimeout(() => document.getElementById('q-' + x.id)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 60) }} aria-label={`سؤال ${lab[k]}`}>{lab[k]}</button> })}
+        </span>
+      ))}
     </div>
   )
   if (paged && review) {
@@ -278,11 +281,11 @@ function Player({ item, young, onExit }: { item: Item; young: boolean; onExit: (
             <div className="sp-big">{empty.length || marked.length ? '🧐' : '✅'}</div>
             <h2>{empty.length ? empty.length === 1 ? 'بقي سؤال واحد بدون إجابة' : empty.length === 2 ? 'بقي سؤالان بدون إجابة' : `بقي ${N(empty.length)} ${empty.length <= 10 ? 'أسئلة' : 'سؤالًا'} بدون إجابة` : 'أجبت عن كل الأسئلة'}</h2>
             {empty.length > 0 && <p>اضغط على رقم السؤال لترجع إليه:</p>}
-            {empty.length > 0 && <div className="sp-dots">{empty.map(({ x, k }) => <button key={x.id} type="button" onClick={() => jump(x, k)}>{N(k + 1)}</button>)}</div>}
+            {empty.length > 0 && <div className="sp-dots">{empty.map(({ x, k }) => <button key={x.id} type="button" onClick={() => jump(x, k)}>{lab[k]}</button>)}</div>}
             {marked.length > 0 && (
               <div className="sp-marked">
                 <p>🚩 علّمت {marked.length === 1 ? 'سؤالًا واحدًا' : marked.length === 2 ? 'سؤالين' : `${N(marked.length)} ${marked.length <= 10 ? 'أسئلة' : 'سؤالًا'}`} لتراجعه. اضغط لترجع إليه:</p>
-                <div className="sp-dots">{marked.map(({ x, k }) => <button key={x.id} type="button" className={'flag' + (isAnswered(x, ans[x.id]) ? ' on' : '')} onClick={() => jump(x, k)}>{N(k + 1)}</button>)}</div>
+                <div className="sp-dots">{marked.map(({ x, k }) => <button key={x.id} type="button" className={'flag' + (isAnswered(x, ans[x.id]) ? ' on' : '')} onClick={() => jump(x, k)}>{lab[k]}</button>)}</div>
               </div>
             )}
           </div>
@@ -301,10 +304,9 @@ function Player({ item, young, onExit }: { item: Item; young: boolean; onExit: (
     const grp = groups[p].map((k) => qs[k])
     const head = grp[0]?.section
     const multi = grp.length > 1
-    const SUB = 'أبجدهوزحطيكلمنسعفصقرشت'
     return (
       <div className="sp-app sp-play">
-        {header(`${data.mode === 'live' ? 'نشاط الحصة' : 'مهمة'} · السؤال ${N(p + 1)} من ${N(pages)}`)}
+        {header(`${data.mode === 'live' ? 'نشاط الحصة' : 'مهمة'} · السؤال ${mainOf(groups[p][0])} من ${lab.length ? mainOf(lab.length - 1) : N(pages)}`)}
         <main className={'sp-main' + (wide ? ' sp-split' : '')}>
           {wide && <aside className="sp-side">{passage}</aside>}
           <div className="sp-col">
@@ -312,10 +314,10 @@ function Player({ item, young, onExit }: { item: Item; young: boolean; onExit: (
           {showText && !wide && passage}
           {dots}
           <div className={'sp-group' + (multi ? ' multi' : '')}>
-            {head && <div className="sp-ghead"><span className="sp-qn">{N(p + 1)}</span><h2>{head}</h2>{grp[0]?.points != null && <small>({N(Math.round(grp.reduce((a, x) => a + (x.points || 0), 0) * 100) / 100)} علامات)</small>}</div>}
+            {head && <div className="sp-ghead"><span className="sp-qn">{mainOf(groups[p][0])}</span><h2>{head}</h2>{grp[0]?.points != null && <small>({N(Math.round(grp.reduce((a, x) => a + (x.points || 0), 0) * 100) / 100)} علامات)</small>}</div>}
             {grp.map((q, k) => (
               <div key={q.id} id={'q-' + q.id} className={'sp-q sp-qp' + (multi ? ' sub' : '') + (isAnswered(q, ans[q.id]) ? ' done' : '')}>
-                <span className="sp-qn">{multi ? SUB[k] ?? N(k + 1) : N(p + 1)}</span>
+                <span className="sp-qn">{lab[groups[p][k]]}</span>
                 {flagBtn(q.id)}
                 {q.stage && <span className="sp-stage">{q.stage}</span>}
                 {!head && q.section && <small>{q.section}</small>}
@@ -339,7 +341,7 @@ function Player({ item, young, onExit }: { item: Item; young: boolean; onExit: (
     <div className="sp-app sp-play">
       <header className="sp-top">
         <button type="button" className="sp-out" onClick={onExit}>→ خروج</button>
-        <div><b>{data.title}</b><small>{data.mode === 'live' ? 'نشاط الحصة' : 'مهمة'} · سؤال {N(i + 1)} من {N(qs.length)}</small></div>
+        <div><b>{data.title}</b><small>{data.mode === 'live' ? 'نشاط الحصة' : 'مهمة'} · سؤال {lab[i]}</small></div>
         {clock}
       </header>
       <div className="sp-prog"><i style={{ width: `${(answered / qs.length) * 100}%` }} /></div>
@@ -354,7 +356,7 @@ function Player({ item, young, onExit }: { item: Item; young: boolean; onExit: (
           <Answer q={q} v={ans[q.id]} text={data.passage?.text ?? ''} set={(v) => { SND.tap(); set(q.id, v) }} />
         </div>
         <div className="sp-dots">
-          {qs.map((x, k) => <button key={x.id} type="button" className={(k === i ? 'cur ' : '') + (isAnswered(x, ans[x.id]) ? 'on ' : '') + (flags.includes(x.id) ? 'flag' : '')} onClick={() => setI(k)} aria-label={`سؤال ${k + 1}`}>{N(k + 1)}</button>)}
+          {qs.map((x, k) => <button key={x.id} type="button" className={(k === i ? 'cur ' : '') + (isAnswered(x, ans[x.id]) ? 'on ' : '') + (flags.includes(x.id) ? 'flag' : '')} onClick={() => setI(k)} aria-label={`سؤال ${lab[k]}`}>{lab[k]}</button>)}
         </div>
         <div className="sp-nav">
           <button type="button" className="sp-btn ghost" disabled={i === 0} onClick={() => setI(i - 1)}>السابق</button>
@@ -371,6 +373,31 @@ function Player({ item, young, onExit }: { item: Item; young: boolean; onExit: (
       </main>
     </div>
   )
+}
+
+/** ترقيم متل ورقة الامتحان: السؤال الرئيسي ٤ وفروعه ٤.١، ٤.٢… (السؤال بلا فروع = ٤) */
+const qKey = (x: PQ) => (x.section ? 'T|' + x.section : x.id.split('-')[0]) // نفس عنوان السؤال الرئيسي = نفس السؤال
+function qGroups(qs: PQ[]): number[][] {
+  const out: number[][] = []
+  let cur: number[] = [], key = ''
+  qs.forEach((x, k) => { const sk = qKey(x); if (cur.length && (sk !== key || cur.length >= 10)) { out.push(cur); cur = [] } key = sk; cur.push(k) })
+  if (cur.length) out.push(cur)
+  return out
+}
+function qLabels(qs: PQ[], groups = qGroups(qs)): string[] {
+  const lab: string[] = []
+  // الأقسام المقسومة (أكثر من ١٠ فروع) بتكمل نفس رقم السؤال
+  let g = 0, prevSec = ''
+  groups.forEach((grp) => {
+    const sec = qKey(qs[grp[0]])
+    const cont = sec === prevSec
+    if (!cont) g++
+    const base = cont ? lab.filter((_, k) => qs[k] && qKey(qs[k]) === sec).length : 0
+    const single = !cont && grp.length === 1
+    grp.forEach((k, j) => { lab[k] = single ? N(g) : `${N(g)}.${N(base + j + 1)}` })
+    prevSec = sec
+  })
+  return lab
 }
 
 function isAnswered(q: PQ, v: unknown) {
@@ -505,7 +532,7 @@ function ResultView({ r, onExit }: { r: Result; onExit: () => void }) {
           )}
           {list.length > 0 && r.detail && (
             <div className="sp-review">
-              {list.map((q, k) => <div key={q.id} className={r.detail![q.id]?.ok === true ? 'ok' : r.detail![q.id]?.ok === false ? 'no' : 'rv'}>{N(k + 1)}. {q.q}</div>)}
+              {(() => { const lb = qLabels(list); return list.map((q, k) => <div key={q.id} className={r.detail![q.id]?.ok === true ? 'ok' : r.detail![q.id]?.ok === false ? 'no' : 'rv'}>{lb[k]} — {q.q}</div>) })()}
             </div>
           )}
           <button type="button" className="sp-btn" onClick={onExit}>رجوع لمهامي</button>

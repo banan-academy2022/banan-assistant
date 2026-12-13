@@ -13,7 +13,7 @@ import type { AcademicData } from '../../pages/admin/shared'
 import { num } from '../../lib/dates'
 import { accountsApi, assignApi } from './api'
 import type { Account, Assignment, Credential, Mode, Submission } from './api'
-import { grade, settle, toQuestions } from './grade'
+import { grade, qLabels, settle, toQuestions } from './grade'
 import type { Mark } from './grade'
 import { QuestionsManager } from '../materials/MaterialsPage'
 import { materialsApi } from '../materials/api'
@@ -338,13 +338,13 @@ function Results({ a, d, onBack }: { a: Assignment; d: AcademicData; onBack: () 
         </div>
       ) : (
         <div className="ss-table">
-          {qs.map((q, i) => {
+          {qs.map((q, i, all) => { const lb = qLabels(all)
             const answered = done.filter((s) => s.detail?.[q.id])
             const right = answered.filter((s) => s.detail?.[q.id]?.ok).length
             const p = answered.length ? Math.round((right / answered.length) * 100) : 0
             return (
               <div key={q.id} className="ss-qrow">
-                <span className="ss-qn">{num(i + 1)}</span>
+                <span className="ss-qn">{lb[i]}</span>
                 <span className="ss-qt">{q.q}{q.skill && <small className="ss-skill">{q.skill}</small>}</span>
                 {q.type === 'short' ? <small className="muted">سؤال مفتوح</small>
                   : <span className="ss-bar"><i style={{ width: p + '%' }} className={p >= 80 ? 'hi' : p >= 50 ? 'mid' : 'lo'} /><b>{answered.length ? num(p) + '٪' : '—'}</b></span>}
@@ -387,13 +387,14 @@ function StudentAnswers({ name, sub, qs, canEdit, assignmentId, onSaved, onClose
     <Dialog open title={`إجابات ${name} — ${num(total.score)}/${num(total.max)}${total.review ? ' *' : ''}`} onClose={onClose}>
       <div className="ss-ans">
         {canEdit && <small className="muted">تستطيع تعديل علامة أي سؤال: كاملة، نصف، صفر، أو رقم تكتبه. العلامة التي تضعها بيدك لا يغيّرها أي تصحيح لاحق.</small>}
-        {qs.map((q, i) => {
+        {qs.map((q, i, all) => {
+          const lb = qLabels(all)
           const r = detail[q.id]
           const got = Number(r?.got) || 0
           const part = r && r.ok !== null && got > 0 && got < q.points
           return (
             <div key={q.id} className={'ss-a ' + (r?.ok === true ? 'ok' : part ? 'pt' : r?.ok === false ? 'no' : 'rv')}>
-              <b>{num(i + 1)}. {q.q}</b>
+              <b>{lb[i]} — {q.q}</b>
               <span>إجابته: {show(sub.answers?.[q.id], q)}</span>
               {(r?.ok !== true || q.type === 'short') && <span className="muted">{q.type === 'short' ? 'الإجابة النموذجية' : 'الصحيح'}: {correct(q) || '—'}</span>}
               <div className="ss-mark">

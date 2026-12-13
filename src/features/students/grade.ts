@@ -155,3 +155,20 @@ export function shortItems(qs: Q[], answers: Record<string, unknown>, prefix = '
   return qs.filter((q) => q.type === 'short' && String(answers?.[q.id] ?? '').trim())
     .map((q) => ({ k: prefix + q.id, q: q.q, model: String(q.answer ?? ''), ans: String(answers[q.id]).slice(0, 1500), of: q.points }))
 }
+
+/** ترقيم متل ورقة الامتحان: السؤال الرئيسي ٤ وفروعه ٤.١، ٤.٢… (نفس ترقيم شاشة الطالب) */
+export function qLabels(qs: { id: string; section?: string }[], fmt: (n: number) => string = (n) => n.toLocaleString('ar-EG')): string[] {
+  const key = (x: { id: string; section?: string }) => (x.section ? 'T|' + x.section : x.id.split('-')[0])
+  const lab: string[] = []
+  let g = 0, prev = '', j = 0
+  // عدد فروع كل سؤال رئيسي متتالي
+  const runs: number[] = []
+  qs.forEach((x, k) => { if (k === 0 || key(x) !== key(qs[k - 1])) runs.push(1); else runs[runs.length - 1]++ })
+  let r = -1
+  qs.forEach((x, k) => {
+    if (k === 0 || key(x) !== prev) { g++; j = 0; r++ }
+    j++; prev = key(x)
+    lab[k] = runs[r] === 1 ? fmt(g) : `${fmt(g)}.${fmt(j)}`
+  })
+  return lab
+}
