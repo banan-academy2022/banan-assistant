@@ -55,6 +55,22 @@ Deno.serve(async (req) => {
       }))
     }
 
+    // الواجبات الورقية: تظهر للطالب فقط إذا الإدارة فعّلتها لصفّه (وإلا للمشرف فقط)
+    if (b.action === 'homework') {
+      const { data: c } = await db.from('classes').select('hw_to_students').eq('id', st.class_id).maybeSingle()
+      if (!c?.hw_to_students) return json({ on: false, list: [] })
+      const today = new Date(Date.now() + 2 * 3600_000).toISOString().slice(0, 10)
+      const { data: hw } = await db.from('homework').select('id, title, details, kind, due_date, assigned_date, attachment_path, attachment_name, attachment_type, subjects(name)')
+        .eq('class_id', st.class_id).eq('status', 'active').gte('due_date', today).lte('assigned_date', today).order('due_date').limit(40)
+      // deno-lint-ignore no-explicit-any
+      const list = await Promise.all((hw ?? []).map(async (h: any) => {
+        let file: string | null = null
+        if (h.attachment_path) { const { data: u } = await db.storage.from('homework-files').createSignedUrl(h.attachment_path, 3600); file = u?.signedUrl ?? null }
+        return { id: h.id, title: h.title, details: h.details, kind: h.kind, due: h.due_date, subject: h.subjects?.name ?? '', file, fileName: h.attachment_name, fileType: h.attachment_type }
+      }))
+      return json({ on: true, list })
+    }
+
     const aid = Number(b.assignmentId)
     const { data: link } = await db.from('assignment_students').select('assignment_id').eq('assignment_id', aid).eq('student_id', sid).maybeSingle()
     if (!link) throw new UserError('هذه المهمة غير متاحة لك.')

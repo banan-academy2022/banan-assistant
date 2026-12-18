@@ -66,6 +66,7 @@ function Home() {
   const [mm, setMm] = useState(false)
   const [sp, setSp] = useState(false)
   const [lit, setLit] = useState(false)
+  const [hw, setHw] = useState<{ on: boolean; list: Hw[] } | null>(null)
   // مهمة بمدة شخصية: ننبّه الطالب قبل أول فتح لأن العدّاد يبدأ فورًا
   const go = (i: Item) => { SND.tap(); if (i.timeLimit && !i.started && !i.submitted) setAsk(i); else setOpen(i) }
   const load = useCallback(async () => {
@@ -76,6 +77,7 @@ function Home() {
     // جهاز الصفّ (آيباد/لاب توب) من إعدادات «لغتي المتقدّمة» للصفّ
     sb?.functions.invoke('lit', { body: { action: 'get' } }).then(({ data }) => { if (data?.cfg?.device) setDevice(data.cfg.device) }).catch(() => {})
     load()
+    api<{ on: boolean; list: Hw[] }>({ action: 'homework' }).then(setHw).catch(() => {})
     const t = setInterval(() => { if (!document.hidden) load() }, 12000) // تظهر أنشطة الحصة الجديدة تلقائيًا
     return () => clearInterval(t)
   }, [load])
@@ -134,6 +136,19 @@ function Home() {
                 <span className="go">ابدأ</span>
               </button>
             )}
+            {hw?.on && (
+              <section>
+                <h2>📒 واجباتي الورقية</h2>
+                <p className="sp-hint">تأكّد أنها مكتوبة في أجندتك 👌</p>
+                {!hw.list.length ? <p className="sp-empty">لا توجد واجبات حاليًا.</p> : hw.list.map((h) => (
+                  <div key={h.id} className="sp-hw">
+                    <span className="sp-ic">📒</span>
+                    <span className="sp-tx"><b>{h.subject}: {h.title}</b>{h.details && <small>{h.details}</small>}<small>للتسليم {dayName(h.due)}</small>
+                      {h.file && <a className="sp-hwfile" href={h.file} target="_blank" rel="noreferrer">📎 {h.fileName || 'المرفق'}</a>}</span>
+                  </div>
+                ))}
+              </section>
+            )}
             <section>
               <h2>📚 مهامي</h2>
               {!todo.length ? <p className="sp-empty">لا توجد مهام الآن. أحسنت! 🌟</p> : todo.map((i) => (
@@ -149,6 +164,12 @@ function Home() {
       </main>
     </div>
   )
+}
+interface Hw { id: number; title: string; details: string | null; kind: string; due: string; subject: string; file: string | null; fileName: string | null }
+const dayName = (d: string) => {
+  const t = new Date(); t.setHours(0, 0, 0, 0)
+  const x = new Date(d + 'T00:00:00'); const n = Math.round((x.getTime() - t.getTime()) / 864e5)
+  return n === 0 ? 'اليوم' : n === 1 ? 'غدًا' : x.toLocaleDateString('ar-EG', { weekday: 'long', day: 'numeric', month: 'numeric' })
 }
 const when = (s: string) => new Date(s).toLocaleString('ar-EG', { weekday: 'short', hour: '2-digit', minute: '2-digit' })
 
