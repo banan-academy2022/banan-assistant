@@ -102,3 +102,18 @@ i.lo, .ss-bar i.lo { background: #fbe0da; color: #a53b2b; }
 .ea-plan { width: 100%; border-collapse: collapse; font-size: 14px; } .ea-plan th, .ea-plan td { border: 1px solid #e3ece6; padding: 8px; text-align: start; vertical-align: top; } .ea-plan th { background: #f3f8f5; }
 .ss-counts{display:grid;gap:8px;padding:10px 12px;border-radius:12px;background:#f4faf6;border:1px solid #d6eadc}.ss-counts .chips{display:flex;flex-wrap:wrap;gap:6px}
 .ss-dur.need .input{border-color:#e0a43a;background:#fffaf0}.ss-dur .chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+/* التسجيلات الصوتية */
+.rx-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+.rx-form { display: grid; gap: 12px; }
+.rx-prompt-s { background: #fafcfa; border: 1px dashed #cfdcd3; border-radius: 12px; padding: 10px 12px; white-space: pre-wrap; margin-bottom: 10px; }
+.rx-list { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+.rx-card { padding: 12px; display: grid; gap: 8px; }
+.rx-card.done { opacity: .85; }
+.rx-card audio { width: 100%; }
+.rx-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.rx-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.rx-actions .btn { margin-inline-start: auto; }
+.rx-mark { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: #6b7a70; }
+.rx-mark .input { width: 70px; padding: 4px 8px; }
+.ss-fb { display: grid; gap: 6px; margin-bottom: 12px; padding: 10px; border-radius: 12px; background: #f6faf7; }
+.ss-fb .btn { justify-self: start; }

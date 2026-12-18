@@ -10,8 +10,10 @@ import { DEVICE, N, SND, api, emailOf, sb, setDevice } from './core'
 import { Lit } from './Lit'
 import { MentalMath } from './Mental'
 import { Spelling } from './Spelling'
+import { Badges, NotesList, RecRow, Recorder } from './Extras'
+import type { Badge, RecTask, TNote } from './Extras'
 
-interface Me { id: number; name: string; className: string; username: string; device?: string }
+interface Me { id: number; name: string; className: string; username: string; device?: string; tracks?: string[] }
 interface Item { id: number; title: string; mode: 'live' | 'task'; opensAt: string; closesAt: string | null; timeLimit: number | null; state: 'open' | 'upcoming' | 'closed'; subject: string; kind: string; submitted: boolean; started: boolean; score?: number; max?: number; review?: boolean }
 interface PQ { id: string; type: 'mcq' | 'tf' | 'fill' | 'text' | 'order' | 'match' | 'short' | 'pick' | 'dict'; say?: string; q: string; options?: string[]; items?: string[]; left?: string[]; right?: string[]; points: number; section?: string; stage?: string; paper?: boolean; img?: string }
 interface Started { done: false; title: string; mode: 'live' | 'task'; closesAt: string | null; questions: PQ[]; saved: Record<string, unknown>; passage: { title: string; text: string } | null; fresh: boolean }
@@ -67,6 +69,15 @@ function Home() {
   const [sp, setSp] = useState(false)
   const [lit, setLit] = useState(false)
   const [hw, setHw] = useState<{ on: boolean; list: Hw[] } | null>(null)
+  const [recs, setRecs] = useState<RecTask[]>([])
+  const [recOpen, setRecOpen] = useState<RecTask | null>(null)
+  const [notes, setNotes] = useState<TNote[]>([])
+  const [badges, setBadges] = useState<Badge[]>([])
+  const loadExtras = useCallback(() => {
+    api<RecTask[]>({ action: 'rec_list' }).then(setRecs).catch(() => {})
+    api<TNote[]>({ action: 'notes' }).then(setNotes).catch(() => {})
+    api<Badge[]>({ action: 'badges' }).then(setBadges).catch(() => {})
+  }, [])
   // مهمة بمدة شخصية: ننبّه الطالب قبل أول فتح لأن العدّاد يبدأ فورًا
   const go = (i: Item) => { SND.tap(); if (i.timeLimit && !i.started && !i.submitted) setAsk(i); else setOpen(i) }
   const load = useCallback(async () => {
@@ -78,9 +89,11 @@ function Home() {
     sb?.functions.invoke('lit', { body: { action: 'get' } }).then(({ data }) => { if (data?.cfg?.device) setDevice(data.cfg.device) }).catch(() => {})
     load()
     api<{ on: boolean; list: Hw[] }>({ action: 'homework' }).then(setHw).catch(() => {})
+    loadExtras()
     const t = setInterval(() => { if (!document.hidden) load() }, 12000) // تظهر أنشطة الحصة الجديدة تلقائيًا
     return () => clearInterval(t)
-  }, [load])
+  }, [load, loadExtras])
+  if (recOpen) return <Recorder t={recOpen} onExit={() => { setRecOpen(null); loadExtras() }} />
   if (mm) return <MentalMath onExit={() => setMm(false)} />
   if (sp) return <Spelling onExit={() => setSp(false)} />
   if (lit) return <Lit onExit={() => setLit(false)} />
@@ -95,6 +108,8 @@ function Home() {
         <button type="button" className="sp-btn gold" onClick={() => { const i = ask; setAsk(null); setOpen(i) }}>ابدأ</button></div>
     </div></main></div>
   )
+  // المسارات مخفية إلا إذا فعّلتها الإدارة لصفّ الطالب
+  const has = (t: string) => !!me?.tracks?.includes(t)
   const live = (items ?? []).filter((i) => i.state === 'open' && i.mode === 'live' && !i.submitted)
   const todo = (items ?? []).filter((i) => i.state !== 'closed' && !i.submitted && !(i.mode === 'live' && i.state === 'open'))
   // بعد التسليم تختفي المهمة من عند الطالب نهائيًا؛ النتائج عند المعلمة والإدارة فقط
@@ -119,23 +134,6 @@ function Home() {
                 ))}
               </section>
             )}
-            <button type="button" className="sp-mm" onClick={() => { SND.tap(); setMm(true) }}>
-              <span className="ic">🧠</span>
-              <span><b>الحساب الذهني</b><small>درّب عقلك ٥ دقائق كل يوم</small></span>
-              <span className="go">تدرّب</span>
-            </button>
-            <button type="button" className="sp-mm sp-sl" onClick={() => { SND.tap(); setSp(true) }}>
-              <span className="ic">✍️</span>
-              <span><b>القراءة والإملاء</b><small>اقرأ صح… اكتب صح</small></span>
-              <span className="go">تدرّب</span>
-            </button>
-            {/الخامس|السادس|خامس|سادس/.test(me?.className ?? '') && (
-              <button type="button" className="sp-mm sp-lit" onClick={() => { SND.tap(); setLit(true) }}>
-                <span className="ic">🏆</span>
-                <span><b>لغتي المتقدّمة</b><small>فهم المقروء · سرعة القراءة · الإملاء · طريق الكاتب</small></span>
-                <span className="go">ابدأ</span>
-              </button>
-            )}
             {hw?.on && (
               <section>
                 <h2>📒 واجباتي الورقية</h2>
@@ -151,7 +149,8 @@ function Home() {
             )}
             <section>
               <h2>📚 مهامي</h2>
-              {!todo.length ? <p className="sp-empty">لا توجد مهام الآن. أحسنت! 🌟</p> : todo.map((i) => (
+              {recs.filter((r) => !r.reviewed).map((r) => <RecRow key={`r${r.id}`} t={r} onOpen={() => setRecOpen(r)} />)}
+              {!todo.length && !recs.some((r) => !r.reviewed) ? <p className="sp-empty">لا توجد مهام الآن. أحسنت! 🌟</p> : todo.map((i) => (
                 <button key={i.id} type="button" className="sp-task" disabled={i.state === 'upcoming'} onClick={() => go(i)}>
                   <span className="sp-ic">{i.kind === 'game' ? '🎮' : i.kind === 'exam' ? '📝' : i.kind === 'quiz' ? '⚡' : '📄'}</span>
                   <span className="sp-tx"><b>{i.title}</b><small>{i.subject}{i.state === 'upcoming' ? ` · تبدأ ${when(i.opensAt)}` : i.closesAt ? ` · آخر موعد ${when(i.closesAt)}` : ''}{i.timeLimit ? ` · ⏱ ${N(i.timeLimit)} دقيقة من لحظة الفتح` : ''}</small></span>
@@ -159,6 +158,30 @@ function Home() {
                 </button>
               ))}
             </section>
+            {(has('mental') || has('spelling') || has('lit')) && <h2 className="sp-h2">🎯 تدرّب</h2>}
+            {has('mental') && (
+              <button type="button" className="sp-mm" onClick={() => { SND.tap(); setMm(true) }}>
+                <span className="ic">🧠</span>
+                <span><b>الحساب الذهني</b><small>درّب عقلك ٥ دقائق كل يوم</small></span>
+                <span className="go">تدرّب</span>
+              </button>
+            )}
+            {has('spelling') && (
+              <button type="button" className="sp-mm sp-sl" onClick={() => { SND.tap(); setSp(true) }}>
+                <span className="ic">✍️</span>
+                <span><b>القراءة والإملاء</b><small>اقرأ صح… اكتب صح</small></span>
+                <span className="go">تدرّب</span>
+              </button>
+            )}
+            {has('lit') && (
+              <button type="button" className="sp-mm sp-lit" onClick={() => { SND.tap(); setLit(true) }}>
+                <span className="ic">🏆</span>
+                <span><b>لغتي المتقدّمة</b><small>فهم المقروء · سرعة القراءة · الإملاء · طريق الكاتب</small></span>
+                <span className="go">ابدأ</span>
+              </button>
+            )}
+            <NotesList list={notes} />
+            <Badges list={badges} />
           </>
         )}
       </main>
@@ -534,6 +557,7 @@ function Match({ left, right, v, set }: { left: string[]; right: string[]; v: st
 }
 
 function ResultView({ r, onExit }: { r: Result; onExit: () => void }) {
+  const scored = r.showResults && r.max != null
   const p = r.max ? (r.score ?? 0) / r.max : 0
   const stars = p >= 0.9 ? 3 : p >= 0.6 ? 2 : p > 0 ? 1 : 0
   const list = useMemo(() => r.questions ?? [], [r.questions])
@@ -541,13 +565,13 @@ function ResultView({ r, onExit }: { r: Result; onExit: () => void }) {
     <div className="sp-app sp-result">
       <main className="sp-main">
         <div className="sp-card center">
-          <div className="sp-big">{r.showResults ? (p >= 0.6 ? '🎉' : '💪') : '✅'}</div>
-          <h1>{r.showResults ? (p >= 0.9 ? 'ممتاز!' : p >= 0.6 ? 'أحسنت!' : 'حاول أكثر في المرة القادمة') : 'تم التسليم'}</h1>
+          <div className="sp-big">{scored ? (p >= 0.6 ? '🎉' : '💪') : '✅'}</div>
+          <h1>{scored ? (p >= 0.9 ? 'ممتاز!' : p >= 0.6 ? 'أحسنت!' : 'حاول أكثر في المرة القادمة') : 'تم التسليم، أحسنت!'}</h1>
           <p>{r.title}</p>
-          {r.showResults && r.max != null && (
+          {scored && (
             <>
               <div className="sp-stars">{[0, 1, 2].map((k) => <span key={k} className={k < stars ? 'on' : ''}>★</span>)}</div>
-              <div className="sp-mark">{N(r.score ?? 0)} / {N(r.max)}</div>
+              <div className="sp-mark">{N(r.score ?? 0)} / {N(r.max ?? 0)}</div>
               {r.review && <small>* بعض الأسئلة تصحّحها المعلمة لاحقًا</small>}
             </>
           )}

@@ -46,6 +46,8 @@ export interface Assignment {
 export interface Submission {
   studentId: number; startedAt: string; submittedAt: string | null; score: number | null; max: number | null
   needsReview: boolean; detail: Record<string, Mark> | null; answers: Record<string, unknown>
+  /** ملاحظة المعلمة للطالب (تصله بدون علامة) */
+  feedback?: string | null
 }
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -78,9 +80,12 @@ export const assignApi = {
   async targets(id: number): Promise<number[]> {
     return (await q<{ student_id: number }[]>(sb().from('assignment_students').select('student_id').eq('assignment_id', id))).map((r) => r.student_id)
   },
+  async setFeedback(assignmentId: number, studentId: number, text: string) {
+    await q(sb().from('submissions').update({ feedback: text.trim() || null }).eq('assignment_id', assignmentId).eq('student_id', studentId).select('id').single())
+  },
   async submissions(id: number): Promise<Submission[]> {
     const rows = await q<any[]>(sb().from('submissions').select('*').eq('assignment_id', id)) // eslint-disable-line @typescript-eslint/no-explicit-any
-    return rows.map((r) => ({ studentId: r.student_id, startedAt: r.started_at, submittedAt: r.submitted_at, score: r.score, max: r.max_score, needsReview: r.needs_review, detail: r.detail, answers: r.answers }))
+    return rows.map((r) => ({ studentId: r.student_id, startedAt: r.started_at, submittedAt: r.submitted_at, score: r.score, max: r.max_score, needsReview: r.needs_review, detail: r.detail, answers: r.answers, feedback: r.feedback ?? null }))
   },
   /** تسليم تلقائي لطالب انتهت مدته الشخصية دون أن يسلّم: تُصحَّح إجاباته المحفوظة */
   async finalize(assignmentId: number, studentId: number, row: { answers: Record<string, unknown>; score: number; max_score: number; needs_review: boolean; detail: unknown }) {

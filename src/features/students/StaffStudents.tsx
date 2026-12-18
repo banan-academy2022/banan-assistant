@@ -382,9 +382,17 @@ function StudentAnswers({ name, sub, qs, canEdit, assignmentId, onSaved, onClose
     if (Array.isArray(v)) return v.join(' ← ')
     return String(v)
   }
+  const [fb, setFb] = useState(sub.feedback ?? '')
+  const [fbBusy, setFbBusy] = useState(false)
+  const saveFb = async () => { setFbBusy(true); try { await assignApi.setFeedback(assignmentId, sub.studentId, fb); toast.ok('وصلت ملاحظتك للطالب ✓'); await onSaved() } catch (e) { toast.fail(e) } finally { setFbBusy(false) } }
   const correct = (q: (typeof qs)[number]) => (q.type === 'mcq' || q.type === 'fill' ? q.options?.[Number(q.answer)] : q.type === 'tf' ? (q.answer ? 'صح' : 'خطأ') : q.type === 'pick' ? (q.answer as string[]).join(' أو ') : Array.isArray(q.answer) ? (q.answer as string[]).join(' ← ') : String(q.answer ?? ''))
   return (
     <Dialog open title={`إجابات ${name} — ${num(total.score)}/${num(total.max)}${total.review ? ' *' : ''}`} onClose={onClose}>
+      <div className="ss-fb">
+        <label htmlFor="ss-fb">💬 ملاحظة للطالب (تصله على حسابه، بدون علامة)</label>
+        <textarea id="ss-fb" className="input" rows={2} maxLength={300} placeholder="مثال: أحسنت في الفهم، انتبه للهمزات." value={fb} onChange={(e) => setFb(e.target.value)} />
+        <button type="button" className="btn btn-soft btn-sm" disabled={fbBusy || fb === (sub.feedback ?? '')} onClick={saveFb}>أرسل الملاحظة</button>
+      </div>
       <div className="ss-ans">
         {canEdit && <small className="muted">تستطيع تعديل علامة أي سؤال: كاملة، نصف، صفر، أو رقم تكتبه. العلامة التي تضعها بيدك لا يغيّرها أي تصحيح لاحق.</small>}
         {qs.map((q, i, all) => {

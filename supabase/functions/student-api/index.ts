@@ -12,6 +12,9 @@ const CORS = {
 class UserError extends Error {}
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...CORS, 'Content-Type': 'application/json' } })
 const GRACE = 2 * 60_000 // دقيقتان بعد الإغلاق لتصل التسليمات المتأخرة قليلًا
+// قرار الإدارة: العلامات الرقمية لا تصل للطالب (تبقى عند الطاقم). الطالب يرى ✓/✗ وملاحظة معلمته فقط.
+const HIDE_MARKS = true
+const todayPS = () => new Date(Date.now() + 2 * 3600_000).toISOString().slice(0, 10)
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS })
@@ -23,7 +26,7 @@ Deno.serve(async (req) => {
     if (!u?.user) throw new UserError('انتهت الجلسة، سجّل الدخول من جديد.')
     const { data: acc } = await db.from('student_accounts').select('student_id, username').eq('user_id', u.user.id).maybeSingle()
     if (!acc) throw new UserError('هذا الحساب ليس حساب طالب.')
-    const { data: st } = await db.from('students').select('id, full_name, class_id, status, classes(name)').eq('id', acc.student_id).single()
+    const { data: st } = await db.from('students').select('id, full_name, class_id, status, classes(name, student_tracks)').eq('id', acc.student_id).single()
     if (!st || st.status !== 'active') throw new UserError('الحساب غير مفعّل.')
     const b = await req.json()
     const sid = st.id as number
@@ -31,7 +34,7 @@ Deno.serve(async (req) => {
     if (b.action === 'me') {
       await db.from('student_accounts').update({ last_login: new Date().toISOString() }).eq('student_id', sid)
       // deno-lint-ignore no-explicit-any
-      return json({ id: sid, name: st.full_name, className: (st as any).classes?.name ?? '', username: acc.username })
+      return json({ id: sid, name: st.full_name, className: (st as any).classes?.name ?? '', username: acc.username, tracks: (st as any).classes?.student_tracks ?? [] })
     }
 
     if (b.action === 'list') {
@@ -50,7 +53,7 @@ Deno.serve(async (req) => {
         const state = a.status === 'closed' || timeUp || (a.closes_at && Date.parse(a.closes_at) + GRACE < now) ? 'closed' : Date.parse(a.opens_at) > now ? 'upcoming' : 'open'
         return {
           id: a.id, title: a.title, mode: a.mode, opensAt: a.opens_at, closesAt: a.closes_at, timeLimit: a.time_limit_min ?? null, state, subject: a.subjects?.name ?? '', kind: a.generated_materials?.kind,
-          submitted: !!s?.submitted_at, started: !!s, ...(s?.submitted_at && a.show_results ? { score: s.score, max: s.max_score, review: s.needs_review } : {}),
+          submitted: !!s?.submitted_at, started: !!s, ...(s?.submitted_at && a.show_results && !HIDE_MARKS ? { score: s.score, max: s.max_score, review: s.needs_review } : {}),
         }
       }))
     }
@@ -69,6 +72,85 @@ Deno.serve(async (req) => {
         return { id: h.id, title: h.title, details: h.details, kind: h.kind, due: h.due_date, subject: h.subjects?.name ?? '', file, fileName: h.attachment_name, fileType: h.attachment_type }
       }))
       return json({ on: true, list })
+    }
+
+    // ===== مهام التسجيل الصوتي =====
+    if (b.action === 'rec_list') {
+      const { data: ts } = await db.from('rec_tasks').select('id, title, prompt, kind, max_secs, due_date, subjects(name)').eq('class_id', st.class_id).eq('status', 'open').order('created_at', { ascending: false }).limit(30)
+      const ids = (ts ?? []).map((t) => t.id)
+      const { data: rs } = ids.length ? await db.from('recordings').select('task_id, created_at, reviewed_at').eq('student_id', sid).in('task_id', ids) : { data: [] }
+      const t0 = todayPS()
+      // deno-lint-ignore no-explicit-any
+      return json((ts ?? []).filter((t: any) => !t.due_date || t.due_date >= t0 || (rs ?? []).some((r) => r.task_id === t.id)).map((t: any) => {
+        const r = (rs ?? []).find((x) => x.task_id === t.id)
+        return { id: t.id, title: t.title, prompt: t.prompt, kind: t.kind, maxSecs: t.max_secs, due: t.due_date, subject: t.subjects?.name ?? '', sent: !!r, reviewed: !!r?.reviewed_at }
+      }))
+    }
+    if (b.action === 'rec_url' || b.action === 'rec_done') {
+      const tid = Number(b.task)
+      const { data: t } = await db.from('rec_tasks').select('id, class_id, status, max_secs').eq('id', tid).maybeSingle()
+      if (!t || t.class_id !== st.class_id) throw new UserError('هذه المهمة غير متاحة لك.')
+      if (t.status !== 'open') throw new UserError('أُغلقت هذه المهمة.')
+      const { data: old } = await db.from('recordings').select('id, path, reviewed_at').eq('task_id', tid).eq('student_id', sid).maybeSingle()
+      if (old?.reviewed_at) throw new UserError('استمعت معلمتك لتسجيلك، ولا يمكن تغييره الآن.')
+      if (b.action === 'rec_url') {
+        const ext = /mp4|m4a|aac/.test(String(b.mime)) ? 'm4a' : /ogg/.test(String(b.mime)) ? 'ogg' : 'webm'
+        const path = `${tid}/${sid}-${Date.now()}.${ext}`
+        const { data, error } = await db.storage.from('recordings').createSignedUploadUrl(path)
+        if (error) throw error
+        return json({ path, token: data.token })
+      }
+      const path = String(b.path), secs = Math.round(Number(b.secs))
+      if (!path.startsWith(`${tid}/${sid}-`)) throw new UserError('تسجيل غير صالح.')
+      if (!(secs >= 1 && secs <= t.max_secs + 15)) throw new UserError('مدّة التسجيل غير مناسبة.')
+      const { error } = await db.from('recordings').upsert({ task_id: tid, student_id: sid, path, secs, created_at: new Date().toISOString() }, { onConflict: 'task_id,student_id' })
+      if (error) throw new UserError('تعذّر حفظ التسجيل، أعد المحاولة.')
+      if (old?.path && old.path !== path) await db.storage.from('recordings').remove([old.path])
+      return json({ ok: true })
+    }
+
+    // ===== ملاحظات المعلمات (بدون علامات) =====
+    if (b.action === 'notes') {
+      const since = new Date(Date.now() - 30 * 864e5).toISOString()
+      const [{ data: rs }, { data: ss }] = await Promise.all([
+        db.from('recordings').select('feedback, praise, reviewed_at, rec_tasks(title, subjects(name))').eq('student_id', sid).not('reviewed_at', 'is', null).gte('reviewed_at', since).order('reviewed_at', { ascending: false }).limit(20),
+        db.from('submissions').select('feedback, submitted_at, assignments(title, subjects(name))').eq('student_id', sid).not('feedback', 'is', null).gte('submitted_at', since).order('submitted_at', { ascending: false }).limit(20),
+      ])
+      // deno-lint-ignore no-explicit-any
+      const out = [...(rs ?? []).filter((r: any) => r.feedback || r.praise).map((r: any) => ({ kind: 'rec', title: r.rec_tasks?.title ?? '', subject: r.rec_tasks?.subjects?.name ?? '', text: r.feedback, praise: r.praise, at: r.reviewed_at })),
+        // deno-lint-ignore no-explicit-any
+        ...(ss ?? []).map((x: any) => ({ kind: 'task', title: x.assignments?.title ?? '', subject: x.assignments?.subjects?.name ?? '', text: x.feedback, praise: false, at: x.submitted_at }))]
+        .sort((a, b) => String(b.at).localeCompare(String(a.at)))
+      return json(out)
+    }
+
+    // ===== الإنجازات (شارات بدون علامات) =====
+    if (b.action === 'badges') {
+      const [{ count: tasks }, { count: recs }, { count: praised }, { data: mm }, { data: sp }] = await Promise.all([
+        db.from('submissions').select('id', { count: 'exact', head: true }).eq('student_id', sid).not('submitted_at', 'is', null),
+        db.from('recordings').select('id', { count: 'exact', head: true }).eq('student_id', sid),
+        db.from('recordings').select('id', { count: 'exact', head: true }).eq('student_id', sid).eq('praise', true),
+        db.from('mm_progress').select('stars').eq('student_id', sid).maybeSingle(),
+        db.from('sp_progress').select('stars').eq('student_id', sid).maybeSingle(),
+      ])
+      const full = (o: unknown) => Object.values((o ?? {}) as Record<string, number>).filter((v) => Number(v) >= 3).length
+      const mmFull = full(mm?.stars), spFull = full(sp?.stars)
+      const L: { icon: string; title: string; on: boolean; hint: string }[] = [
+        { icon: '🚀', title: 'البداية', on: (tasks ?? 0) >= 1, hint: 'سلّم أول مهمة' },
+        { icon: '📚', title: 'مثابر', on: (tasks ?? 0) >= 10, hint: 'سلّم ١٠ مهام' },
+        { icon: '🏅', title: 'بطل المهام', on: (tasks ?? 0) >= 30, hint: 'سلّم ٣٠ مهمة' },
+        { icon: '🎙️', title: 'صوتي واضح', on: (recs ?? 0) >= 1, hint: 'أرسل أول تسجيل' },
+        { icon: '🌟', title: 'نجمة المعلمة', on: (praised ?? 0) >= 1, hint: 'احصل على إشادة من معلمتك' },
+        { icon: '💫', title: 'نجم متكرّر', on: (praised ?? 0) >= 5, hint: 'احصل على ٥ إشادات' },
+        { icon: '🧠', title: 'عقل سريع', on: mmFull >= 1, hint: 'أتقن مرحلة في الحساب الذهني (٣ نجوم)' },
+        { icon: '⚡', title: 'حاسب ماهر', on: mmFull >= 5, hint: 'أتقن ٥ مراحل في الحساب الذهني' },
+        { icon: '✍️', title: 'قلم مرتّب', on: spFull >= 1, hint: 'أتقن مرحلة في الإملاء' },
+        { icon: '📖', title: 'قارئ متمكّن', on: spFull >= 5, hint: 'أتقن ٥ مراحل في الإملاء' },
+      ]
+      // شارات المسارات تظهر فقط إذا المسار مفعّل لصفّ الطالب
+      // deno-lint-ignore no-explicit-any
+      const tr: string[] = (st as any).classes?.student_tracks ?? []
+      return json(L.filter((x) => (x.icon === '🧠' || x.icon === '⚡' ? tr.includes('mental') : x.icon === '✍️' || x.icon === '📖' ? tr.includes('spelling') : true)))
     }
 
     const aid = Number(b.assignmentId)
@@ -110,7 +192,9 @@ Deno.serve(async (req) => {
 
     const result = (s: Record<string, unknown>) => ({
       done: true, title: a.title, showResults: a.show_results,
-      ...(a.show_results ? { score: s.score, max: s.max_score, review: s.needs_review, detail: s.detail } : {}),
+      ...(a.show_results && !HIDE_MARKS ? { score: s.score, max: s.max_score, review: s.needs_review, detail: s.detail } : {}),
+      // بدون علامات: صح/خطأ لكل سؤال فقط
+      ...(a.show_results && HIDE_MARKS && s.detail ? { detail: Object.fromEntries(Object.entries(s.detail as Record<string, { ok: boolean | null }>).map(([k, v]) => [k, { ok: v?.ok ?? null }])) } : {}),
       // بعد إغلاق المهمة يرى الطالب أسئلته مع ما أجابه وصحّته
       ...(a.show_results && allClosed ? { questions: publicQuestions(qs).map((q) => ({ ...q, items: undefined, right: undefined })), answers: s.answers } : {}),
     })
