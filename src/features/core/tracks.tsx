@@ -35,7 +35,7 @@ export function ClassTracks() {
   const [err, setErr] = useState('')
   useEffect(() => {
     supabase!.from('classes').select('id, name, student_tracks').eq('status', 'active').order('sort_order').order('name')
-      .then(({ data, error }) => { if (error) setErr(error.message); else setCls((data ?? []) as { id: number; name: string; student_tracks: string[] }[]) })
+      .then(({ data, error }) => { if (error) setErr(error.message); else setCls(((data ?? []) as { id: number; name: string; student_tracks: string[] | null }[]).map((c) => ({ ...c, student_tracks: c.student_tracks ?? [] }))) })
   }, [])
   const toggle = async (c: { id: number; student_tracks: string[] }, t: Track) => {
     const next = c.student_tracks.includes(t) ? c.student_tracks.filter((x) => x !== t) : [...c.student_tracks, t]
