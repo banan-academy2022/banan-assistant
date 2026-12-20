@@ -137,3 +137,13 @@
 .mg-qm-opts label.on { border-color: #2e7d4f; background: #e6f4ea; }
 .mg-qm-edit { order: 10; }
 .mg-file{display:flex;flex-direction:column;gap:6px;align-items:flex-start;padding:14px;border:2px dashed #cfe3d6;border-radius:14px;background:#f6fbf8;margin-bottom:10px}.mg-or{display:flex;align-items:center;gap:10px;color:#8a8a7a;font-size:13px;margin:6px 0}.mg-or::before,.mg-or::after{content:"";flex:1;height:1px;background:#e5e0d0}
+
+/* بنك الأسئلة */
+.mg-bank{border:1px solid var(--line,#dfe8e2);border-radius:14px;padding:12px 14px;margin-bottom:14px;background:var(--surface,#fff);display:grid;gap:8px}
+.mg-bank-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
+.mg-bank-sub{font-size:13px;color:var(--muted,#5b6b63)}
+.mg-bank-bar{flex:1 1 140px;height:8px;border-radius:99px;background:#e8efe9;overflow:hidden}
+.mg-bank-bar i{display:block;height:100%;background:var(--brand,#2f7d4f);border-radius:99px}
+.mg-bank-cap{display:inline-flex;align-items:center;gap:6px}
+.mg-bank-cap input{width:56px;padding:4px 6px;border:1px solid var(--line,#dfe8e2);border-radius:8px;text-align:center}
+.mg-bank-ready{display:flex;flex-wrap:wrap;align-items:center;gap:10px;justify-content:space-between;padding:10px 12px;border-radius:12px;background:#eef7f1;border:1px solid #cfe6d7;font-size:14px}

@@ -28,6 +28,12 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS })
   const T0 = Date.now() // حد الدالة ١٥٠ ثانية؛ نُنهي قبله برسالة واضحة
   try {
+    // التوليد الليلي لبنك الأسئلة: يُستدعى من مجدول قاعدة البيانات بمفتاح داخلي، لا من مستخدم
+    const hk = req.headers.get('x-bank-key')
+    if (hk && hk.length >= 32 && hk === (await svc().from('bank_state').select('key').eq('id', 1).single()).data?.key) {
+      FEATURE = 'bank'
+      return json(await bankTick(svc(), T0))
+    }
     const auth = req.headers.get('Authorization')
     if (!auth) throw new UserError('يلزم تسجيل الدخول.')
     const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, {
@@ -44,6 +50,7 @@ Deno.serve(async (req) => {
       if (f && typeof f !== 'string') body.pdfFile = f
     } else body = await req.json()
     body.deadline = T0 + 140_000
+    FEATURE = String(body.action ?? '') + (body.kind ? ':' + String(body.kind) : '')
     if (body.action === 'lessons') return json(await extractLessons(db, Number(body.textbookId), body))
     if (body.action === 'models') return json(await pickModels()) // للتشخيص
     if (body.action === 'skills') return json(await suggestSkills(db, body))
@@ -60,6 +67,14 @@ Deno.serve(async (req) => {
 
 // ---------- أدوات ----------
 type DB = ReturnType<typeof createClient>
+const svc = () => createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)
+let FEATURE = ''
+/** سجلّ استهلاك الذكاء الاصطناعي (للعدّاد في الإعدادات). لا يحوي أي محتوى ولا بيانات طلاب */
+async function logUsage(model: string, status: number) {
+  try { await svc().from('ai_usage').insert({ fn: 'materials-ai', feature: FEATURE.slice(0, 40), model, status }) } catch { /* العدّاد اختياري */ }
+}
+/** نماذج ردّت «غير موجود/ملغى»: لا نجرّبها مجددًا حتى تُعاد تهيئة الدالة */
+const DEAD = new Set<string>()
 
 async function getBook(db: DB, id: number) {
   const { data, error } = await db.from('textbooks').select('*').eq('id', id).single()
@@ -111,14 +126,14 @@ async function pickModels(): Promise<string[]> {
 /* نماذج Pro (أدق في الفهم والقراءة والأسئلة العميقة) — تُجرَّب أولًا للقراءة والامتحانات، ثم Flash احتياطًا */
 let proCache: string[] = []
 async function pickPro(): Promise<string[]> {
-  if (modelCache?.pro?.length) return modelCache.pro
+  if (modelCache?.pro?.length) return modelCache.pro.filter((m) => !DEAD.has(m))
   const key = Deno.env.get('GEMINI_API_KEY') ?? ''
   try {
     const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=300', { headers: { 'x-goog-api-key': key }, signal: AbortSignal.timeout(6000) })
     const j = await res.json()
     const names: string[] = (j.models ?? []).filter((m: { supportedGenerationMethods?: string[] }) => m.supportedGenerationMethods?.includes('generateContent')).map((m: { name: string }) => m.name.replace(/^models\//, ''))
     const pro = names.filter((n) => /^gemini-[\d.]+-pro$/.test(n)).sort(newer)
-    proCache = [...new Set([pro[0], names.includes('gemini-pro-latest') ? 'gemini-pro-latest' : undefined].filter(Boolean) as string[])].slice(0, 1)
+    proCache = [...new Set([...pro.filter((m) => !DEAD.has(m)).slice(0, 1), names.includes('gemini-pro-latest') ? 'gemini-pro-latest' : undefined].filter(Boolean) as string[])].filter((m) => !DEAD.has(m)).slice(0, 2)
   } catch (e) { console.error('pro list', String(e)) }
   if (modelCache) modelCache.pro = proCache
   return proCache
@@ -130,7 +145,7 @@ async function gemini(parts: unknown[], deadline = Date.now() + 115_000, pro = f
   if (!key) throw new UserError('لم يُضبط مفتاح Gemini بعد في إعدادات النظام.')
   const flash = await pickModels()
   const pros = pro ? await pickPro() : []
-  const models = [...pros, ...flash.filter((m) => !pros.includes(m))]
+  const models = [...pros, ...flash.filter((m) => !pros.includes(m))].filter((m) => !DEAD.has(m))
   let last: 'busy' | 'quota' | 'timeout' | 'other' = 'other'
   for (const model of models) {
     for (let attempt = 0; attempt < 2; attempt++) {
@@ -144,6 +159,7 @@ async function gemini(parts: unknown[], deadline = Date.now() + 115_000, pro = f
           headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
           body: JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig: { responseMimeType: 'application/json', temperature: 0.6, maxOutputTokens: 32768 } }),
         })
+        await logUsage(model, res.status)
         if (res.ok) {
           const out = await res.json()
           const text: string = out?.candidates?.[0]?.content?.parts?.map((p: { text?: string; thought?: boolean }) => (p.thought ? '' : p.text ?? '')).join('') ?? ''
@@ -159,7 +175,7 @@ async function gemini(parts: unknown[], deadline = Date.now() + 115_000, pro = f
           break
         }
         if (res.status >= 500) { last = 'busy'; await new Promise((r) => setTimeout(r, 1_500)); continue }
-        if (res.status === 404) modelCache = null // تغيّرت قائمة النماذج
+        if (res.status === 404) { DEAD.add(model); modelCache = null } // نموذج ملغى: لا نعود إليه
         last = 'other'; break // 400/404: ننتقل للنموذج التالي
       } catch (e) {
         console.error('gemini', model, String(e))
@@ -611,7 +627,7 @@ async function generate(db: DB, b: Record<string, unknown>) {
   const prompt = { text: rules(kind, ctx.grade, ctx.subject, note, level, count, marks, format, theme, qt.length ? qt : undefined, read, lang, diag, dSkills, dPer, dSrc, gLv, gPer) }
   const pdf = part ? await pdfInput(part) : null
   const quality = !!read || diag || kind === 'exam' || kind === 'quiz' || kind === 'worksheet'
-  const r = clean(await gemini(pdf ? [pdf, prompt] : [prompt], Number(b.deadline) || undefined, quality), kind === 'auto' ? 'worksheet' : kind)
+  const r = clean(await gemini(pdf ? [pdf, prompt] : [prompt], Number(b.deadline) || undefined, quality && !b.bank), kind === 'auto' ? 'worksheet' : kind)
   if (format === 'reading') {
     const ps = r.passage as { title?: unknown; text?: unknown } | undefined
     if (!ps || typeof ps.text !== 'string' || ps.text.trim().length < 40) throw new UserError('لم يكتمل نص القراءة. أعد المحاولة.')
@@ -633,6 +649,7 @@ async function generate(db: DB, b: Record<string, unknown>) {
   if (format === 'reading') checkPicks(r.sections as Record<string, unknown>[], String((r.passage as { text?: unknown }).text ?? ''))
   r.level = level
   if (format) r.format = format
+  if (b.bank) r.bank = true
   if (theme) r.theme = theme
   if (startGame) r.startGame = startGame
   if ((r.kind === 'exam' || r.kind === 'quiz') && (kind === 'exam' || kind === 'quiz')) fixMarks(r.sections as Section[], marks)
@@ -640,6 +657,7 @@ async function generate(db: DB, b: Record<string, unknown>) {
     textbook_id: book.id, lesson_id: b.lessonId ? Number(b.lessonId) : null, class_id: classId,
     subject_id: book.subject_id, grade_level: book.grade_level, kind: r.kind, title: r.title,
     page_from: part ? part.from - book.page_offset : null, page_to: part ? part.to - book.page_offset : null, content: r,
+    ...(b.createdBy ? { created_by: String(b.createdBy) } : {}),
   }).select('*').single()
   if (error) throw new UserError('أُنشئت المادة لكن تعذّر حفظها.')
   return data
@@ -681,4 +699,41 @@ ${JSON.stringify(m.content)}` })
     .update({ content: r, title: r.title, updated_at: new Date().toISOString() }).eq('id', id).select('*').single()
   if (error) throw new UserError('تعذّر حفظ التعديل.')
   return data
+}
+
+// ---------- بنك الأسئلة الليلي ----------
+// كل استدعاء يولّد كويزًا واحدًا لدرس من الطابور. عند انتهاء الحصة يتوقف حتى الليلة التالية ولا يُفشل الدرس.
+const BANK_OWNER = 'e07b55a8-27f7-476f-886e-31481d3b82d1' // حساب «إدارة بنان»
+async function bankTick(db: DB, T0: number) {
+  const { data: st } = await db.from('bank_state').select('*').eq('id', 1).single()
+  const now = new Date()
+  if (st?.paused_until && new Date(st.paused_until) > now) return { skipped: 'paused' }
+  const today = new Date(now.getTime() + 2 * 3600_000 - 12 * 3600_000).toISOString().slice(0, 10) // «الليلة» من الظهر للظهر بتوقيت فلسطين
+  const night = st?.night === today ? st : { night: today, done_tonight: 0 }
+  const cap = Number(st?.nightly_cap ?? 40)
+  if ((night.done_tonight ?? 0) >= cap) return { skipped: 'cap' }
+  // نأخذ أول درس منتظر (ونعيد ما علق في «قيد التوليد» أكثر من ١٠ دقائق)
+  await db.from('bank_jobs').update({ status: 'pending' }).eq('status', 'running').lt('updated_at', new Date(Date.now() - 10 * 60_000).toISOString())
+  const { data: job } = await db.from('bank_jobs').select('id, lesson_id, kind, attempts').eq('status', 'pending').order('priority').order('id').limit(1).maybeSingle()
+  if (!job) return { skipped: 'empty' }
+  const { data: claimed } = await db.from('bank_jobs').update({ status: 'running', updated_at: now.toISOString() }).eq('id', job.id).eq('status', 'pending').select('id').maybeSingle()
+  if (!claimed) return { skipped: 'race' }
+  const { data: l } = await db.from('textbook_lessons').select('id, textbook_id, page_from, page_to').eq('id', job.lesson_id).single()
+  try {
+    if (!l) throw new UserError('الدرس غير موجود.')
+    const to = Math.min(l.page_to, l.page_from + 11) // درس طويل: أول ١٢ صفحة تكفي لكويز
+    const m = await generate(db, { kind: job.kind, textbookId: l.textbook_id, lessonId: l.id, pageFrom: l.page_from, pageTo: to, classId: null,
+      questionCount: 12, totalMarks: 20, difficulty: 'normal', bank: true, createdBy: BANK_OWNER, deadline: T0 + 140_000 })
+    await db.from('bank_jobs').update({ status: 'done', material_id: (m as { id: number }).id, last_error: null, updated_at: new Date().toISOString() }).eq('id', job.id)
+    await db.from('bank_state').update({ night: today, done_tonight: (night.done_tonight ?? 0) + 1, last_run: new Date().toISOString(), last_msg: 'ok' }).eq('id', 1)
+    return { done: job.id }
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e)
+    const quota = /الحصة/.test(msg)
+    await db.from('bank_jobs').update({ status: quota || job.attempts < 2 ? 'pending' : 'failed', attempts: job.attempts + (quota ? 0 : 1), last_error: msg.slice(0, 200), updated_at: new Date().toISOString() }).eq('id', job.id)
+    // الحصة انتهت: نتوقف حتى ليلة الغد (٢٢:٠٠ بتوقيت فلسطين = ٢٠:٠٠ UTC)
+    const next = new Date(now); next.setUTCHours(20, 0, 0, 0); if (next <= now) next.setUTCDate(next.getUTCDate() + 1)
+    await db.from('bank_state').update({ night: today, done_tonight: night.done_tonight ?? 0, last_run: new Date().toISOString(), last_msg: msg.slice(0, 200), ...(quota ? { paused_until: next.toISOString() } : {}) }).eq('id', 1)
+    return { error: msg, quota }
+  }
 }

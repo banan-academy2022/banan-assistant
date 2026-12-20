@@ -149,11 +149,27 @@ async function pagesFor(textbookId: number, fromPrinted: number, toPrinted: numb
   }
 }
 
+export interface BankStatus { cap: number; tonight: number; night: string | null; pausedUntil: string | null; lastRun: string | null; lastMsg: string | null; pending: number; done: number; failed: number; usageToday: number; failToday: number; quotaToday: number; usageMonth: number }
 export const materialsApi = {
   async list(gradeLevel: number, subjectId: number): Promise<Material[]> {
     return (await q<unknown[]>(sb().from('generated_materials').select('*').eq('grade_level', gradeLevel).eq('subject_id', subjectId)
+      .or('content->>bank.is.null,content->>bank.neq.true') // كويزات البنك تظهر عند الدرس نفسه لا في القائمة
       .order('created_at', { ascending: false }).limit(60))).map(toMaterial)
   },
+  /** كويزات بنك الأسئلة الجاهزة لهذه الدروس (تُولَّد ليلًا): درس ← مادة */
+  async bankFor(lessonIds: number[]): Promise<Record<number, Material>> {
+    if (!lessonIds.length) return {}
+    const rows = await q<unknown[]>(sb().from('generated_materials').select('*').in('lesson_id', lessonIds).eq('content->>bank', 'true').order('created_at', { ascending: false }))
+    const out: Record<number, Material> = {}
+    for (const m of rows.map(toMaterial)) if (m.lessonId && !out[m.lessonId]) out[m.lessonId] = m
+    return out
+  },
+  /** حالة البنك والاستهلاك (للإدارة) */
+  async bankStatus(): Promise<BankStatus | null> {
+    const { data } = await sb().rpc('bank_status')
+    return (data as BankStatus) ?? null
+  },
+  async bankSetCap(n: number) { await q(sb().rpc('bank_set_cap', { n })) },
   async generate(p: { textbookId: number; lessonId?: number | null; classId: number; pageFrom: number; pageTo: number; kind: MaterialKind | 'auto'; note?: string; difficulty?: Difficulty; questionCount?: number; totalMarks?: number; format?: string; theme?: string; game?: string; qtypes?: string[]; passage?: string; [k: string]: unknown }): Promise<Material> {
     const pages = p.pageFrom > 0 ? await pagesFor(p.textbookId, p.pageFrom, p.pageTo) : null
     return toMaterial(await callAi({ action: 'generate', ...p, ...(pages?.meta ?? {}) }, pages?.pdf))

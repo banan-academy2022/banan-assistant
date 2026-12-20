@@ -13,7 +13,7 @@ import { LiveOnly, loadAcademic, nameOf, useLoader, useToast } from '../../pages
 import type { AcademicData } from '../../pages/admin/shared'
 import { formatLongDate, num } from '../../lib/dates'
 import { BOOK_KIND_LABEL, booksApi, lessonsApi, materialsApi } from './api'
-import type { BookKind, Difficulty, Lesson, Material, Textbook } from './api'
+import type { BankStatus, BookKind, Difficulty, Lesson, Material, Textbook } from './api'
 import { EXAM_LABEL, KIND_LABEL, buildMaterialDoc } from './templates'
 import { CATALOG, CATS, CatalogThumb, itemOf } from './catalog'
 
@@ -186,7 +186,7 @@ function Workspace({ d, classId, subjectId, manager, reload }: { d: MgData; clas
         : !books.length ? <EmptyState icon={LibraryIcon} title="لم تُرفع كتب لهذه المادة بعد"
             text={manager ? 'ارفع كتاب المادة أولًا من تبويب «الكتب والدروس».' : 'تُرفع الكتب من الإدارة. تواصلي معها لإضافة كتاب المادة.'}
             action={<button type="button" className="btn btn-primary" onClick={() => setTab('books')}><Upload size={18} /> رفع الكتاب</button>} />
-        : <Maker books={books} classId={classId} subjectName={sub.name} manager={manager} onCreated={(m) => { setHistory((h) => [m, ...h]); setOpen(m) }} />)}
+        : <>{manager && <BankCard />}<Maker books={books} classId={classId} subjectName={sub.name} manager={manager} onOpen={setOpen} onCreated={(m) => { setHistory((h) => [m, ...h]); setOpen(m) }} /></>)}
 
       {tab === 'import' && (grade == null ? <Notice tone="warn">لم يُحدَّد مستوى هذا الصف في إعدادات نظام بنان.</Notice>
         : <ClaudeImport classId={classId} subjectId={subjectId} grade={grade} label={`${cls.name} — ${sub.name}`} onCreated={(m) => { setHistory((h) => [m, ...h]); setOpen(m) }} />)}
@@ -279,8 +279,39 @@ function ClaudeImport({ classId, subjectId, grade, label, onCreated }: { classId
   )
 }
 
+/* ================= بنك الأسئلة الليلي: حالة مختصرة للإدارة ================= */
+function BankCard() {
+  const [st, setSt] = useState<BankStatus | null>(null)
+  const [cap, setCap] = useState('')
+  const toast = useToast()
+  useEffect(() => { materialsApi.bankStatus().then((x) => { setSt(x); setCap(String(x?.cap ?? '')) }).catch(() => {}) }, [])
+  if (!st) return null
+  const total = st.done + st.pending + st.failed
+  const paused = st.pausedUntil && new Date(st.pausedUntil) > new Date()
+  return (
+    <div className="mg-bank">
+      <div className="mg-bank-row">
+        <b>⚡ بنك الأسئلة</b>
+        <span>{num(st.done)} من {num(total)} درسًا جاهز</span>
+        <div className="mg-bank-bar"><i style={{ width: `${total ? Math.round((st.done / total) * 100) : 0}%` }} /></div>
+      </div>
+      <div className="mg-bank-row mg-bank-sub">
+        <span>الليلة: {num(st.tonight)} / {num(st.cap)}</span>
+        <span>طلبات الذكاء اليوم: {num(st.usageToday)}{st.quotaToday ? ` · حصة منتهية ${num(st.quotaToday)} مرة` : ''}</span>
+        <span>هالشهر: {num(st.usageMonth)}</span>
+        {paused && <StatusBadge tone="warn">متوقف حتى الليلة الجاية (انتهت الحصة)</StatusBadge>}
+        {st.failed > 0 && <StatusBadge tone="danger">{num(st.failed)} درس تعذّر</StatusBadge>}
+        <label className="mg-bank-cap">حد الليلة
+          <input inputMode="numeric" value={cap} onChange={(e) => setCap(e.target.value.replace(/\D/g, ''))}
+            onBlur={async () => { const n = Number(cap); if (!n || n === st.cap) return; try { await materialsApi.bankSetCap(n); setSt({ ...st, cap: n }); toast.ok('تم') } catch (e) { toast.fail(e) } }} />
+        </label>
+      </div>
+    </div>
+  )
+}
+
 /* ================= إنشاء مادة ================= */
-function Maker({ books, classId, subjectName, manager, onCreated }: { books: Textbook[]; classId: number; subjectName: string; manager: boolean; onCreated: (m: Material) => void }) {
+function Maker({ books, classId, subjectName, manager, onCreated, onOpen }: { books: Textbook[]; classId: number; subjectName: string; manager: boolean; onCreated: (m: Material) => void; onOpen: (m: Material) => void }) {
   const toast = useToast()
   const [bookId, setBookId] = useState<number | null>(null)
   const book = books.find((b) => b.id === bookId) ?? books[0]
@@ -312,7 +343,8 @@ function Maker({ books, classId, subjectName, manager, onCreated }: { books: Tex
   const toggleSkill = (k: string) => setDg((x) => ({ ...x, skills: x.skills.includes(k) ? x.skills.filter((y) => y !== k) : [...x.skills, k].slice(0, 12) }))
   const askTypes = kind === 'game' && !pick.theme && pick.game !== 'memory' && pick.game !== 'misc'
 
-  useEffect(() => { setLessonId(null); setLessons([]); if (book) lessonsApi.list([book.id]).then((l) => { setLessons(l); setByPages(!l.length) }).catch(() => setByPages(true)) }, [book?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  const [bank, setBank] = useState<Record<number, Material>>({})
+  useEffect(() => { setLessonId(null); setLessons([]); setBank({}); if (book) lessonsApi.list([book.id]).then((l) => { setLessons(l); setByPages(!l.length); materialsApi.bankFor(l.map((x) => x.id)).then(setBank).catch(() => {}) }).catch(() => setByPages(true)) }, [book?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const graded = kind === 'exam' || kind === 'quiz'
   const lesson = lessons.find((l) => l.id === lessonId)
@@ -376,13 +408,19 @@ function Maker({ books, classId, subjectName, manager, onCreated }: { books: Tex
                       <div className="mg-unit">{u.unit}</div>
                       {u.items.map((l) => (
                         <button key={l.id} type="button" className="mg-lesson" aria-pressed={lessonId === l.id} onClick={() => setLessonId(l.id)}>
-                          {l.title}<small>ص {num(l.pageFrom)}–{num(l.pageTo)}</small>
+                          {l.title}<small>ص {num(l.pageFrom)}–{num(l.pageTo)}{bank[l.id] ? ' · ⚡ كويز جاهز' : ''}</small>
                         </button>
                       ))}
                     </div>
                   ))}
                 </div>
               ) : null}
+              {!byPages && lesson && bank[lesson.id] && (
+                <div className="mg-bank-ready">
+                  <span>⚡ في كويز جاهز لهذا الدرس من بنك الأسئلة ({num(bank[lesson.id].content.sections ? (bank[lesson.id].content.sections as unknown[]).length : 0)} أقسام). افتحه وأرسله للطلاب مباشرة، بدون انتظار توليد.</span>
+                  <button type="button" className="btn btn-primary" onClick={() => onOpen(bank[lesson.id])}><BookOpen size={17} /> افتح الكويز الجاهز</button>
+                </div>
+              )}
               {!byPages && lesson && (
                 <button type="button" className="btn btn-soft" style={{ justifySelf: 'start' }} onClick={() => setPicker(true)}>
                   <BookOpen size={17} /> شاهد صفحات الدرس في الكتاب (ص {num(lesson.pageFrom)}–{num(lesson.pageTo)}) وعدّلها إن لزم
