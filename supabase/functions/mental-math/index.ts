@@ -82,7 +82,9 @@ Deno.serve(async (req) => {
     // إعدادات الصف: الدرجات المفتوحة، طول الجولة، ونسبة الإتقان
     const classCfg = async () => {
       const { data } = st.class_id ? await db.from('mm_class').select('open, round_size, pass_pct').eq('class_id', st.class_id).maybeSingle() : { data: null }
-      const o = ((data?.open ?? [1]) as number[]).filter((n) => n >= 1 && n <= MAX)
+      // الدرجات المفتوحة للصف + المفتوحة للطالب شخصيًا
+      const { data: me } = await db.from('mm_progress').select('open_extra').eq('student_id', sid).maybeSingle()
+      const o = [...new Set([...((data?.open ?? [1]) as number[]), ...((me?.open_extra ?? []) as number[])])].filter((n) => n >= 1 && n <= MAX)
       return { open: o.length ? o : [1], size: Number(data?.round_size ?? 20), pass: Number(data?.pass_pct ?? 90) }
     }
     // مهام المعلمة النشطة لهذا الطالب، مع عدد الجولات المنجزة لكل مهمة منذ إنشائها

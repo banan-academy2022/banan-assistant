@@ -26,15 +26,18 @@ Deno.serve(async (req) => {
     if (!u?.user) throw new UserError('انتهت الجلسة، سجّل الدخول من جديد.')
     const { data: acc } = await db.from('student_accounts').select('student_id, username').eq('user_id', u.user.id).maybeSingle()
     if (!acc) throw new UserError('هذا الحساب ليس حساب طالب.')
-    const { data: st } = await db.from('students').select('id, full_name, class_id, status, classes(name, student_tracks)').eq('id', acc.student_id).single()
+    const { data: st } = await db.from('students').select('id, full_name, class_id, status, extra_tracks, classes(name, student_tracks)').eq('id', acc.student_id).single()
     if (!st || st.status !== 'active') throw new UserError('الحساب غير مفعّل.')
     const b = await req.json()
     const sid = st.id as number
+    // المسارات: المفعّلة لصف الطالب + المفتوحة له شخصيًا
+    // deno-lint-ignore no-explicit-any
+    const TRACKS: string[] = [...new Set([...(((st as any).classes?.student_tracks ?? []) as string[]), ...(((st as any).extra_tracks ?? []) as string[])])]
 
     if (b.action === 'me') {
       await db.from('student_accounts').update({ last_login: new Date().toISOString() }).eq('student_id', sid)
       // deno-lint-ignore no-explicit-any
-      return json({ id: sid, name: st.full_name, className: (st as any).classes?.name ?? '', username: acc.username, tracks: (st as any).classes?.student_tracks ?? [] })
+      return json({ id: sid, name: st.full_name, className: (st as any).classes?.name ?? '', username: acc.username, tracks: TRACKS })
     }
 
     if (b.action === 'list') {
@@ -149,7 +152,7 @@ Deno.serve(async (req) => {
       ]
       // شارات المسارات تظهر فقط إذا المسار مفعّل لصفّ الطالب
       // deno-lint-ignore no-explicit-any
-      const tr: string[] = (st as any).classes?.student_tracks ?? []
+      const tr: string[] = TRACKS
       return json(L.filter((x) => (x.icon === '🧠' || x.icon === '⚡' ? tr.includes('mental') : x.icon === '✍️' || x.icon === '📖' ? tr.includes('spelling') : true)))
     }
 
@@ -253,3 +256,4 @@ Deno.serve(async (req) => {
     return json({ error: msg }, 400)
   }
 })
+
