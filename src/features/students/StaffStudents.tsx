@@ -137,7 +137,7 @@ export function SendToStudents({ material, onClose }: { material: { id: number; 
               <div className={`field ss-dur${needLimit && !(Number(limit) > 0) ? ' need' : ''}`} style={{ width: 260 }}><label htmlFor="ss-l">{needLimit ? 'مدة الامتحان (دقائق) *' : 'مدة الحل لكل طالب (دقائق)'}</label>
                 <input id="ss-l" className="input" type="number" min={1} max={300} inputMode="numeric" placeholder={needLimit ? 'لازم تحدّديها' : 'بدون حد'} value={limit} onChange={(e) => setLimit(e.target.value)} />
                 <div className="chips">{[10, 15, 20, 30, 40, 45, 60].map((m) => <button key={m} type="button" className="mg-pick mg-chip" aria-pressed={Number(limit) === m} onClick={() => setLimit(String(m))}>{m}</button>)}</div>
-                <small className="muted">{needLimit ? 'العدّاد بيبلّش لحظة ما يفتح الطالب الامتحان، ولما يخلص الوقت بيسكّر وبتنبعت إجاباته لحالها.' : 'اختياري: يبدأ العدّاد لحظة ما يفتح الطالب المهمة.'}</small></div>
+                <small className="muted">{needLimit ? 'يبدأ العدّاد لحظة فتح الطالب الامتحان، وعند انتهاء الوقت يُغلق وتُرسَل إجاباته تلقائيًا.' : 'اختياري: يبدأ العدّاد لحظة ما يفتح الطالب المهمة.'}</small></div>
             </div>
           )}
           {hasShort && (
@@ -145,15 +145,15 @@ export function SendToStudents({ material, onClose }: { material: { id: number; 
               <b>الأسئلة المفتوحة (الإنشائية)</b>
               <div className="ss-modes">
                 <button type="button" className="mg-pick" aria-pressed={shortMode === 'device'} onClick={() => setShortMode('device')}><b>💻 يكتبها على الجهاز</b><small>بتتصحّح بالذكاء الاصطناعي، وإنتِ بتراجعي وبتعدّلي</small></button>
-                <button type="button" className="mg-pick" aria-pressed={shortMode === 'paper'} onClick={() => setShortMode('paper')}><b>✍️ يحلّها على ورقة</b><small>السؤال بيظهر عالجهاز، والحل عالورقة، وإنتِ بتحطّي العلامة</small></button>
+                <button type="button" className="mg-pick" aria-pressed={shortMode === 'paper'} onClick={() => setShortMode('paper')}><b>✍️ يحلّها على ورقة</b><small>يظهر السؤال على الجهاز، ويكون الحل على الورقة، وأنتِ تضعين العلامة</small></button>
               </div>
             </div>
           )}
           <div className="ss-counts">
             <b>العلامة</b>
             <div className="ss-modes">
-              <button type="button" className="mg-pick" aria-pressed={counts} onClick={() => setCounts(true)}><b>تنحسب علامة</b><small>بتنزل لحالها مسودّة بدفتر العلامات، بتراجعيها وبتبعتيها</small></button>
-              <button type="button" className="mg-pick" aria-pressed={!counts} onClick={() => setCounts(false)}><b>مهارات بس</b><small>للمتابعة والتدريب، ما بتدخل العلامات</small></button>
+              <button type="button" className="mg-pick" aria-pressed={counts} onClick={() => setCounts(true)}><b>تنحسب علامة</b><small>تُضاف تلقائيًا مسودّةً في دفتر العلامات، فتراجعينها وترسلينها</small></button>
+              <button type="button" className="mg-pick" aria-pressed={!counts} onClick={() => setCounts(false)}><b>مهارات فقط</b><small>للمتابعة والتدريب، ولا تدخل في العلامات</small></button>
             </div>
             {counts && (
               <div className="chips">

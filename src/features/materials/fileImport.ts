@@ -103,8 +103,8 @@ export async function convertExamFile(file: File, spec: string, onStage: (s: Sta
   if (name.endsWith('.pdf') || file.type === 'application/pdf') pages = await pdfPages(file)
   else if (file.type.startsWith('image/')) pages = [await imagePage(file)]
   else if (name.endsWith('.docx')) ({ text, imgs } = await docxRead(file))
-  else if (name.endsWith('.doc')) throw new Error('ملفات Word القديمة (.doc) ما بتنقرأ. احفظه من Word كـ PDF أو docx.')
-  else throw new Error('نوع الملف مش مدعوم. ارفع PDF أو Word (docx) أو صورة.')
+  else if (name.endsWith('.doc')) throw new Error('لا يمكن قراءة ملفات Word القديمة (.doc). احفظ الملف من Word بصيغة PDF أو docx.')
+  else throw new Error('نوع الملف غير مدعوم. ارفع ملف PDF أو Word (docx) أو صورة.')
   onStage('ai')
   const body = pages.length ? { action: 'convert_file', spec, pages: pages.map((c) => toJpeg(c)) } : { action: 'convert_file', spec, text, imgs: [...imgs.keys()] }
   const { data, error } = await supabase!.functions.invoke('exam-ai', { body })

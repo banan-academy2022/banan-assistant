@@ -567,7 +567,7 @@ export function AloudRec({ p, ai, onBack }: { p: SpeedP; ai: boolean; onBack: ()
       r.start(); t0.current = Date.now(); setSec(0); setPhase('rec')
     } catch (e) {
       const n = (e as { name?: string })?.name
-      setErr(n === 'NotFoundError' ? 'لا يوجد ميكروفون في هذا الجهاز. وصّل سمّاعة فيها ميكروفون ثمّ حاول.' : 'MIC')
+      setErr(n === 'NotFoundError' ? 'لا يوجد ميكروفون في هذا الجهاز. صِل سمّاعة فيها ميكروفون ثمّ حاول.' : 'MIC')
     }
   }
   const send = async () => {
@@ -588,7 +588,7 @@ export function AloudRec({ p, ai, onBack }: { p: SpeedP; ai: boolean; onBack: ()
     } catch (e) { setErr(e instanceof Error ? e.message : String(e)); setPhase('review') } finally { setBusy(false) }
   }
   const again = () => { setAttempt((a) => a + 1); setRes(null); setPhase('intro') }
-  if (phase === 'sent') return <div className="lt"><div className="sl-card"><div className="sl-big">📨</div><h2>وصل تسجيلك إلى معلّمتك</h2><p className="sl-tip">ستستمع إليه وتحسب طلاقتك (الكلمات الصحيحة في الدقيقة) وتكتب لك ملاحظتها.</p><button type="button" className="sl-go" onClick={onBack}>تمام</button></div></div>
+  if (phase === 'sent') return <div className="lt"><div className="sl-card"><div className="sl-big">📨</div><h2>وصل تسجيلك إلى معلّمتك</h2><p className="sl-tip">ستستمع إليه وتحسب طلاقتك (الكلمات الصحيحة في الدقيقة) وتكتب لك ملاحظتها.</p><button type="button" className="sl-go" onClick={onBack}>حسنًا</button></div></div>
   if (phase === 'checking') return <div className="lt"><div className="sl-card"><div className="sl-big lt-pulse">🎧</div><h2>نستمع إلى قراءتك…</h2><p className="muted">نقارن كلّ كلمة بالنصّ. لحظات من فضلك.</p></div></div>
   if (phase === 'result' && res) {
     const bad = new Map((res.errors ?? []).map((e) => [e.i, e]))
@@ -610,7 +610,7 @@ export function AloudRec({ p, ai, onBack }: { p: SpeedP; ai: boolean; onBack: ()
         {(res.errors?.length ?? 0) > 0 && <div className="lt-errs">{res.errors!.slice(0, 20).map((e, k) => <span key={k}><b>{e.word}</b> ← قلتَ: {e.said || '(حذف)'} <i>{e.type}</i></span>)}</div>}
         <div className="sl-btns">
           {!res.pass && <button type="button" className="sl-go" onClick={again}>🎙️ أعد القراءة{limit ? ` خلال ${mmss(limit)}` : ''}</button>}
-          <button type="button" className="sl-go ghost" onClick={onBack}>{res.pass ? 'تمام' : 'لاحقًا'}</button>
+          <button type="button" className="sl-go ghost" onClick={onBack}>{res.pass ? 'حسنًا' : 'لاحقًا'}</button>
         </div>
       </div>
     )
@@ -818,7 +818,7 @@ function Studio({ step, grade, last, onBack }: { step: WStep; grade: Grade; last
     catch (e) { setErr(e instanceof Error ? e.message : String(e)) } finally { setBusy(false) }
   }
   const wLeft = useCountdown(TM.write ? TM.write * 60 : undefined, step.id, () => { setErr('⏰ انتهى وقت الكتابة، سُلّم ما كتبته تلقائيًّا.'); send() }, !done)
-  if (done) return <div className="lt"><div className="sl-card"><div className="sl-big">🎉</div><h2>سلّمت كتابتك!</h2><p className="sl-tip">انفتحت لك الخطوة التالية في طريق الكاتب، وستصلك ملاحظات معلّمتك في «كتاباتي».</p><button type="button" className="sl-go" onClick={onBack}>تمام</button></div></div>
+  if (done) return <div className="lt"><div className="sl-card"><div className="sl-big">🎉</div><h2>سلّمت كتابتك!</h2><p className="sl-tip">انفتحت لك الخطوة التالية في طريق الكاتب، وستصلك ملاحظات معلّمتك في «كتاباتي».</p><button type="button" className="sl-go" onClick={onBack}>حسنًا</button></div></div>
   return (
     <div className={'lt lt-play' + (isL() ? ' lt-wide' : '')}>
       <header className="sl-top"><button type="button" className="sl-x" onClick={onBack}>→ الدرس</button><div className="sl-brand"><b>{step.icon} {step.task.title}</b><small>{step.task.task}</small></div><Clock left={wLeft} total={TM.write ? TM.write * 60 : undefined} /><span className="sl-chip">{N(wordsIn(bl.join(' ')))} كلمة</span></header>
@@ -865,7 +865,7 @@ function FreeStudio({ p, grade, onBack }: { p: Prompt; grade: Grade; onBack: () 
     catch (e) { setErr(e instanceof Error ? e.message : String(e)) } finally { setBusy(false) }
   }
   const wLeft = useCountdown(TM.write ? TM.write * 60 : undefined, p.id, () => { setErr('⏰ انتهى وقت الكتابة، سُلّم ما كتبته تلقائيًّا.'); send() }, !done)
-  if (done) return <div className="lt"><div className="sl-card"><div className="sl-big">🎉</div><h2>سلّمت كتابتك!</h2><p className="sl-tip">ستصلك ملاحظات معلّمتك في «كتاباتي».</p><button type="button" className="sl-go" onClick={onBack}>تمام</button></div></div>
+  if (done) return <div className="lt"><div className="sl-card"><div className="sl-big">🎉</div><h2>سلّمت كتابتك!</h2><p className="sl-tip">ستصلك ملاحظات معلّمتك في «كتاباتي».</p><button type="button" className="sl-go" onClick={onBack}>حسنًا</button></div></div>
   return (
     <div className={'lt lt-play' + (isL() ? ' lt-wide' : '')}>
       <header className="sl-top"><button type="button" className="sl-x" onClick={onBack}>→ رجوع</button><div className="sl-brand"><b>{p.icon} {p.title}</b><small>{p.kind}</small></div><Clock left={wLeft} total={TM.write ? TM.write * 60 : undefined} /><span className="sl-chip">{N(w)}/{N(min)} كلمة</span></header>

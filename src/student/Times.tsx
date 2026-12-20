@@ -70,7 +70,7 @@ export function Times({ info, onExit, onChanged }: { info: TtInfo; onExit: () =>
               <p>{TT_STEPS[step].hint}</p>
               <div className="tt-steps">{TT_STEPS.map((s, i) => <span key={i} className={i < step ? 'ok' : i === step ? 'cur' : ''}>{s.icon} {s.name}</span>)}</div>
               <div className="mm-row" style={{ justifyContent: 'flex-start' }}>
-                <button type="button" className="mm-go" onClick={() => setView({ k: 'intro' })}>يلا ←</button>
+                <button type="button" className="mm-go" onClick={() => setView({ k: 'intro' })}>هيّا ←</button>
                 {p.ttSkip && <button type="button" className="mm-go ghost" onClick={() => setView({ k: 'intro', skip: true })}>⚡ اختبار التخطّي</button>}
               </div>
             </>}
@@ -102,10 +102,10 @@ function Intro({ op, st, step, skip, secs, failsLeft, onBack, onGo }: { op: TtOp
   const t = TT_ORDER[st]
   const prev = TT_ORDER.slice(0, st)
   const sym = op === 'x' ? '×' : '÷'
-  const lines = skip ? ['كل حقائق الجدول، سؤال لكل وحدة', `كل سؤال خلال ${N(secs)} ثواني`, 'ولا غلطة! وإذا نجحت بتنتقل للجدول اللي بعده', '⚠️ فرصة وحدة بس لهالمحطة']
-    : step === 0 ? [op === 'x' ? `بنتعرّف على ${tName(op, t)}` : `القسمة عكس الضرب: ${N(t)} × ${N(4)} = ${N(t * 4)}، فـ ${N(t * 4)} ÷ ${N(t)} = ${N(4)}`, 'شوف الجدول منيح', 'بعدين عبّيه بالترتيب']
-      : step === 1 ? [`أسئلة من ${tName(op, t)} بس`, 'خذ وقتك، المهم الصح', `النجاح: ${N(TT_PASS.practice)}٪`]
-        : step === 2 ? [`${tName(op, t)} مع ${prev.length ? prev.map((x) => `${sym}${N(x)}`).join('، ') : 'نفسه'}${op === 'd' ? '، ومعها شوية ضرب' : ''}`, 'وقت مفتوح', `النجاح: ${N(TT_PASS.review)}٪`]
+  const lines = skip ? ['كل حقائق الجدول، سؤال لكل وحدة', `كل سؤال خلال ${N(secs)} ثواني`, 'دون أي خطأ! وإذا نجحت تنتقل إلى الجدول التالي', '⚠️ فرصة واحدة فقط لهذه المحطة']
+    : step === 0 ? [op === 'x' ? `بنتعرّف على ${tName(op, t)}` : `القسمة عكس الضرب: ${N(t)} × ${N(4)} = ${N(t * 4)}، فـ ${N(t * 4)} ÷ ${N(t)} = ${N(4)}`, 'تأمّل الجدول جيدًا', 'ثم املأه بالترتيب']
+      : step === 1 ? [`أسئلة من ${tName(op, t)} فقط`, 'خذ وقتك، المهم الصح', `النجاح: ${N(TT_PASS.practice)}٪`]
+        : step === 2 ? [`${tName(op, t)} مع ${prev.length ? prev.map((x) => `${sym}${N(x)}`).join('، ') : 'نفسه'}${op === 'd' ? '، ومعها قليل من الضرب' : ''}`, 'وقت مفتوح', `النجاح: ${N(TT_PASS.review)}٪`]
           : [`أسئلة من ${tName(op, t)}`, `كل سؤال خلال ${N(secs)} ثواني`, `النجاح: ${N(TT_PASS.mastery)}٪ (مسموح غلطة وحدة)`]
   return (
     <div className="mm mm-center" style={{ ['--lc' as string]: COLOR[op] }}>
@@ -115,11 +115,11 @@ function Intro({ op, st, step, skip, secs, failsLeft, onBack, onGo }: { op: TtOp
           <div className="tt-table">{TT_MULT.map((k) => <span key={k}>{op === 'x' ? `${N(t)} × ${N(k)}` : `${N(t * k)} ÷ ${N(t)}`} = <b>{N(op === 'x' ? t * k : k)}</b></span>)}</div>
         ) : null}
         <div className="mm-tip"><ol>{lines.map((l, i) => <li key={i} style={{ animationDelay: `${0.2 + i * 0.3}s` }}>{l}</li>)}</ol></div>
-        {step === 3 && !skip && (failsLeft <= 0 ? <p className="mm-limit">⛔ حاولت ٣ مرات اليوم. ارجع بكرة بتركيز 💪</p>
+        {step === 3 && !skip && (failsLeft <= 0 ? <p className="mm-limit">⛔ حاولت ٣ مرات اليوم. عُد غدًا بتركيز 💪</p>
           : failsLeft < 3 && <p className="mm-limit soft">ضايلك {failsLeft === 1 ? 'محاولة وحدة' : 'محاولتين'} اليوم</p>)}
         <div className="mm-row">
           <button type="button" className="mm-btn ghost" onClick={onBack}>الخريطة</button>
-          <button type="button" className="mm-btn" disabled={step === 3 && !skip && failsLeft <= 0} onClick={onGo}>{step === 0 && !skip ? 'حفظته، يلا نعبّي ✍️' : 'ابدأ ⚡'}</button>
+          <button type="button" className="mm-btn" disabled={step === 3 && !skip && failsLeft <= 0} onClick={onGo}>{step === 0 && !skip ? 'حفظته، هيّا نملأ ✍️' : 'ابدأ ⚡'}</button>
         </div>
       </div>
     </div>
@@ -213,7 +213,7 @@ function Play({ op, st, step, skip, secs, miss, onQuit, onDone }: { op: TtOp; st
             <small className="mm-qsec">{fb ? '' : `${N(Math.max(0, Math.ceil((limit - el) / 1000)))} ث`}</small></>}
           <div className="mm-expr">{qText(q)} =</div>
           <div className="mm-ans">{fb && fb.late ? <><small className="mm-late">⏰ انتهى الوقت</small> <b>{N(fb.ans)}</b></> : fb && !fb.ok ? <><s>{N(val)}</s> <b>{N(fb.ans)}</b></> : val ? N(val) : <span className="mm-cursor">؟</span>}</div>
-          {learn && fb && !fb.ok && <small className="tt-again">بترجعلك بعد شوي 🔁</small>}
+          {learn && fb && !fb.ok && <small className="tt-again">سيعود إليك بعد قليل 🔁</small>}
         </div>
         {err && <div className="mm-err">{err} <button type="button" className="mm-btn" onClick={finish}>أعد الإرسال</button> <button type="button" className="mm-btn ghost" onClick={onQuit}>رجوع</button></div>}
         <div className="mm-pad" dir="ltr">
@@ -236,7 +236,7 @@ function Result({ r, op, st, step, skip, onMap, onNext }: { r: Res; op: TtOp; st
     : r.moved === 'division' ? 'خلّصت رحلة الضرب كلها! بلّشنا القسمة ➗'
       : r.moved === 'station' ? `أتقنت ${tName(op, t)}! 🎉`
         : r.passed ? `ممتاز! ${TT_STEPS[step].icon} ${TT_STEPS[step].name} ✓`
-          : skip ? 'ما زبط التخطّي… بنمشي الخطوات 💪' : 'قربت! جرّب مرة ثانية 💪'
+          : skip ? 'لم ينجح التخطّي… سنمشي الخطوات 💪' : 'قربت! جرّب مرة ثانية 💪'
   const nextLabel = nt.done ? null : `${tName(nop, ntb)} · ${TT_STEPS[nstep].icon} ${TT_STEPS[nstep].name} ←`
   return (
     <div className="mm mm-center" style={{ ['--lc' as string]: COLOR[op] }}>
@@ -251,8 +251,8 @@ function Result({ r, op, st, step, skip, onMap, onNext }: { r: Res; op: TtOp; st
             <div><b>{Number((r.avgMs / 1000).toFixed(1)).toLocaleString('ar-EG')}</b><small>ثانية للسؤال</small></div>
           </div>
         ) : null}
-        {!r.passed && step === 3 && !skip && <p className="mm-rule">رجعناك للمراجعة شوي، وبعدها جرّب الإتقان من جديد.</p>}
-        {!r.passed && r.ttFails >= 3 && <p className="mm-limit">⛔ خلصت محاولاتك لاختبار الإتقان اليوم. ارجع بكرة 💪</p>}
+        {!r.passed && step === 3 && !skip && <p className="mm-rule">أعدناك إلى المراجعة قليلًا، ثم جرّب الإتقان من جديد.</p>}
+        {!r.passed && r.ttFails >= 3 && <p className="mm-limit">⛔ انتهت محاولاتك لاختبار الإتقان اليوم. عُد غدًا 💪</p>}
         <div className="mm-row">
           <button type="button" className="mm-btn ghost" onClick={onMap}>الخريطة</button>
           {nextLabel && !(nstep === 3 && r.ttFails >= 3 && !r.moved) && <button type="button" className="mm-btn" onClick={onNext}>{nextLabel}</button>}

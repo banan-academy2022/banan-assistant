@@ -44,8 +44,8 @@ Deno.serve(async (req) => {
         const r = await gemini(prompt, { pro: true, timeout: Math.max(20_000, T0 + 130_000 - Date.now()), temperature: 0.1 })
         return json({ content: r })
       } catch (e) {
-        if (e instanceof QuotaError) throw new UserError('خدمة الذكاء الاصطناعي مشغولة الآن (انتهت الحصة اليومية). جرّب بعد شوي.')
-        throw new UserError('ما قدرت أحوّل النص. جرّب تلصق الامتحان كامل.')
+        if (e instanceof QuotaError) throw new UserError('خدمة الذكاء الاصطناعي مشغولة الآن (انتهت الحصة اليومية). حاول بعد قليل.')
+        throw new UserError('تعذّر تحويل النص. حاول لصق الامتحان كاملًا.')
       }
     }
     if (b.action === 'convert_file') {
@@ -54,7 +54,7 @@ Deno.serve(async (req) => {
       const pages: string[] = (Array.isArray(b.pages) ? b.pages : []).slice(0, 12).map(String)
       const text = String(b.text ?? '').slice(0, 60_000)
       const imgs: string[] = (Array.isArray(b.imgs) ? b.imgs : []).slice(0, 60).map(String)
-      if (!pages.length && text.trim().length < 20) throw new UserError('الملف فاضي أو ما قدرت أقرأه.')
+      if (!pages.length && text.trim().length < 20) throw new UserError('الملف فارغ أو تعذّرت قراءته.')
       const how = pages.length
         ? `الامتحان مرفق كصور صفحات بالترتيب (الصفحة ١ أول صورة). إذا السؤال بيعتمد على صورة/رسمة/شكل/جدول مرسوم/خريطة، ضع للعنصر:\n"image": {"page": رقم الصفحة يبدأ من 1, "box": [ymin, xmin, ymax, xmax], "desc": "وصف قصير"}\nحيث box إحداثيات الصورة فقط (بدون نص السؤال) من 0 إلى 1000 نسبةً لأبعاد الصفحة. لا تضع image للأسئلة النصية العادية.`
         : `الامتحان نص مستخرج من ملف Word، والصور مكانها علامات مثل [IMG3]. إذا السؤال بيعتمد على صورة، ضع للعنصر "image": "IMG3" (اسم العلامة كما هي) واحذف العلامة من نص السؤال. الصور الموجودة: ${imgs.join('، ') || 'لا يوجد'}.`
@@ -64,8 +64,8 @@ Deno.serve(async (req) => {
         const r = await gemini(prompt, { pro: true, timeout: Math.max(30_000, T0 + 140_000 - Date.now()), temperature: 0.1 }, parts)
         return json({ content: r })
       } catch (e) {
-        if (e instanceof QuotaError) throw new UserError('خدمة الذكاء الاصطناعي مشغولة الآن (انتهت الحصة اليومية). جرّب بعد شوي.')
-        throw new UserError('ما قدرت أقرأ الملف. جرّب ملف أوضح أو صفحات أقل.')
+        if (e instanceof QuotaError) throw new UserError('خدمة الذكاء الاصطناعي مشغولة الآن (انتهت الحصة اليومية). حاول بعد قليل.')
+        throw new UserError('تعذّرت قراءة الملف. جرّب ملفًا أوضح أو صفحات أقل.')
       }
     }
     throw new UserError('طلب غير معروف.')

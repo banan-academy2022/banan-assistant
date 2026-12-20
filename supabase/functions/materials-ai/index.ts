@@ -381,10 +381,11 @@ const THEMES: Record<string, string> = {
   train: 'MATH THEME «قطار الأعداد»: missing numbers in a sequence of train carriages (show as «٣ ← ٤ ← ؟ ← ٦»), ordering numbers and comparing two numbers, within the lesson number range. Each has "hint" and "explain".',
 }
 
+const isEnglish = (subject: string) => /إنجليز|انجليز|English/i.test(subject)
 function rules(kind: string, grade: string, subject: string, note: string, level: string, count: number, marks: number, format = '', theme = '', qtypes: string[] = ['mcq', 'tf', 'fill'], read: ReadSpec | null = null, lang: LangSpec | null = null, diag = false, dSkills: string[] = [], dPer = 3, dSrc: 'book' | 'ai' = 'book', gLv = 0, gPer = 7) {
   return `You are an expert Palestinian primary-school teacher and instructional designer at "أكاديمية بنان الإبداعية".
 ${read && read.src !== 'book' ? 'Build the material strictly from the reading passage (see READING COMPREHENSION TASK).' : lang?.src === 'ai' || (diag && dSrc === 'ai') ? 'No textbook pages are attached; write original content as described below.' : 'Build classroom material strictly from the attached textbook pages. Do not add content that is not in these pages.'}
-Write in clear Modern Standard Arabic (الفصحى) suited to the students' age. Keep the book's terms, examples and digit style.
+${isEnglish(subject) ? 'LANGUAGE: this is an ENGLISH-language subject. Write EVERYTHING in English only: the title, instructions, section titles (e.g. "Question 1: Choose the correct answer."), every question, option, answer, model answer, word box, hint and the duration (e.g. "15 minutes"). Do not write any Arabic at all. Use simple English suited to the students\' level and the book\'s vocabulary.' : 'Write in clear Modern Standard Arabic (الفصحى) suited to the students\' age. Keep the book\'s terms, examples and digit style.'}
 Every answer must be correct and unambiguous; mcq has exactly one correct option; vary answer positions.
 Subject: ${subject}. Grade: ${grade}.
 ${kind === 'auto' ? 'Choose the most suitable kind (aid, game, worksheet, quiz or exam) for these pages and set "kind".' : `Required kind: ${kind}.`}
@@ -480,13 +481,13 @@ async function verify(pdf: unknown | null, r: Record<string, unknown>, deadline:
   try {
     const ps = r.passage as { text?: unknown } | undefined
     const reading = !!(ps && typeof ps.text === 'string')
-    const out = await gemini([...(pdf && !reading ? [pdf] : []), { text: `You are a strict senior Arabic-language supervisor reviewing ${reading ? 'a READING COMPREHENSION quiz on the passage below' : `an exam ${pdf ? 'built from the attached textbook pages' : 'for primary students'}`}. Check EVERY item:
+    const out = await gemini([...(pdf && !reading ? [pdf] : []), { text: `You are a strict senior ${r.lang === 'en' ? 'English-language' : 'Arabic-language'} supervisor reviewing ${reading ? 'a READING COMPREHENSION quiz on the passage below' : `an exam ${pdf ? 'built from the attached textbook pages' : 'for primary students'}`}. Check EVERY item:
 ${reading ? `- REPLACE (same type, same shape) any item that: copies a sentence of the passage with one blank word (memory, not comprehension); can be answered without reading the passage; has weak, silly or obviously wrong distractors; or repeats another item. Replacements must test understanding (inference, cause-and-effect, main idea, lesson, vocabulary in context) and keep the set covering the beginning, middle and end of the passage.
 - fix any wrong "skill" tag (use exactly: «الفهم الحرفي»، «الاستنتاج»، «السبب والنتيجة»، «الفكرة الرئيسة»، «القيمة والعبرة»، «المفردات في السياق»، «ترتيب الأحداث»، «إبداء الرأي»).
 ` : `- REPLACE (same type, same shape) any item that repeats an idea already tested by another item, or copies a textbook sentence with one blank word; replacements must test a different idea from the pages at the understand/apply level.
 `}
 - the marked answer is truly correct ${pdf ? 'according to the pages' : '(compute every arithmetic item yourself, carefully; check spelling and grammar rules; reading items must follow the passage)'} (mcq "answer" is the 0-based index of the ONE correct option; tf answer matches the facts; fill answer fits the blank; match pairs are correct);
-- the question is clear, has exactly one correct answer, and is in correct Arabic.
+- the question is clear, has exactly one correct answer, and is in correct ${r.lang === 'en' ? 'English (keep EVERYTHING in English, never translate to Arabic)' : 'Arabic'}.
 Return JSON only: {"fixes":[{"s":sectionIndex,"i":itemIndex,"item":{FULL corrected item, same type and shape}}]} — include ONLY items that need a fix; return {"fixes":[]} if all are correct.
 ${reading ? `PASSAGE:\n${ps!.text}\n` : ''}EXAM JSON:
 ${JSON.stringify(secs.map((x) => ({ type: x.type, items: x.items, pairs: x.pairs })))}` }], deadline - 4_000)
@@ -628,6 +629,7 @@ async function generate(db: DB, b: Record<string, unknown>) {
   const pdf = part ? await pdfInput(part) : null
   const quality = !!read || diag || kind === 'exam' || kind === 'quiz' || kind === 'worksheet'
   const r = clean(await gemini(pdf ? [pdf, prompt] : [prompt], Number(b.deadline) || undefined, quality && !b.bank), kind === 'auto' ? 'worksheet' : kind)
+  if (isEnglish(ctx.subject)) r.lang = 'en'
   if (format === 'reading') {
     const ps = r.passage as { title?: unknown; text?: unknown } | undefined
     if (!ps || typeof ps.text !== 'string' || ps.text.trim().length < 40) throw new UserError('لم يكتمل نص القراءة. أعد المحاولة.')

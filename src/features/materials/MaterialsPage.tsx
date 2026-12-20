@@ -298,7 +298,7 @@ function BankCard() {
       <div className="mg-bank-row mg-bank-sub">
         <span>الليلة: {num(st.tonight)} / {num(st.cap)}</span>
         <span>طلبات الذكاء اليوم: {num(st.usageToday)}{st.quotaToday ? ` · حصة منتهية ${num(st.quotaToday)} مرة` : ''}</span>
-        <span>هالشهر: {num(st.usageMonth)}</span>
+        <span>هذا الشهر: {num(st.usageMonth)}</span>
         {paused && <StatusBadge tone="warn">متوقف حتى الليلة الجاية (انتهت الحصة)</StatusBadge>}
         {st.failed > 0 && <StatusBadge tone="danger">{num(st.failed)} درس تعذّر</StatusBadge>}
         <label className="mg-bank-cap">حد الليلة

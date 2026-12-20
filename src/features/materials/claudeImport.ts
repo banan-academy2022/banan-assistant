@@ -32,7 +32,7 @@ export const CLAUDE_PROMPT = `أنت محوّل امتحانات لموقع «م
 2. "tf" صح أو خطأ: { "q": "العبارة", "answer": true أو false, "fix": "التصحيح إن كانت خاطئة" }
 3. "fill" أكمل الفراغ / أجب بكلمة: { "q": "جملة فيها ______", "answer": "الإجابة" }
    - إذا الامتحان فيه صندوق كلمات أو خيارات للفراغات، ضع نفس كلمات الصندوق كما هي في "options" لكل فرع.
-   - إذا ما في صندوق كلمات، لا تخترع خيارات من عندك: احذف "options" والطالب بيكتب الإجابة بنفسه.
+   - إذا لم يوجد صندوق كلمات، فلا تخترع خيارات من عندك: احذف "options" ليكتب الطالب الإجابة بنفسه.
    - "answer" كلمة أو كلمتين بالضبط كما في الكتاب، بدون شرح.
 4. "num" جواب رقمي (حساب، مسائل، قياس): { "q": "…", "answer": "الرقم فقط بأرقام إنجليزية مثل 12 أو 3.5 أو 3/4", "unit": "الوحدة إن وجدت" }
 5. "match" صِل: بدل items اكتب "pairs": [ { "a": "…", "b": "…" } ]
@@ -44,7 +44,7 @@ export const CLAUDE_PROMPT = `أنت محوّل امتحانات لموقع «م
 قواعد مهمّة:
 - استعمل الأنواع ١–٨ (بتتصحّح تلقائيًا) لكل سؤال ممكن، و"short" فقط للأسئلة المفتوحة الحقيقية.
 - العلامات: "marks" على كل قسم. إذا فروع القسم الواحد علاماتها مختلفة، ضع "marks" على كل عنصر أيضًا. ومجموع كل شيء يساوي "total".
-- الصور والرسومات والجداول: إذا الفرع يعتمد على صورة أو شكل، أضف للعنصر "image": "وصف دقيق لما في الصورة". إذا الصورة وحدة لكل السؤال الرئيسي (مثل مخطط بتنكتب عليه أسماء)، ضع "image" على القسم نفسه مرّة وحدة وليس على كل فرع. واكتب الجداول نصًّا داخل السؤال.
+- الصور والرسومات والجداول: إذا كان الفرع يعتمد على صورة أو شكل، أضف للعنصر "image": "وصف دقيق لما في الصورة". إذا كانت الصورة واحدة للسؤال الرئيسي كله (مثل مخطط تُكتب عليه أسماء)، ضع "image" على القسم نفسه مرّة واحدة وليس على كل فرع. واكتب الجداول نصًّا داخل السؤال.
 - لا تحذف أي سؤال لأنه فيه صورة أو رسمة: حوّله لأقرب نوع (أكمل، صِل، اختيار) واربطه بالصورة.
 - ضع "skill" على كل عنصر: اسم المهارة بكلمتين أو ثلاث (مثل «الاستنتاج»، «جمع الكسور»، «المفردات في السياق»).
 - اكتب الامتحان بلغته الأصلية (عربي أو إنجليزي) ولا تترجم شيئًا.
@@ -158,7 +158,7 @@ export function parseClaude(raw: string): ImportResult {
       const pairs = (Array.isArray(s.pairs) ? s.pairs as Obj[] : []).map((p) => ({ a: str(p.a), b: str(p.b) })).filter((p) => p.a && p.b)
       if (pairs.length >= 2) { sections.push({ ...s, type, title: name, pairs, items: undefined }); continue }
       if (pairs.length === 1) { s = { ...s, type: 'fill', items: [{ q: `${pairs[0].a}: ______`, answer: pairs[0].b, img: s.img }] }; type = 'fill' }
-      else { warnings.push(`حُذف «${name}»: المزاوجة فاضية.`); continue }
+      else { warnings.push(`حُذف «${name}»: المزاوجة فارغة.`); continue }
     }
     if (type === 'pick' && !words) { // بدون نص قراءة ← أكمل بالكتابة
       s = { ...s, type: 'fill', items: (Array.isArray(s.items) ? s.items as Obj[] : []).map((it) => ({ ...it, answer: Array.isArray(it.answer) ? str((it.answer as unknown[])[0]) : it.answer })) }; type = 'fill'
@@ -255,7 +255,7 @@ export function parseClaude(raw: string): ImportResult {
   const total = sections.reduce((x, s) => x + (s.marks as number), 0)
   const count = sections.reduce((x, s) => x + size(s), 0)
   const declared = toNum(r.total)
-  if (Number.isFinite(declared) && declared > 0 && Math.abs(declared - total) > 0.01) warnings.push(`المجموع المكتوب ${declared} بس مجموع الأقسام ${total} — تأكّد ما في سؤال ناقص.`)
+  if (Number.isFinite(declared) && declared > 0 && Math.abs(declared - total) > 0.01) warnings.push(`المجموع المكتوب ${declared}، لكن مجموع الأقسام ${total} — تأكّد من عدم وجود سؤال ناقص.`)
   const nShort = sections.filter((s) => s.type === 'short').reduce((x, s) => x + ((s.items as unknown[])?.length ?? 0), 0)
   if (nShort) warnings.push(`في ${nShort} سؤال مفتوح: بيتصحّح بالذكاء الاصطناعي حسب الإجابة النموذجية، وإنتِ بتراجعي وبتعدّلي العلامة إذا لزم.`)
 

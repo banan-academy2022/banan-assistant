@@ -39,7 +39,7 @@ export function Recorder({ t, onExit }: { t: RecTask; onExit: (sent: boolean) =>
       r.start(); t0.current = Date.now(); setSec(0); setPhase('rec'); SND.tap()
     } catch (e) {
       const n = (e as { name?: string })?.name
-      setErr(n === 'NotFoundError' ? 'لا يوجد ميكروفون في هذا الجهاز. وصّل سمّاعة فيها ميكروفون ثمّ حاول.' : 'اسمح للموقع باستعمال الميكروفون: اضغط «سماح / Allow» عندما يسألك المتصفّح، ثمّ حاول مرّة أخرى.')
+      setErr(n === 'NotFoundError' ? 'لا يوجد ميكروفون في هذا الجهاز. صِل سمّاعة فيها ميكروفون ثمّ حاول.' : 'اسمح للموقع باستعمال الميكروفون: اضغط «سماح / Allow» عندما يسألك المتصفّح، ثمّ حاول مرّة أخرى.')
     }
   }
   const send = async () => {
@@ -57,7 +57,7 @@ export function Recorder({ t, onExit }: { t: RecTask; onExit: (sent: boolean) =>
   if (phase === 'sent') return (
     <div className="sp-app sp-result"><main className="sp-main"><div className="sp-card center">
       <div className="sp-big">📨</div><h1>وصل تسجيلك إلى معلمتك</h1><p>ستستمع إليه وتكتب لك ملاحظتها.</p>
-      <button type="button" className="sp-btn" onClick={() => onExit(true)}>تمام</button>
+      <button type="button" className="sp-btn" onClick={() => onExit(true)}>حسنًا</button>
     </div></main></div>
   )
   const left = Math.max(0, t.maxSecs - sec)

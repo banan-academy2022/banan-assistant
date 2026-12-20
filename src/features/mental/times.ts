@@ -10,8 +10,8 @@ export type TtOp = 'x' | 'd'
 export type TtStep = 0 | 1 | 2 | 3
 export const TT_STEPS = [
   { icon: '👀', name: 'تعلّم', hint: 'الجدول قدامك بالترتيب' },
-  { icon: '✏️', name: 'تدريب', hint: 'أسئلة الجدول لحاله' },
-  { icon: '🔄', name: 'مراجعة', hint: 'مع الجداول اللي قبله' },
+  { icon: '✏️', name: 'تدريب', hint: 'أسئلة الجدول وحده' },
+  { icon: '🔄', name: 'مراجعة', hint: 'مع الجداول السابقة' },
   { icon: '🏁', name: 'إتقان', hint: 'كل سؤال بوقت محدد' },
 ] as const
 /** تقدّم الطالب بالرحلة (محفوظ بـ mm_progress.tt) */

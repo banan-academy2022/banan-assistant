@@ -264,6 +264,8 @@ function Player({ item, young, onExit }: { item: Item; young: boolean; onExit: (
   if (!data) return <div className="sp-center"><span className="sp-spin" /></div>
   if (data.done) return <ResultView r={data} onExit={onExit} />
   const qs = data.questions
+  // مهمة إنجليزية: الأسئلة والخيارات من اليسار لليمين
+  const en = (() => { const t = JSON.stringify(qs.map((x) => [x.q, x.options])); return (t.match(/[A-Za-z]/g) ?? []).length > 2 * (t.match(/[\u0600-\u06FF]/g) ?? []).length })()
   const q = qs[i]
   const clock = left != null && left < 3 * 3600 && <span className={'sp-time' + (left < 60 ? ' low' : '')}>⏱ {N(Math.floor(left / 60))}:{String(left % 60).padStart(2, '0').replace(/\d/g, (d) => '٠١٢٣٤٥٦٧٨٩'[+d])}</span>
   const passage = data.passage && (
@@ -358,9 +360,9 @@ function Player({ item, young, onExit }: { item: Item; young: boolean; onExit: (
           {showText && !wide && passage}
           {dots}
           <div className={'sp-group' + (multi ? ' multi' : '')}>
-            {head && <div className="sp-ghead"><span className="sp-qn">{mainOf(groups[p][0])}</span><h2>{head}</h2>{grp[0]?.points != null && <small>({N(Math.round(grp.reduce((a, x) => a + (x.points || 0), 0) * 100) / 100)} علامات)</small>}</div>}
+            {head && <div className="sp-ghead" dir={en ? 'ltr' : undefined}><span className="sp-qn">{mainOf(groups[p][0])}</span><h2>{head}</h2>{grp[0]?.points != null && <small>({N(Math.round(grp.reduce((a, x) => a + (x.points || 0), 0) * 100) / 100)} علامات)</small>}</div>}
             {grp.map((q, k) => (
-              <div key={q.id} id={'q-' + q.id} className={'sp-q sp-qp' + (multi ? ' sub' : '') + (isAnswered(q, ans[q.id]) ? ' done' : '')}>
+              <div key={q.id} id={'q-' + q.id} dir={en ? 'ltr' : undefined} className={'sp-q sp-qp' + (multi ? ' sub' : '') + (isAnswered(q, ans[q.id]) ? ' done' : '')}>
                 <span className="sp-qn">{lab[groups[p][k]]}</span>
                 {flagBtn(q.id)}
                 {q.stage && <span className="sp-stage">{q.stage}</span>}
@@ -392,7 +394,7 @@ function Player({ item, young, onExit }: { item: Item; young: boolean; onExit: (
       <main className="sp-main">
         {data.passage && q.type !== 'pick' && <button type="button" className="sp-btn ghost sp-showtext" onClick={() => setShowText((v) => !v)}>{showText ? 'أخفِ النص ▲' : '📖 ارجع للنص ▼'}</button>}
         {showText && q.type !== 'pick' && passage}
-        <div className="sp-q sp-qf">
+        <div className="sp-q sp-qf" dir={en ? 'ltr' : undefined}>
           {flagBtn(q.id)}
           {q.stage && <span className="sp-stage">{q.stage}</span>}
           {q.section && <small>{q.section}</small>}
@@ -462,7 +464,7 @@ function Answer({ q, v, set, text }: { q: PQ; v: unknown; set: (v: unknown) => v
     <div className="sp-opts two"><button type="button" className={v === true ? 'sel' : ''} onClick={() => set(true)}>✔️ صح</button><button type="button" className={v === false ? 'sel' : ''} onClick={() => set(false)}>❌ خطأ</button></div>
   )
   if (q.type === 'text') return <input className="sp-in" value={String(v ?? '')} onChange={(e) => set(e.target.value)} placeholder="اكتب الإجابة هنا" />
-  if (q.type === 'short' && q.paper) return <div className="sp-paper">✍️ جاوب هاد السؤال على الورقة، والمعلمة بتصحّحه.</div>
+  if (q.type === 'short' && q.paper) return <div className="sp-paper">✍️ أجب عن هذا السؤال على الورقة، وستصحّحه معلّمتك.</div>
   if (q.type === 'short') return <textarea className="sp-in" rows={4} value={String(v ?? '')} onChange={(e) => set(e.target.value)} placeholder="اكتب إجابتك" />
   if (q.type === 'order') return <Order items={q.items!} v={Array.isArray(v) ? (v as string[]) : []} set={set} />
   if (q.type === 'match') return <Match left={q.left!} right={q.right!} v={Array.isArray(v) ? (v as string[]) : []} set={set} />

@@ -102,7 +102,7 @@ export function MentalReport() {
   const idle = info.filter((x) => x.week === 0)
   return (
     <>
-      <Notice tone="info" icon={Brain}>سلّم من {num(MAX_STAGE)} درجة: من الجمع ضمن ١٠ حتى ضرب منزلتين في منزلة والمسائل الذهنية. لكل درجة ٣ نجوم بوقت يقلّ: ⭐ تعلّم ← ⭐⭐ إتقان ← ⭐⭐⭐ طلاقة (مثلًا ١٠ ← ٦ ← ٤ ثوانٍ للسؤال). ⭐⭐⭐ تفتح الدرجة التالية تلقائيًا، وبآخر كل مستوى «اختبار عبور» مخلوط، والنجاح فيه يفتح المستوى التالي. وتقدرون تفتحون درجات زيادة للصف من هون.</Notice>
+      <Notice tone="info" icon={Brain}>سلّم من {num(MAX_STAGE)} درجة: من الجمع ضمن ١٠ حتى ضرب منزلتين في منزلة والمسائل الذهنية. لكل درجة ٣ نجوم بوقت يقلّ: ⭐ تعلّم ← ⭐⭐ إتقان ← ⭐⭐⭐ طلاقة (مثلًا ١٠ ← ٦ ← ٤ ثوانٍ للسؤال). ⭐⭐⭐ تفتح الدرجة التالية تلقائيًا، وفي آخر كل مستوى «اختبار عبور» مختلط، والنجاح فيه يفتح المستوى التالي. ويمكنكم فتح درجات إضافية للصف من هنا.</Notice>
       <div className="chips" style={{ margin: '12px 0' }}>
         {classes.map((c) => <button key={c.id} type="button" className="mg-cat" aria-selected={classId === c.id} onClick={() => setClassId(c.id)}>{c.name}</button>)}
       </div>
@@ -111,7 +111,7 @@ export function MentalReport() {
           <>
             {(stuck.length > 0 || idle.length > 0) && (
               <div className="mms-alerts">
-                {stuck.length > 0 && <div className="mms-alert warn">⚠️ <b>{num(stuck.length)}</b> {stuck.length === 1 ? 'طالب متعثّر' : 'طلاب متعثّرون'} (٣ محاولات دون نجاح — بيوصل المعلمة تنبيه، والطالب بيوقف على الدرجة لبكرة): {stuck.map((x) => x.st.fullName.split(' ')[0]).join('، ')}</div>}
+                {stuck.length > 0 && <div className="mms-alert warn">⚠️ <b>{num(stuck.length)}</b> {stuck.length === 1 ? 'طالب متعثّر' : 'طلاب متعثّرون'} (٣ محاولات دون نجاح — يصل المعلمةَ تنبيه، ويتوقف الطالب عند الدرجة حتى الغد): {stuck.map((x) => x.st.fullName.split(' ')[0]).join('، ')}</div>}
                 {idle.length > 0 && <div className="mms-alert">💤 <b>{num(idle.length)}</b> لم يتدرّبوا هذا الأسبوع</div>}
               </div>
             )}

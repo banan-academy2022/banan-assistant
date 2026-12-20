@@ -105,7 +105,7 @@ export function MentalMath({ onExit }: { onExit: () => void }) {
             <div className="mm-ring" style={{ ['--p' as string]: `${(done / MAX_STAGE) * 360}deg` }}><b>{N(done)}</b><small>من {N(MAX_STAGE)}</small></div>
             <div>
               {ttNow && gateDue == null ? <><h1>✖️ رحلة الضرب والقسمة</h1><p>{ttOp === 'x' ? 'جدول' : 'القسمة على'} {N(TT_ORDER[ttSt])} · {TT_STEPS[ttStep].icon} {TT_STEPS[ttStep].name}</p>
-                <button type="button" className="mm-go" onClick={() => setView({ k: 'times' })}>كمّل الرحلة ←</button></>
+                <button type="button" className="mm-go" onClick={() => setView({ k: 'times' })}>أكمل الرحلة ←</button></>
                 : gateDue != null ? <><h1>🏁 اختبار عبور المستوى {N(gateDue)} جاهز!</h1><p>جمعت كل النجوم. انجح فيه وانتقل للمستوى التالي</p>
                 <button type="button" className="mm-go" onClick={() => setView({ k: 'gate', lv: gateDue })}>ادخل الاختبار ←</button></>
                 : cur == null ? <><h1>{done >= MAX_STAGE ? 'بطل الحساب الذهني 🏆' : 'أكملت كل الدرجات المفتوحة 🌟'}</h1><p>{done >= MAX_STAGE ? 'حسّن سرعتك في أي درجة.' : 'انتظر معلمتك لتفتح الدرجة التالية.'}</p></>
@@ -140,8 +140,8 @@ export function MentalMath({ onExit }: { onExit: () => void }) {
                   <button type="button" className={'mm-node tt-card ' + (!ttOpen ? 'lock' : ttDone ? 'done' : 'cur')} disabled={!ttOpen} onClick={() => setView({ k: 'times' })}>
                     <span className="mm-dot">{!ttOpen ? '🔒' : ttDone ? '🏆' : ttOp === 'x' ? '✖️' : '➗'}</span>
                     <b>{ttDone ? 'خلّصت الرحلة 🏆' : `${ttOp === 'x' ? 'جدول' : 'القسمة على'} ${N(TT_ORDER[ttSt])}`}</b>
-                    <small>{!ttOpen ? 'بتنفتح بعد اختبار عبور المستوى الثاني' : ttDone ? 'الضرب والقسمة من ٢ لـ١٢' : `${TT_STEPS[ttStep].icon} ${TT_STEPS[ttStep].name} · محطة ${N(ttOp === 'x' ? ttSt + 1 : 12 + ttSt)} من ${N(22)}`}</small>
-                    {ttOpen && !ttDone && <i className="mm-now">{ttNow ? 'أنت هنا' : 'كمّل'}</i>}
+                    <small>{!ttOpen ? 'تُفتح بعد اختبار عبور المستوى الثاني' : ttDone ? 'الضرب والقسمة من ٢ لـ١٢' : `${TT_STEPS[ttStep].icon} ${TT_STEPS[ttStep].name} · محطة ${N(ttOp === 'x' ? ttSt + 1 : 12 + ttSt)} من ${N(22)}`}</small>
+                    {ttOpen && !ttDone && <i className="mm-now">{ttNow ? 'أنت هنا' : 'أكمل'}</i>}
                   </button>
                 </div>
               </section>
@@ -162,7 +162,7 @@ export function MentalMath({ onExit }: { onExit: () => void }) {
                         <small>{s.example}</small>
                         {state !== 'lock' && <i className={'mm-stars' + (n ? '' : ' dim')}>{stars(n)}</i>}
                         {state === 'cur' && <i className="mm-now">أنت هنا</i>}
-                        {state !== 'lock' && failsLeft(s.n) <= 0 && <i className="mm-soon">⛔ ارجع بكرة</i>}
+                        {state !== 'lock' && failsLeft(s.n) <= 0 && <i className="mm-soon">⛔ عُد غدًا</i>}
                         {state === 'lock' && <i className="mm-soon">تفتح بعد ⭐⭐⭐ في السابقة</i>}
                       </button>
                     )
@@ -209,7 +209,7 @@ function Intro({ n, have, left, size, pass, onBack, onGo }: { n: number; have: n
           })}
         </div>
         <p className="mm-rule">{N(size)} سؤالًا · كل سؤال {N(qSecs(n, tier))} ثوانٍ · النجمة بـ {N(Math.ceil((size * pass) / 100))} إجابة صحيحة</p>
-        {left <= 0 ? <p className="mm-limit">⛔ حاولت ٣ مرات اليوم بهالدرجة. راجع الطريقة فوق، وارجع بكرة بتركيز 💪</p>
+        {left <= 0 ? <p className="mm-limit">⛔ حاولت ٣ مرات اليوم في هذه الدرجة. راجع الطريقة في الأعلى، وعُد غدًا بتركيز 💪</p>
           : left < 3 && <p className="mm-limit soft">ضايلك {left === 1 ? 'محاولة وحدة' : 'محاولتين'} اليوم بهالدرجة — ركّز 🎯</p>}
         <div className="mm-row">
           <button type="button" className="mm-btn ghost" onClick={onBack}>الخريطة</button>
@@ -231,7 +231,7 @@ function GateIntro({ lv, passed, left, size, pass, onBack, onGo }: { lv: number;
           <b>أسئلة مخلوطة من كل الدرجات</b>
           <ol>{ss.map((s, i) => <li key={s.n} style={{ animationDelay: `${0.2 + i * 0.15}s` }}>{s.title} <small>({N(qSecs(s.n, 0))} ث)</small></li>)}</ol>
         </div>
-        <p className={'mm-limit' + (left > 0 ? ' soft' : '')}>{left <= 0 ? '⛔ خلصت محاولتيك اليوم. تدرّب وارجع بكرة 💪' : `الاختبار إله محاولتين باليوم · ضايلك ${left === 1 ? 'محاولة وحدة' : 'محاولتين'}`}</p>
+        <p className={'mm-limit' + (left > 0 ? ' soft' : '')}>{left <= 0 ? '⛔ انتهت محاولتاك اليوم. تدرّب وعُد غدًا 💪' : `للاختبار محاولتان في اليوم · بقي لك ${left === 1 ? 'محاولة واحدة' : 'محاولتان'}`}</p>
         <p className="mm-rule">{N(size)} سؤالًا مخلوطًا · انجح بـ {N(Math.ceil((size * pass) / 100))} إجابة صحيحة {lv < LEVELS.length ? `لتنتقل للمستوى ${N(lv + 1)}` : 'لتصير بطل الحساب الذهني'}{passed ? ' · اجتزته من قبل 🏆' : ''}</p>
         <div className="mm-row">
           <button type="button" className="mm-btn ghost" onClick={onBack}>الخريطة</button>
@@ -257,7 +257,7 @@ function Play({ m, size, onQuit, onDone }: { m: Mode; size: number; onQuit: () =
   const t0 = useRef(performance.now())
   const start = useRef(performance.now())
   const ended = useRef(false)
-  /** جولة النجوم بتنسجّل أول ما تبلّش؛ إذا جاوب وطلع قبل ما يخلّص بتنحسب محاولة */
+  /** جولة النجوم بتنسجّل أول ما تبلّش؛ إذا جاوب وطلع قبل ما يخلّص تُحتسب محاولة */
   const [sess, setSess] = useState<number | null>(gate ? 0 : null)
   const [left, setLeft] = useState(3)
   const [askQuit, setAskQuit] = useState(false)
@@ -364,10 +364,10 @@ function Play({ m, size, onQuit, onDone }: { m: Mode; size: number; onQuit: () =
         {askQuit && (
           <div className="mm-modal" role="dialog">
             <div className="mm-card">
-              <h2>متأكد بدك تطلع؟</h2>
-              <p className="mm-limit">إذا طلعت هلأ <b>بتنحسب محاولة</b> بهالدرجة. {left - 1 <= 0 ? 'وهاي آخر محاولة إلك اليوم.' : `بيضلّك ${left - 1 === 1 ? 'محاولة وحدة' : 'محاولتين'} اليوم.`}</p>
+              <h2>هل أنت متأكد أنك تريد الخروج؟</h2>
+              <p className="mm-limit">إذا خرجت الآن <b>تُحتسب محاولة</b> في هذه الدرجة. {left - 1 <= 0 ? 'وهذه آخر محاولة لك اليوم.' : `يبقى لك ${left - 1 === 1 ? 'محاولة واحدة' : 'محاولتان'} اليوم.`}</p>
               <div className="mm-row">
-                <button type="button" className="mm-btn" onClick={() => setAskQuit(false)}>كمّل الجولة 💪</button>
+                <button type="button" className="mm-btn" onClick={() => setAskQuit(false)}>أكمل الجولة 💪</button>
                 <button type="button" className="mm-btn ghost" onClick={() => { ended.current = true; if (sess) call({ action: 'quit', session: sess }).catch(() => {}); onQuit() }}>اطلع</button>
               </div>
             </div>
@@ -397,7 +397,7 @@ function Result({ m, r, next, onMap, onAgain, onIntro }: { m: Mode; r: Res; next
   const tier = isGate(m) ? 0 : m.tier
   const title = gate ? (r.passed ? (gate < LEVELS.length ? `عبرت إلى المستوى ${N(gate + 1)}!` : 'بطل الحساب الذهني!') : 'قربت! الاختبار يحتاج تركيز')
     : r.passed ? `أخذت ${'⭐'.repeat(tier)} ${TIER_NAME[tier - 1]}!` : 'قربت! جرّب مرة ثانية'
-  const advice = gate ? (r.passed ? 'أثبتّ أنك متمكّن من كل المستوى. 🏆' : 'راجع الدرجات اللي غلطت فيها، وارجع للاختبار.')
+  const advice = gate ? (r.passed ? 'أثبتّ أنك متمكّن من كل المستوى. 🏆' : 'راجع الدرجات التي أخطأت فيها، ثم عُد إلى الاختبار.')
     : r.passed ? (tier < 3 ? `الخطوة الجاية: نفس الدرجة بوقت أقل — ${N(qSecs((m as { n: number }).n, tier + 1))} ثوانٍ للسؤال.` : 'دقة وسرعة معًا. أداء بطل!')
     : 'ركّز على الدقة، وارجع لبطاقة الطريقة الذكية إذا احتجت.'
   return (
@@ -419,7 +419,7 @@ function Result({ m, r, next, onMap, onAgain, onIntro }: { m: Mode; r: Res; next
             <ul>{misses.slice(0, 12).map((x, k) => <li key={k}><span>{x.t}{x.t.includes('؟') || x.t.length > 30 ? '' : ' ='}</span> <b>{N(x.ans)}</b>{x.given >= 0 ? <s>{N(x.given)}</s> : <small>⏰</small>}</li>)}</ul>
           </div>
         )}
-        {!r.passed && r.left === 0 && <p className="mm-limit">⛔ {gate ? 'خلصت محاولتيك لاختبار العبور اليوم.' : 'خلصت محاولاتك لهالدرجة اليوم.'} تدرّب على درجة ثانية، وارجع بكرة 💪</p>}
+        {!r.passed && r.left === 0 && <p className="mm-limit">⛔ {gate ? 'انتهت محاولتاك لاختبار العبور اليوم.' : 'انتهت محاولاتك لهذه الدرجة اليوم.'} تدرّب على درجة أخرى، وعُد غدًا 💪</p>}
         {!r.passed && (r.left ?? 1) > 0 && <p className="mm-limit soft">ضايلك {r.left === 1 ? 'محاولة وحدة' : `${N(r.left ?? 0)} محاولات`} اليوم{gate ? ' للاختبار' : ' بهالدرجة'}</p>}
         <div className="mm-row">
           <button type="button" className="mm-btn ghost" onClick={onMap}>الخريطة</button>
