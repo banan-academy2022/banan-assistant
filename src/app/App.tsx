@@ -43,7 +43,7 @@ function Shell() {
           <div><b>{SITE_NAME}</b><small>{ACADEMY_NAME}</small></div>
         </div>
         <div className="st-user">
-          <a className="btn btn-ghost btn-sm" href="https://banan-academy2022.github.io/banan-academy/">🏠 نظام بنان</a>
+          <a className="btn btn-ghost btn-sm" href="https://banan-academy.com/">🏠 نظام بنان</a>
           <span><b>{user?.fullName}</b><small>{user && ROLES[user.role].label}</small></span>
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => signOut()}><LogOut size={16} /> خروج</button>
         </div>
@@ -58,7 +58,7 @@ function Shell() {
           {manager && <button type="button" className="mg-cat" aria-selected={page === 'admin'} onClick={() => go('admin')}>الإدارة</button>}
         </nav>
       )}
-      <div className="st-moved">📢 مبتكر بنان صار جزءًا من نظام بنان: «مولّد بنان» و«المهام الإلكترونية» و«التسجيلات» و«تقدّم المهارات» موجودة هناك الآن. <a href="https://banan-academy2022.github.io/banan-academy/#generator">انتقل إليه ←</a></div>
+      <div className="st-moved">📢 مبتكر بنان صار جزءًا من نظام بنان: «مولّد بنان» و«المهام الإلكترونية» و«التسجيلات» و«تقدّم المهارات» موجودة هناك الآن. <a href="https://banan-academy.com/#generator">انتقل إليه ←</a></div>
       <main className="st-main">
         {allowed ? (page === 'paste' ? <PastePage /> : page === 'tasks' ? <AssignmentsPage /> : page === 'recs' ? <RecordingsPage /> : page === 'skills' ? <Progress /> : page === 'admin' && manager ? (
           <>
