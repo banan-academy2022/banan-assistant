@@ -6,10 +6,13 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { LEVELS, MAX_STAGE, ROUND, STAGES, TIER_NAME, compute, gatePassed, gateReady, makeGate, makeRound, qSecs, show, stageOf, starOf, starSum, stagesOf } from '../features/mental/stages'
 import type { MQ } from '../features/mental/stages'
 import { N, sb, tone } from './core'
+import { Times } from './Times'
+import type { TtInfo } from './Times'
+import { TT_ORDER, TT_STEPS } from '../features/mental/times'
 import './mental.css'
 
 interface Task { id: number; stage: number; rounds: number; minStars: number; dueAt: string | null; note: string | null; done: number }
-interface Prog { stage: number; stars: Record<string, number>; open: number[]; size: number; pass: number; tasks: Task[]; today?: { fails: Record<string, number>; gate: Record<string, number> }; maxFails?: number; maxGate?: number }
+interface Prog extends Partial<TtInfo> { stage: number; stars: Record<string, number>; open: number[]; size: number; pass: number; tasks: Task[]; today?: { fails: Record<string, number>; gate: Record<string, number> }; maxFails?: number; maxGate?: number }
 interface Miss { t: string; ans: number; given: number }
 interface Res { correct: number; total: number; avgMs: number; passed: boolean; stars: number; stage: number; up: boolean; tier?: number; gate?: number; best?: Record<string, number>; left?: number | null; misses?: Miss[] }
 /** جولة على درجة بمستوى وقت (نجمة ١–٣)، أو اختبار عبور لمستوى */
@@ -40,7 +43,7 @@ const lvColor = (lv: number) => LEVELS[lv - 1].color
 export function MentalMath({ onExit }: { onExit: () => void }) {
   const [p, setP] = useState<Prog | null>(null)
   const [err, setErr] = useState('')
-  const [view, setView] = useState<{ k: 'map' } | { k: 'intro'; n: number } | { k: 'gate'; lv: number } | { k: 'play'; m: Mode } | { k: 'res'; m: Mode; r: Res }>({ k: 'map' })
+  const [view, setView] = useState<{ k: 'map' } | { k: 'times' } | { k: 'intro'; n: number } | { k: 'gate'; lv: number } | { k: 'play'; m: Mode } | { k: 'res'; m: Mode; r: Res }>({ k: 'map' })
   const load = useCallback(() => call<Prog>({ action: 'get' }).then(setP).catch((e) => setErr(e.message)), [])
   useEffect(() => { load() }, [load])
 
@@ -48,14 +51,19 @@ export function MentalMath({ onExit }: { onExit: () => void }) {
   const st = p?.stars ?? {}
   const open = new Set(p?.open ?? [1])
   const full = (n: number) => starOf(st, n) >= 3
+  /** المستوى ٣ صار «رحلة الضرب والقسمة» بدل درجاته القديمة (١٠–١٣) */
+  const isTT = (n: number) => stageOf(n).level === 3
+  const ttOpen = open.has(10)
+  const ttDone = !!p?.tt?.done
   /** الدرجة المقترحة: أول درجة مفتوحة لم تكتمل نجومها الثلاث */
-  const nextOf = (after = 0) => STAGES.find((s) => s.n > after && open.has(s.n) && !full(s.n))?.n ?? null
+  const nextOf = (after = 0) => STAGES.find((s) => s.n > after && !isTT(s.n) && open.has(s.n) && !full(s.n))?.n ?? null
   /** الجدية: ٣ محاولات فاشلة بالدرجة باليوم، ومحاولتين لاختبار العبور */
   const failsLeft = (n: number) => (p?.maxFails ?? 3) - (p?.today?.fails[String(n)] ?? 0)
   const gateLeft = (lv: number) => (p?.maxGate ?? 2) - (p?.today?.gate[String(lv)] ?? 0)
   /** اختبار عبور جاهز ولم يُجتز بعد */
-  const gateDue = LEVELS.find((lv) => gateReady(st, lv.n) && !gatePassed(st, lv.n))?.n ?? null
+  const gateDue = LEVELS.find((lv) => lv.n !== 3 && gateReady(st, lv.n) && !gatePassed(st, lv.n))?.n ?? null
 
+  if (view.k === 'times' && p) return <Times info={{ tt: p.tt ?? {}, ttSecs: p.ttSecs ?? 3, ttSkip: !!p.ttSkip, ttFails: p.ttFails ?? 0 }} onExit={() => { setView({ k: 'map' }); load() }} onChanged={() => {}} />
   if (view.k === 'intro') return <Intro n={view.n} have={starOf(st, view.n)} left={failsLeft(view.n)} size={size} pass={pass} onBack={() => setView({ k: 'map' })} onGo={(tier) => setView({ k: 'play', m: { n: view.n, tier } })} />
   if (view.k === 'gate') return <GateIntro lv={view.lv} passed={gatePassed(st, view.lv)} left={gateLeft(view.lv)} size={size} pass={pass} onBack={() => setView({ k: 'map' })} onGo={() => setView({ k: 'play', m: { gate: view.lv } })} />
   if (view.k === 'play') return <Play m={view.m} size={size} onQuit={() => { setView({ k: 'map' }); load() }} onDone={(r) => { setView({ k: 'res', m: view.m, r }); load() }} />
@@ -76,9 +84,13 @@ export function MentalMath({ onExit }: { onExit: () => void }) {
     return <Result m={m} r={r} next={next} onIntro={() => setView(isGate(m) ? { k: 'gate', lv: m.gate } : { k: 'intro', n: m.n })} onMap={() => setView({ k: 'map' })} onAgain={() => setView({ k: 'play', m })} />
   }
 
-  const cur = nextOf()
+  const cur0 = nextOf()
+  // الرحلة أولوية إذا مفتوحة وما خلصت، والدرجة المقترحة بعدها
+  const ttNow = ttOpen && !ttDone && (cur0 == null || cur0 > 13)
+  const cur = ttNow ? null : cur0
   const total = starSum(st)
-  const done = STAGES.filter((s) => full(s.n)).length
+  const done = STAGES.filter((s) => !isTT(s.n) && full(s.n)).length + (ttDone ? 4 : 0)
+  const ttOp = p?.tt?.op ?? 'x', ttSt = p?.tt?.st ?? 0, ttStep = p?.tt?.step ?? 0
   return (
     <div className="mm">
       <header className="mm-top">
@@ -92,7 +104,9 @@ export function MentalMath({ onExit }: { onExit: () => void }) {
           <section className="mm-hero">
             <div className="mm-ring" style={{ ['--p' as string]: `${(done / MAX_STAGE) * 360}deg` }}><b>{N(done)}</b><small>من {N(MAX_STAGE)}</small></div>
             <div>
-              {gateDue != null ? <><h1>🏁 اختبار عبور المستوى {N(gateDue)} جاهز!</h1><p>جمعت كل النجوم. انجح فيه وانتقل للمستوى التالي</p>
+              {ttNow && gateDue == null ? <><h1>✖️ رحلة الضرب والقسمة</h1><p>{ttOp === 'x' ? 'جدول' : 'القسمة على'} {N(TT_ORDER[ttSt])} · {TT_STEPS[ttStep].icon} {TT_STEPS[ttStep].name}</p>
+                <button type="button" className="mm-go" onClick={() => setView({ k: 'times' })}>كمّل الرحلة ←</button></>
+                : gateDue != null ? <><h1>🏁 اختبار عبور المستوى {N(gateDue)} جاهز!</h1><p>جمعت كل النجوم. انجح فيه وانتقل للمستوى التالي</p>
                 <button type="button" className="mm-go" onClick={() => setView({ k: 'gate', lv: gateDue })}>ادخل الاختبار ←</button></>
                 : cur == null ? <><h1>{done >= MAX_STAGE ? 'بطل الحساب الذهني 🏆' : 'أكملت كل الدرجات المفتوحة 🌟'}</h1><p>{done >= MAX_STAGE ? 'حسّن سرعتك في أي درجة.' : 'انتظر معلمتك لتفتح الدرجة التالية.'}</p></>
                 : <><h1>الدرجة {N(cur)}: {stageOf(cur).title}</h1><p>النجمة التالية: {'⭐'.repeat(starOf(st, cur) + 1)} {TIER_NAME[starOf(st, cur)]} · {N(qSecs(cur, starOf(st, cur) + 1))} ثوانٍ للسؤال</p>
@@ -119,6 +133,19 @@ export function MentalMath({ onExit }: { onExit: () => void }) {
             </section>
           )}
           {LEVELS.map((lv) => {
+            if (lv.n === 3) return (
+              <section key={lv.n} className="mm-level" style={{ ['--lc' as string]: lv.color }}>
+                <h2><span>{lv.icon}</span> المستوى {N(lv.n)}: رحلة الضرب والقسمة</h2>
+                <div className="mm-path">
+                  <button type="button" className={'mm-node tt-card ' + (!ttOpen ? 'lock' : ttDone ? 'done' : 'cur')} disabled={!ttOpen} onClick={() => setView({ k: 'times' })}>
+                    <span className="mm-dot">{!ttOpen ? '🔒' : ttDone ? '🏆' : ttOp === 'x' ? '✖️' : '➗'}</span>
+                    <b>{ttDone ? 'خلّصت الرحلة 🏆' : `${ttOp === 'x' ? 'جدول' : 'القسمة على'} ${N(TT_ORDER[ttSt])}`}</b>
+                    <small>{!ttOpen ? 'بتنفتح بعد اختبار عبور المستوى الثاني' : ttDone ? 'الضرب والقسمة من ٢ لـ١٢' : `${TT_STEPS[ttStep].icon} ${TT_STEPS[ttStep].name} · محطة ${N(ttOp === 'x' ? ttSt + 1 : 12 + ttSt)} من ${N(22)}`}</small>
+                    {ttOpen && !ttDone && <i className="mm-now">{ttNow ? 'أنت هنا' : 'كمّل'}</i>}
+                  </button>
+                </div>
+              </section>
+            )
             const ready = gateReady(st, lv.n), passed = gatePassed(st, lv.n)
             const left = stagesOf(lv.n).reduce((a, s) => a + Math.max(0, 3 - starOf(st, s.n)), 0)
             return (

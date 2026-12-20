@@ -121,3 +121,23 @@
 .mm-modal{position:fixed;inset:0;z-index:50;display:grid;place-items:center;padding:20px;background:rgba(6,20,14,.6);backdrop-filter:blur(3px)}
 .mm-modal .mm-card{max-width:420px}
 .mm-modal h2{margin:0}
+/* ✖️➗ رحلة الضرب والقسمة */
+.tt-big{font-size:56px;width:96px;height:96px;display:grid;place-items:center;border-radius:28px;background:var(--lc);box-shadow:0 0 30px var(--lc);flex:none}
+.tt-steps{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}
+.tt-steps span{padding:5px 10px;border-radius:99px;background:rgba(255,255,255,.08);font-size:13px;opacity:.6}
+.tt-steps span.ok{opacity:1;background:rgba(74,222,128,.25)}
+.tt-steps span.cur{opacity:1;background:#f6c453;color:#2a1a00;font-weight:800}
+.tt-path{display:grid;grid-template-columns:repeat(auto-fill,minmax(86px,1fr));gap:10px}
+.tt-node{all:unset;cursor:pointer;display:grid;justify-items:center;gap:4px;padding:12px 6px;border-radius:18px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12)}
+.tt-node .tt-n{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;font-weight:900;font-size:18px;background:var(--lc)}
+.tt-node small{opacity:.75;font-size:13px}
+.tt-node.done .tt-n{background:#22c55e}
+.tt-node.lock{opacity:.4;cursor:default}.tt-node.lock .tt-n{background:rgba(255,255,255,.12)}
+.tt-node.cur{border-color:#f6c453;box-shadow:0 0 0 2px #f6c45355,0 0 24px color-mix(in srgb,var(--lc) 60%,transparent)}
+.tt-node.cur .tt-n{background:#f6c453;color:#2a1a00;animation:glow 1.6s ease-in-out infinite}
+.tt-dots{display:flex;gap:3px}.tt-dots b{width:7px;height:7px;border-radius:50%;background:rgba(255,255,255,.25)}.tt-dots b.ok{background:#4ade80}.tt-dots b.now{background:#f6c453}
+.tt-table{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 18px;width:100%;font-size:22px;direction:rtl}
+.tt-table span{padding:8px 12px;border-radius:14px;background:rgba(255,255,255,.08)}
+.tt-table b{color:#f6c453}
+.tt-again{display:block;margin-top:6px;opacity:.8}
+.mm-go.ghost{background:rgba(255,255,255,.12);color:#fff;box-shadow:none}

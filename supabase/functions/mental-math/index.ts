@@ -36,6 +36,16 @@ const TITLES = ['الجمع ضمن ١٠', 'الطرح ضمن ١٠', 'تكوين 
   'الضرب ٢، ٥، ١٠', 'الضرب ٣، ٤، ٦', 'الضرب ٧، ٨، ٩', 'القسمة', 'المئات والعشرات', 'ثلاث منازل ± منزلتين', 'الضرب في ١٠ و١٠٠', 'منزلتان × منزلة', 'مسائل كلامية']
 /** حدود الجدية: محاولات فاشلة بنفس الدرجة باليوم، ومحاولات اختبار العبور باليوم */
 const MAX_FAILS = 3, MAX_GATE = 2
+
+// ✖️➗ رحلة الضرب والقسمة (المستوى ٣) — مطابقة لـ src/features/mental/times.ts
+const TT_ORDER = [2, 10, 5, 3, 4, 11, 9, 6, 8, 7, 12]
+const TT_SIZE = [10, 15, 20, 20] // تعلّم، تدريب، مراجعة، إتقان (الحد الأدنى للأسئلة)
+const TT_PASS = [100, 90, 90, 95]
+const TT_OPEN_SECS = 30
+const ttSecs = (grade: number | null | undefined) => ((grade ?? 99) <= 4 ? 4 : 3)
+const ttCode = (op: string, skip: boolean, step: number, t: number) => (op === 'd' ? 2000 : 1000) + (skip ? 400 : step * 100) + t
+// deno-lint-ignore no-explicit-any
+type TT = { op?: 'x' | 'd'; st?: number; step?: number; skip?: string[]; miss?: Record<string, number>; done?: boolean; [k: string]: any }
 const localDay = (iso: string | Date) => new Date(iso).toLocaleDateString('en-CA', { timeZone: 'Asia/Hebron' })
 const OPS = ['+', '-', '×', '÷', 'ضعف', 'نصف']
 function compute(op: string, a: number, b: number) {
@@ -111,12 +121,27 @@ Deno.serve(async (req) => {
       if (ids.length) await db.from('alerts').insert(ids.map((t) => ({ target_user: t, kind: 'warn', title, body })))
     }
     const studentName = async () => (await db.from('students').select('full_name').eq('id', sid).single()).data?.full_name ?? 'طالب'
+    // إعدادات رحلة الضرب: ثواني الإتقان حسب صف الطالب، واختبار التخطّي (للصف كله أو لطلاب محددين)
+    const ttCfg = async () => {
+      const { data: cl } = st.class_id ? await db.from('classes').select('grade_level').eq('id', st.class_id).maybeSingle() : { data: null }
+      const { data: mc } = st.class_id ? await db.from('mm_class').select('tt_skip, tt_skip_students').eq('class_id', st.class_id).maybeSingle() : { data: null }
+      return { secs: ttSecs(cl?.grade_level), skip: !!mc?.tt_skip || ((mc?.tt_skip_students ?? []) as number[]).includes(sid) }
+    }
+    const ttFailsToday = async (code: number) => {
+      const { data } = await db.from('mm_sessions').select('created_at, passed').eq('student_id', sid).eq('stage', code).gte('created_at', new Date(Date.now() - 40 * 3600_000).toISOString())
+      const d0 = localDay(new Date())
+      return (data ?? []).filter((x) => !x.passed && localDay(x.created_at) === d0).length
+    }
 
     if (b.action === 'get') {
       const p = await load()
       const { data: recent } = await db.from('mm_sessions').select('stage, correct, total, avg_ms, passed, stars, created_at').eq('student_id', sid).order('created_at', { ascending: false }).limit(5)
       const cfg = await classCfg()
-      return json({ stage: p.stage, stars: p.stars, open: openFor(cfg.open, p.stars as Record<string, number>), size: cfg.size, pass: cfg.pass, tasks: await tasksOf(), recent: recent ?? [], today: await today(), maxFails: MAX_FAILS, maxGate: MAX_GATE })
+      const ttc = await ttCfg()
+      const tt0 = ((await db.from('mm_progress').select('tt').eq('student_id', sid).maybeSingle()).data?.tt ?? {}) as TT
+      const op = tt0.op ?? 'x', stN = tt0.st ?? 0
+      return json({ stage: p.stage, stars: p.stars, open: openFor(cfg.open, p.stars as Record<string, number>), size: cfg.size, pass: cfg.pass, tasks: await tasksOf(), recent: recent ?? [], today: await today(), maxFails: MAX_FAILS, maxGate: MAX_GATE,
+        tt: tt0, ttSecs: ttc.secs, ttSkip: ttc.skip && !(tt0.skip ?? []).includes(op + TT_ORDER[stN]) && !tt0.done, ttFails: await ttFailsToday(ttCode(op, false, 3, TT_ORDER[stN])) })
     }
 
     // تصحيح جولة: كل إجابة نعيد حسابها، والإجابة بعد انتهاء وقت سؤالها (مع هامش ثانية ونصف) تُحسب خطأ
@@ -190,6 +215,80 @@ Deno.serve(async (req) => {
       const next = passed ? Math.max(p.stage, Math.min(MAX + 1, stage + 1)) : p.stage
       await db.from('mm_progress').upsert({ student_id: sid, stage: next, stars: st2, updated_at: new Date().toISOString() })
       return json({ correct: g.correct, total: g.total, avgMs: g.avg, passed, stars, tier, stage: next, up: passed && stars > starOf(st0, stage), best: st2, left: passed ? null : Math.max(0, MAX_FAILS - fails) })
+    }
+
+    // رحلة الضرب والقسمة: خطوة من محطة، أو اختبار تخطّي (فرصة وحدة لكل محطة)
+    if (b.action === 'tt_finish') {
+      const p = await load()
+      const stars0 = { ...(p.stars as Record<string, number>) }
+      const cfg = await classCfg()
+      if (!openFor(cfg.open, stars0).includes(10)) throw new UserError('رحلة الضرب بتنفتح بعد اختبار عبور المستوى الثاني.')
+      const { data: row } = await db.from('mm_progress').select('tt').eq('student_id', sid).maybeSingle()
+      const tt: TT = { ...((row?.tt ?? {}) as TT) }
+      if (tt.done) throw new UserError('خلّصت الرحلة 🏆')
+      const op = tt.op ?? 'x', stN = tt.st ?? 0, step = tt.step ?? 0, t = TT_ORDER[stN]
+      const skip = b.mode === 'skip'
+      if (Math.round(Number(b.st)) !== stN || String(b.op) !== op || (!skip && Math.round(Number(b.step)) !== step)) throw new UserError('تقدّمك تغيّر، افتح الرحلة من جديد.')
+      const ttc = await ttCfg()
+      if (skip && (!ttc.skip || (tt.skip ?? []).includes(op + t))) throw new UserError('اختبار التخطّي مش متاح لهالمحطة.')
+      const code = ttCode(op, skip, step, t)
+      if (!skip && step === 3 && (await ttFailsToday(code)) >= MAX_FAILS) throw new UserError('حاولت ٣ مرات اليوم باختبار الإتقان. ارجع بكرة بتركيز 💪')
+      const prev = TT_ORDER.slice(0, stN)
+      const timed = skip || step === 3
+      const limit = (timed ? ttc.secs : TT_OPEN_SECS) * 1000 + 1500
+      const qs = Array.isArray(b.qs) ? (b.qs as Record<string, unknown>[]).slice(0, 60) : []
+      const miss = { ...(tt.miss ?? {}) }
+      let correct = 0, ms = 0
+      const gotK = new Set<number>()
+      for (const x of qs) {
+        const o = String(x.op), a = Math.round(Number(x.a)), bb = Math.round(Number(x.b)), given = Number(x.given)
+        const tm = Math.min(120_000, Math.max(300, Number(x.ms) || 120_000)); ms += tm
+        // الحقيقة: الجدول والمضاعف
+        const fop: 'x' | 'd' = o === '÷' ? 'd' : 'x'
+        const cands: [number, number][] = o === '×' ? [[a, bb], [bb, a]] : o === '÷' && bb && a % bb === 0 ? [[bb, a / bb]] : []
+        // الحقيقة لازم تكون من المسموح بهالخطوة (الضرب ممكن ينعرض ٣×٧ أو ٧×٣)
+        const allowed = (tb: number) => (fop === op && tb === t) || (!skip && step === 2 && ((fop === op && prev.includes(tb)) || (op === 'd' && fop === 'x')))
+        const hit = cands.find(([tb, k]) => TT_ORDER.includes(tb) && k >= 1 && k <= 10 && allowed(tb))
+        if (!hit) continue
+        const [ft, fk] = hit
+        const mine = fop === op && ft === t
+        const right = Number.isFinite(given) && given === (o === '×' ? a * bb : a / bb) && tm <= limit
+        const key = `${ft}${fop}${fk}`
+        if (right) { correct++; if (mine) gotK.add(fk); if ((step >= 2 || skip) && miss[key]) { miss[key] -= 1; if (miss[key] <= 0) delete miss[key] } }
+        else miss[key] = (miss[key] ?? 0) + 1
+      }
+      const total = qs.length
+      const need = skip ? 10 : TT_SIZE[step]
+      if (total < need) throw new UserError('الجولة غير مكتملة.')
+      let passed: boolean
+      if (step === 0 && !skip) passed = gotK.size >= 10
+      else if (skip) passed = correct === total && gotK.size >= 10
+      else passed = (correct / total) * 100 >= TT_PASS[step]
+      await db.from('mm_sessions').insert({ student_id: sid, stage: code, correct, total, avg_ms: total ? Math.round(ms / total) : 0, passed, stars: 0, status: 'done', answered: true })
+      // التقدّم
+      const next: TT = { ...tt, op, st: stN, step, miss }
+      let moved = ''
+      const nextStation = () => {
+        if (stN + 1 < TT_ORDER.length) { next.st = stN + 1; next.step = 0; moved = 'station' }
+        else if (op === 'x') { next.op = 'd'; next.st = 0; next.step = 0; moved = 'division' }
+        else { next.done = true; moved = 'done' }
+      }
+      if (skip) {
+        next.skip = [...(tt.skip ?? []), op + t]
+        if (passed) nextStation()
+      } else if (passed) {
+        if (step === 3) nextStation()
+        // أول محطة ضرب ما قبلها جداول: من التدريب للإتقان مباشرة
+        else next.step = (step === 1 && op === 'x' && stN === 0 ? 3 : step + 1) as number
+      } else if (step === 3) {
+        next.step = op === 'x' && stN === 0 ? 1 : 2
+        const f = (await ttFailsToday(code))
+        if (f === MAX_FAILS) await alertTeachers('✖️ طالب متعثّر برحلة الضرب', `${await studentName()} ما نجح ${MAX_FAILS} مرات اليوم باختبار إتقان ${op === 'x' ? 'جدول ضرب' : 'قسمة على'} ${t}. آخر دقة ${Math.round((correct / Math.max(1, total)) * 100)}٪.`).catch(() => {})
+      }
+      const stars2 = { ...stars0 }
+      if (next.done) stars2['g3'] = 1 // الرحلة بتفتح المستوى الرابع
+      await db.from('mm_progress').upsert({ student_id: sid, stage: p.stage, stars: stars2, tt: next, updated_at: new Date().toISOString() })
+      return json({ passed, correct, total, avgMs: total ? Math.round(ms / total) : 0, tt: next, moved, ttSkip: ttc.skip && !(next.skip ?? []).includes((next.op ?? 'x') + TT_ORDER[next.st ?? 0]) && !next.done, ttFails: step === 3 && !skip ? await ttFailsToday(code) : 0 })
     }
 
     // اختبار العبور: مخلوط من كل درجات المستوى، يُفتح بعد ⭐⭐⭐ في كل درجاته، والنجاح يفتح المستوى التالي
