@@ -147,3 +147,4 @@
 .mg-bank-cap{display:inline-flex;align-items:center;gap:6px}
 .mg-bank-cap input{width:56px;padding:4px 6px;border:1px solid var(--line,#dfe8e2);border-radius:8px;text-align:center}
 .mg-bank-ready{display:flex;flex-wrap:wrap;align-items:center;gap:10px;justify-content:space-between;padding:10px 12px;border-radius:12px;background:#eef7f1;border:1px solid #cfe6d7;font-size:14px}
+.mg-bank-btns{display:flex;flex-wrap:wrap;gap:8px}

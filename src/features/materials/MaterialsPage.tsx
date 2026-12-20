@@ -343,7 +343,7 @@ function Maker({ books, classId, subjectName, manager, onCreated, onOpen }: { bo
   const toggleSkill = (k: string) => setDg((x) => ({ ...x, skills: x.skills.includes(k) ? x.skills.filter((y) => y !== k) : [...x.skills, k].slice(0, 12) }))
   const askTypes = kind === 'game' && !pick.theme && pick.game !== 'memory' && pick.game !== 'misc'
 
-  const [bank, setBank] = useState<Record<number, Material>>({})
+  const [bank, setBank] = useState<Record<number, Material[]>>({})
   useEffect(() => { setLessonId(null); setLessons([]); setBank({}); if (book) lessonsApi.list([book.id]).then((l) => { setLessons(l); setByPages(!l.length); materialsApi.bankFor(l.map((x) => x.id)).then(setBank).catch(() => {}) }).catch(() => setByPages(true)) }, [book?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const graded = kind === 'exam' || kind === 'quiz'
@@ -408,17 +408,24 @@ function Maker({ books, classId, subjectName, manager, onCreated, onOpen }: { bo
                       <div className="mg-unit">{u.unit}</div>
                       {u.items.map((l) => (
                         <button key={l.id} type="button" className="mg-lesson" aria-pressed={lessonId === l.id} onClick={() => setLessonId(l.id)}>
-                          {l.title}<small>ص {num(l.pageFrom)}–{num(l.pageTo)}{bank[l.id] ? ' · ⚡ كويز جاهز' : ''}</small>
+                          {l.title}<small>ص {num(l.pageFrom)}–{num(l.pageTo)}{bank[l.id]?.length ? ` · ⚡ ${num(bank[l.id].length)} جاهز` : ''}</small>
                         </button>
                       ))}
                     </div>
                   ))}
                 </div>
               ) : null}
-              {!byPages && lesson && bank[lesson.id] && (
+              {!byPages && lesson && !!bank[lesson.id]?.length && (
                 <div className="mg-bank-ready">
-                  <span>⚡ في كويز جاهز لهذا الدرس من بنك الأسئلة ({num(bank[lesson.id].content.sections ? (bank[lesson.id].content.sections as unknown[]).length : 0)} أقسام). افتحه وأرسله للطلاب مباشرة، بدون انتظار توليد.</span>
-                  <button type="button" className="btn btn-primary" onClick={() => onOpen(bank[lesson.id])}><BookOpen size={17} /> افتح الكويز الجاهز</button>
+                  <span>⚡ جاهز لهذا الدرس من بنك الأسئلة. افتحه وأرسله أو اطبعه مباشرة، بدون انتظار توليد:</span>
+                  <div className="mg-bank-btns">
+                    {bank[lesson.id].map((m) => (
+                      <button key={m.id} type="button" className="btn btn-soft" onClick={() => onOpen(m)}>
+                        {m.kind === 'worksheet' ? '📝 ورقة عمل' : `✅ كويز ${({ easy: 'سهل', normal: 'عادي', hard: 'متقدّم' } as Record<string, string>)[String(m.content.level)] ?? ''}`}
+                        {m.content.parts ? ` · ج${num(Number(m.content.part))}` : ''}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               )}
               {!byPages && lesson && (

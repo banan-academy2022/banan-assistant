@@ -157,11 +157,13 @@ export const materialsApi = {
       .order('created_at', { ascending: false }).limit(60))).map(toMaterial)
   },
   /** كويزات بنك الأسئلة الجاهزة لهذه الدروس (تُولَّد ليلًا): درس ← مادة */
-  async bankFor(lessonIds: number[]): Promise<Record<number, Material>> {
+  async bankFor(lessonIds: number[]): Promise<Record<number, Material[]>> {
     if (!lessonIds.length) return {}
-    const rows = await q<unknown[]>(sb().from('generated_materials').select('*').in('lesson_id', lessonIds).eq('content->>bank', 'true').order('created_at', { ascending: false }))
-    const out: Record<number, Material> = {}
-    for (const m of rows.map(toMaterial)) if (m.lessonId && !out[m.lessonId]) out[m.lessonId] = m
+    const rows = await q<unknown[]>(sb().from('generated_materials').select('*').in('lesson_id', lessonIds).eq('content->>bank', 'true').order('created_at'))
+    const out: Record<number, Material[]> = {}
+    for (const m of rows.map(toMaterial)) if (m.lessonId) (out[m.lessonId] ??= []).push(m)
+    const rank = (m: Material) => (m.kind === 'worksheet' ? 1 : 0) * 10 + ({ easy: 0, normal: 1, hard: 2 }[String(m.content.level)] ?? 1) + Number(m.content.part ?? 1) * 100
+    for (const k in out) out[k].sort((a, b) => rank(a) - rank(b))
     return out
   },
   /** حالة البنك والاستهلاك (للإدارة) */

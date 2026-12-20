@@ -714,25 +714,34 @@ async function bankTick(db: DB, T0: number) {
   if ((night.done_tonight ?? 0) >= cap) return { skipped: 'cap' }
   // نأخذ أول درس منتظر (ونعيد ما علق في «قيد التوليد» أكثر من ١٠ دقائق)
   await db.from('bank_jobs').update({ status: 'pending' }).eq('status', 'running').lt('updated_at', new Date(Date.now() - 10 * 60_000).toISOString())
-  const { data: job } = await db.from('bank_jobs').select('id, lesson_id, kind, attempts').eq('status', 'pending').order('priority').order('id').limit(1).maybeSingle()
+  const { data: job } = await db.from('bank_jobs').select('id, lesson_id, kind, attempts, level, part, parts, page_from, page_to').eq('status', 'pending').order('priority').order('id').limit(1).maybeSingle()
   if (!job) return { skipped: 'empty' }
   const { data: claimed } = await db.from('bank_jobs').update({ status: 'running', updated_at: now.toISOString() }).eq('id', job.id).eq('status', 'pending').select('id').maybeSingle()
   if (!claimed) return { skipped: 'race' }
   const { data: l } = await db.from('textbook_lessons').select('id, textbook_id, page_from, page_to').eq('id', job.lesson_id).single()
   try {
     if (!l) throw new UserError('الدرس غير موجود.')
-    const to = Math.min(l.page_to, l.page_from + 11) // درس طويل: أول ١٢ صفحة تكفي لكويز
-    const m = await generate(db, { kind: job.kind, textbookId: l.textbook_id, lessonId: l.id, pageFrom: l.page_from, pageTo: to, classId: null,
-      questionCount: 12, totalMarks: 20, difficulty: 'normal', bank: true, createdBy: BANK_OWNER, deadline: T0 + 140_000 })
-    await db.from('bank_jobs').update({ status: 'done', material_id: (m as { id: number }).id, last_error: null, updated_at: new Date().toISOString() }).eq('id', job.id)
+    // الدرس الطويل مقسوم مسبقًا لأجزاء (≤ ٨ صفحات) حتى تُغطّى كل صفحاته
+    const from = job.page_from ?? l.page_from, to = job.page_to ?? Math.min(l.page_to, from + 7)
+    const np = to - from + 1
+    const ws = job.kind === 'worksheet'
+    const m = await generate(db, { kind: job.kind, textbookId: l.textbook_id, lessonId: l.id, pageFrom: from, pageTo: to, classId: null,
+      questionCount: np <= 2 ? 8 : 12, totalMarks: 20, difficulty: job.level ?? 'normal', bank: true, createdBy: BANK_OWNER, deadline: T0 + 138_000,
+      note: ws ? 'COMPREHENSIVE worksheet: it must cover EVERY idea, term, rule, example and skill in the attached pages (go page by page, nothing skipped), so a student who completes it has fully practised the lesson. Use 6–8 varied sections with 20–30 items in total: wordBox of the new words, mcq, fill (with options), match, tf with fix, short written answers (explain, give a reason «علّل», give an example), and at least one application/real-life section; for math include computation and multi-step word problems; for languages include grammar and spelling practice in context. Graded from easy to harder. Every answer correct; put model answers in "answer".' : '' })
+    const id = (m as { id: number }).id
+    if (job.parts > 1) { // نميّز أجزاء الدرس الطويل
+      const { data: g } = await db.from('generated_materials').select('title, content').eq('id', id).single()
+      if (g) await db.from('generated_materials').update({ title: `${g.title} (الجزء ${job.part} من ${job.parts})`.slice(0, 200), content: { ...g.content, part: job.part, parts: job.parts } }).eq('id', id)
+    }
+    await db.from('bank_jobs').update({ status: 'done', material_id: id, last_error: null, updated_at: new Date().toISOString() }).eq('id', job.id)
     await db.from('bank_state').update({ night: today, done_tonight: (night.done_tonight ?? 0) + 1, last_run: new Date().toISOString(), last_msg: 'ok' }).eq('id', 1)
     return { done: job.id }
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e)
     const quota = /الحصة/.test(msg)
     await db.from('bank_jobs').update({ status: quota || job.attempts < 2 ? 'pending' : 'failed', attempts: job.attempts + (quota ? 0 : 1), last_error: msg.slice(0, 200), updated_at: new Date().toISOString() }).eq('id', job.id)
-    // الحصة انتهت: نتوقف حتى ليلة الغد (٢٢:٠٠ بتوقيت فلسطين = ٢٠:٠٠ UTC)
-    const next = new Date(now); next.setUTCHours(20, 0, 0, 0); if (next <= now) next.setUTCDate(next.getUTCDate() + 1)
+    // الحصة انتهت: نتوقف حتى ليلة الغد (١٨:٠٠ بتوقيت فلسطين = ١٦:٠٠ UTC)
+    const next = new Date(now); next.setUTCHours(16, 0, 0, 0); if (next <= now) next.setUTCDate(next.getUTCDate() + 1)
     await db.from('bank_state').update({ night: today, done_tonight: night.done_tonight ?? 0, last_run: new Date().toISOString(), last_msg: msg.slice(0, 200), ...(quota ? { paused_until: next.toISOString() } : {}) }).eq('id', 1)
     return { error: msg, quota }
   }
