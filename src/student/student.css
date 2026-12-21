@@ -164,3 +164,7 @@ body.dev-laptop .sp-main { max-width: 1180px; }
 .sp-hwvid { position: relative; aspect-ratio: 16 / 9; border-radius: 10px; overflow: hidden; background: #000; }
 .sp-hwvid iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
 .sp-hwv { width: 100%; max-height: 320px; border-radius: 10px; background: #000; }
+.sp-htmlact { display: flex; flex-direction: column; height: 100dvh; }
+.sp-actframe { flex: 1; width: 100%; border: 0; background: #fff; }
+.sp-actfoot { padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); background: #fff; border-top: 1px solid #e3ece6; }
+.sp-actfoot .sp-btn { width: 100%; margin: 0; }

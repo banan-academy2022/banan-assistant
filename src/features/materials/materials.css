@@ -148,3 +148,5 @@
 .mg-bank-cap input{width:56px;padding:4px 6px;border:1px solid var(--line,#dfe8e2);border-radius:8px;text-align:center}
 .mg-bank-ready{display:flex;flex-wrap:wrap;align-items:center;gap:10px;justify-content:space-between;padding:10px 12px;border-radius:12px;background:#eef7f1;border:1px solid #cfe6d7;font-size:14px}
 .mg-bank-btns{display:flex;flex-wrap:wrap;gap:8px}
+.mg-html { display: grid; gap: 10px; } .mg-html textarea { font-family: monospace; font-size: 12px; }
+.mg-html .hw-drop { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 56px; border: 1.5px dashed #b9dcc6; border-radius: 14px; background: #f1f8f3; color: #2f7d4f; font-weight: 700; cursor: pointer; }

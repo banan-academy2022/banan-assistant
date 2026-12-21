@@ -16,7 +16,7 @@ import type { Badge, RecTask, TNote } from './Extras'
 interface Me { id: number; name: string; className: string; username: string; device?: string; tracks?: string[] }
 interface Item { id: number; title: string; mode: 'live' | 'task'; opensAt: string; closesAt: string | null; timeLimit: number | null; state: 'open' | 'upcoming' | 'closed'; subject: string; kind: string; submitted: boolean; started: boolean; score?: number; max?: number; review?: boolean }
 interface PQ { id: string; type: 'mcq' | 'tf' | 'fill' | 'text' | 'order' | 'match' | 'short' | 'pick' | 'dict'; say?: string; q: string; options?: string[]; items?: string[]; left?: string[]; right?: string[]; points: number; section?: string; stage?: string; paper?: boolean; img?: string }
-interface Started { done: false; title: string; mode: 'live' | 'task'; closesAt: string | null; questions: PQ[]; saved: Record<string, unknown>; passage: { title: string; text: string } | null; fresh: boolean }
+interface Started { html?: string; finished?: boolean; done: false; title: string; mode: 'live' | 'task'; closesAt: string | null; questions: PQ[]; saved: Record<string, unknown>; passage: { title: string; text: string } | null; fresh: boolean }
 interface Result { done: true; title: string; showResults: boolean; score?: number; max?: number; review?: boolean; detail?: Record<string, { ok: boolean | null }>; questions?: PQ[]; answers?: Record<string, unknown> }
 
 export default function StudentApp() {
@@ -152,7 +152,7 @@ function Home() {
               {recs.filter((r) => !r.reviewed).map((r) => <RecRow key={`r${r.id}`} t={r} onOpen={() => setRecOpen(r)} />)}
               {!todo.length && !recs.some((r) => !r.reviewed) ? <p className="sp-empty">لا توجد مهام الآن. أحسنت! 🌟</p> : todo.map((i) => (
                 <button key={i.id} type="button" className="sp-task" disabled={i.state === 'upcoming'} onClick={() => go(i)}>
-                  <span className="sp-ic">{i.kind === 'game' ? '🎮' : i.kind === 'exam' ? '📝' : i.kind === 'quiz' ? '⚡' : '📄'}</span>
+                  <span className="sp-ic">{i.kind === 'html' ? '✨' : i.kind === 'game' ? '🎮' : i.kind === 'exam' ? '📝' : i.kind === 'quiz' ? '⚡' : '📄'}</span>
                   <span className="sp-tx"><b>{i.title}</b><small>{i.subject}{i.state === 'upcoming' ? ` · تبدأ ${when(i.opensAt)}` : i.closesAt ? ` · آخر موعد ${when(i.closesAt)}` : ''}{i.timeLimit ? ` · ⏱ ${N(i.timeLimit)} دقيقة من لحظة الفتح` : ''}</small></span>
                   <span className="sp-go">{i.state === 'upcoming' ? '⏳' : i.started ? 'أكمل' : 'ابدأ'}</span>
                 </button>
@@ -223,6 +223,11 @@ const dayName = (d: string) => {
 }
 const when = (s: string) => new Date(s).toLocaleString('ar-EG', { weekday: 'short', hour: '2-digit', minute: '2-digit' })
 
+/** نشاط HTML من المعلمة: يعمل معزولًا تمامًا عن التطبيق (لا يصل لحساب الطالب ولا بياناته).
+ *  التخزين المحلي غير متاح في الإطار المعزول، فنضع بديلًا في الذاكرة حتى لا يتعطّل النشاط. */
+const LS_SHIM = '<script>(function(){try{window.localStorage.getItem("x")}catch(e){var mk=function(){var m={};return{getItem:function(k){return k in m?m[k]:null},setItem:function(k,v){m[k]=String(v)},removeItem:function(k){delete m[k]},clear:function(){m={}},key:function(i){return Object.keys(m)[i]||null},get length(){return Object.keys(m).length}}};try{Object.defineProperty(window,"localStorage",{value:mk()});Object.defineProperty(window,"sessionStorage",{value:mk()})}catch(_){}}})()</script>'
+const activityDoc = (html: string) => (/<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, (m) => m + LS_SHIM) : LS_SHIM + html)
+
 /** الامتحانات وأوراق العمل والقراءة: صفحات من ٥ أسئلة؛ الكويزات والإملاء وصفوف التأسيس حتى الثالث: سؤال سؤال */
 function Player({ item, young, onExit }: { item: Item; young: boolean; onExit: () => void }) {
   const [data, setData] = useState<Started | Result | null>(null)
@@ -290,6 +295,20 @@ function Player({ item, young, onExit }: { item: Item; young: boolean; onExit: (
   if (err) return <div className="sp-app"><main className="sp-main"><div className="sp-err">{err}</div><button type="button" className="sp-btn" onClick={onExit}>رجوع</button></main></div>
   if (!data) return <div className="sp-center"><span className="sp-spin" /></div>
   if (data.done) return <ResultView r={data} onExit={onExit} />
+  if (data.html) return (
+    <div className="sp-app sp-play sp-htmlact">
+      <header className="sp-top">
+        <button type="button" className="sp-out" onClick={onExit}>→ خروج</button>
+        <div><b>{data.title}</b><small>{data.finished ? 'أنجزته ✓ — يمكنك اللعب مرة أخرى' : 'نشاط تفاعلي'}</small></div>
+        {left != null && left < 3 * 3600 && <span className={'sp-time' + (left < 60 ? ' low' : '')}>⏱ {N(Math.floor(left / 60))}:{String(left % 60).padStart(2, '0').replace(/\d/g, (d) => '٠١٢٣٤٥٦٧٨٩'[+d])}</span>}
+      </header>
+      <iframe className="sp-actframe" title={data.title} srcDoc={activityDoc(data.html)} sandbox="allow-scripts allow-forms allow-modals" allow="autoplay; fullscreen" />
+      <footer className="sp-actfoot">
+        {data.finished ? <button type="button" className="sp-btn" onClick={onExit}>رجوع لمهامي</button>
+          : <button type="button" className="sp-btn gold" disabled={busy} onClick={submit}>✅ انتهيت من النشاط</button>}
+      </footer>
+    </div>
+  )
   const qs = data.questions
   // مهمة إنجليزية: الأسئلة والخيارات من اليسار لليمين
   const en = (() => { const t = JSON.stringify(qs.map((x) => [x.q, x.options])); return (t.match(/[A-Za-z]/g) ?? []).length > 2 * (t.match(/[\u0600-\u06FF]/g) ?? []).length })()

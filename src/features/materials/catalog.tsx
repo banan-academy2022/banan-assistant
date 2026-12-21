@@ -150,6 +150,7 @@ export function CatalogThumb({ id }: { id: Thumb }) {
 
 /** اسم المادة المحفوظة حسب نوعها الدقيق (مطبوعة أو لعبة محددة) */
 export function itemOf(content: Record<string, unknown>): CatalogItem | undefined {
+  if (content.format === 'html') return { id: 'html', cat: 'top', title: '✨ نشاط تفاعلي', desc: 'ملف HTML رفعته المعلمة', kind: 'aid' } as CatalogItem
   if (['reading', 'dictation', 'wordorder', 'diagnostic'].includes(String(content.format))) return CATALOG.find((c) => c.id === content.format)
   if (content.kind === 'print') return CATALOG.find((c) => c.kind === 'print' && c.format === content.format)
   if (content.kind === 'game' && content.theme) return CATALOG.find((c) => c.theme === content.theme)

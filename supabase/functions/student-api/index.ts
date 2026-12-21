@@ -45,7 +45,7 @@ Deno.serve(async (req) => {
       const ids = (links ?? []).map((l) => l.assignment_id)
       if (!ids.length) return json([])
       const [{ data: as }, { data: subs }] = await Promise.all([
-        db.from('assignments').select('id, title, mode, opens_at, closes_at, status, show_results, time_limit_min, subject_id, subjects(name), material_id, generated_materials(kind)').in('id', ids).order('created_at', { ascending: false }).limit(60),
+        db.from('assignments').select('id, title, mode, opens_at, closes_at, status, show_results, time_limit_min, subject_id, subjects(name), material_id, generated_materials(kind, format:content->>format)').in('id', ids).order('created_at', { ascending: false }).limit(60),
         db.from('submissions').select('assignment_id, started_at, submitted_at, score, max_score, needs_review').eq('student_id', sid).in('assignment_id', ids),
       ])
       const now = Date.now()
@@ -55,7 +55,7 @@ Deno.serve(async (req) => {
         const timeUp = !!(s && !s.submitted_at && a.time_limit_min && Date.parse(s.started_at) + a.time_limit_min * 60_000 + GRACE < now)
         const state = a.status === 'closed' || timeUp || (a.closes_at && Date.parse(a.closes_at) + GRACE < now) ? 'closed' : Date.parse(a.opens_at) > now ? 'upcoming' : 'open'
         return {
-          id: a.id, title: a.title, mode: a.mode, opensAt: a.opens_at, closesAt: a.closes_at, timeLimit: a.time_limit_min ?? null, state, subject: a.subjects?.name ?? '', kind: a.generated_materials?.kind,
+          id: a.id, title: a.title, mode: a.mode, opensAt: a.opens_at, closesAt: a.closes_at, timeLimit: a.time_limit_min ?? null, state, subject: a.subjects?.name ?? '', kind: a.generated_materials?.format === 'html' ? 'html' : a.generated_materials?.kind,
           submitted: !!s?.submitted_at, started: !!s, ...(s?.submitted_at && a.show_results && !HIDE_MARKS ? { score: s.score, max: s.max_score, review: s.needs_review } : {}),
         }
       }))
@@ -208,6 +208,26 @@ Deno.serve(async (req) => {
       // بعد إغلاق المهمة يرى الطالب أسئلته مع ما أجابه وصحّته
       ...(a.show_results && allClosed ? { questions: publicQuestions(qs).map((q) => ({ ...q, items: undefined, right: undefined })), answers: s.answers } : {}),
     })
+
+    // نشاط تفاعلي (HTML رفعته المعلمة): يُعرض للطالب في إطار معزول، و«انتهيت» تسجّل أنه أنجزه (بلا علامة)
+    if (content.format === 'html') {
+      const html = { done: false, title: a.title, kind: 'html', html: String(content.html ?? ''), closesAt: endsAt != null ? new Date(endsAt).toISOString() : null, finished: !!sub?.submitted_at, questions: [], saved: {}, passage: null, fresh: !sub }
+      if (b.action === 'start' || b.action === 'result') {
+        if (!sub?.submitted_at && !isOpen) throw new UserError(Date.parse(a.opens_at) > now ? 'لم يبدأ هذا النشاط بعد.' : 'انتهى وقت هذا النشاط.')
+        if (!sub) await db.from('submissions').insert({ assignment_id: aid, student_id: sid })
+        return json(html)
+      }
+      if (b.action === 'ping') return json({ done: false, closesAt: html.closesAt })
+      if (b.action === 'save') return json({ ok: true })
+      if (b.action === 'submit') {
+        if (!sub?.submitted_at) {
+          const row = { answers: {}, score: null, max_score: null, needs_review: false, detail: {}, submitted_at: new Date().toISOString() }
+          if (sub) await db.from('submissions').update(row).eq('id', sub.id)
+          else await db.from('submissions').insert({ assignment_id: aid, student_id: sid, ...row })
+        }
+        return json({ done: true, title: a.title, showResults: false })
+      }
+    }
 
     if (b.action === 'start') {
       if (sub?.submitted_at) return json(result(sub))

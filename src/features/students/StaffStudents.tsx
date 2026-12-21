@@ -27,6 +27,8 @@ const STUDENT_SITE = 'https://students.banan-academy.com'
 const fmt = (s: string | null) => (s ? new Date(s).toLocaleString('ar-EG', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—')
 const localInput = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
 export const SENDABLE = new Set(['quiz', 'exam', 'worksheet', 'game'])
+/** نشاط HTML رفعته المعلمة (مادة نوعها aid وصيغتها html) */
+export const isHtmlAct = (c: Record<string, unknown>) => c.format === 'html'
 
 /* ================= إرسال مادة للطلاب ================= */
 export function SendToStudents({ material, onClose }: { material: { id: number; title: string; kind: string; classId: number | null; subjectId: number; content: Record<string, unknown> }; onClose: () => void }) {
@@ -50,7 +52,8 @@ export function SendToStudents({ material, onClose }: { material: { id: number; 
   // تنحسب علامة بدفتر العلامات (نظام بنان) ولا مهارات بس
   const hasShort = useMemo(() => toQuestions(material.content).some((q) => q.type === 'short'), [material.content])
   const [shortMode, setShortMode] = useState<'device' | 'paper'>('device')
-  const [counts, setCounts] = useState(material.kind === 'exam' || material.kind === 'worksheet')
+  const htmlAct = isHtmlAct(material.content)
+  const [counts, setCounts] = useState(!htmlAct && (material.kind === 'exam' || material.kind === 'worksheet'))
   const [markKind, setMarkKind] = useState(material.kind === 'worksheet' ? 'worksheet' : material.kind === 'quiz' ? 'quiz' : 'daily')
   const nQ = useMemo(() => toQuestions(material.content).length, [material.content])
   // اختيار الطلاب حسب المهارات: من نتائجهم السابقة في هذا الصف
@@ -91,7 +94,7 @@ export function SendToStudents({ material, onClose }: { material: { id: number; 
     <Dialog open title="أرسل للطلاب" onClose={onClose}>
       {!d ? <LoadingState rows={3} /> : (
         <div className="ss-form">
-          {nQ === 0 ? <Notice tone="warn">هذه المادة لا تحتوي أسئلة يحلّها الطالب على الجهاز.</Notice> : <small className="muted">{num(nQ)} سؤالًا تُصحَّح تلقائيًا.</small>}
+          {htmlAct ? <small className="muted">✨ نشاط تفاعلي: يفتحه الطالب على جهازه، ويضغط «انتهيت» عند إنهائه. لا علامة له.</small> : nQ === 0 ? <Notice tone="warn">هذه المادة لا تحتوي أسئلة يحلّها الطالب على الجهاز.</Notice> : <small className="muted">{num(nQ)} سؤالًا تُصحَّح تلقائيًا.</small>}
           <div>
             <b>طريقة الحل</b>
             <div className="ss-modes">
@@ -149,7 +152,7 @@ export function SendToStudents({ material, onClose }: { material: { id: number; 
               </div>
             </div>
           )}
-          <div className="ss-counts">
+          {!htmlAct && <div className="ss-counts">
             <b>العلامة</b>
             <div className="ss-modes">
               <button type="button" className="mg-pick" aria-pressed={counts} onClick={() => setCounts(true)}><b>تنحسب علامة</b><small>تُضاف تلقائيًا مسودّةً في دفتر العلامات، فتراجعينها وترسلينها</small></button>
@@ -162,14 +165,14 @@ export function SendToStudents({ material, onClose }: { material: { id: number; 
                 ))}
               </div>
             )}
-          </div>
+          </div>}
           <div className="ss-review">
-            <Checkbox checked={reviewed} onChange={setReviewed} label="راجعتُ الأسئلة والإجابات الصحيحة، وهي سليمة" />
+            <Checkbox checked={reviewed} onChange={setReviewed} label={htmlAct ? 'جرّبتُ النشاط وهو يعمل جيدًا' : 'راجعتُ الأسئلة والإجابات الصحيحة، وهي سليمة'} />
             <small className="muted">المواد يكتبها الذكاء الاصطناعي وقد تحتوي أخطاء؛ افتح المادة وراجعها قبل إرسالها للطلاب.</small>
           </div>
-          <Checkbox checked={show} onChange={setShow} label="يرى الطالب علامته بعد التسليم (تقدر تغيّرها لاحقًا من صفحة النتائج)" />
+          {!htmlAct && <Checkbox checked={show} onChange={setShow} label="يرى الطالب علامته بعد التسليم (تقدر تغيّرها لاحقًا من صفحة النتائج)" />}
           {noAcc > 0 && <Notice tone="warn">{num(noAcc)} من الطلاب المختارين ليس لهم حساب بعد — أنشئ حساباتهم من «حسابات الطلاب».</Notice>}
-          <button type="button" className="btn btn-primary" disabled={busy || !targets.length || nQ === 0 || !reviewed || (mode === 'task' && needLimit && !(Number(limit) > 0)) || (mode === 'live' && !(Number(minutes) > 0))} onClick={send}>
+          <button type="button" className="btn btn-primary" disabled={busy || !targets.length || (nQ === 0 && !htmlAct) || !reviewed || (mode === 'task' && needLimit && !(Number(limit) > 0)) || (mode === 'live' && !(Number(minutes) > 0))} onClick={send}>
             <Send size={18} /> {busy ? 'جارٍ الإرسال…' : mode === 'live' ? 'ابدأ الآن' : 'أرسل المهمة'}
           </button>
         </div>

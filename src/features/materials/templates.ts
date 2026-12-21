@@ -37,7 +37,14 @@ export interface DocOptions {
 }
 
 /** يبني صفحة HTML مستقلة من محتوى المادة */
+/** نشاط HTML من المعلمة: يُعرض دائمًا في إطار معزول؛ التخزين المحلي غير متاح هناك فنضع بديلًا في الذاكرة */
+const LS_SHIM = '<script>(function(){try{window.localStorage.getItem("x")}catch(e){var mk=function(){var m={};return{getItem:function(k){return k in m?m[k]:null},setItem:function(k,v){m[k]=String(v)},removeItem:function(k){delete m[k]},clear:function(){m={}},key:function(i){return Object.keys(m)[i]||null},get length(){return Object.keys(m).length}}};try{Object.defineProperty(window,"localStorage",{value:mk()});Object.defineProperty(window,"sessionStorage",{value:mk()})}catch(_){}}})()</script>'
+export const activityDoc = (html: string) => (/<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, (m) => m + LS_SHIM) : LS_SHIM + html)
+/** غلاف آمن لفتح النشاط بشاشة كاملة أو تنزيله: النشاط نفسه داخل إطار معزول */
+export const activityShell = (title: string, html: string) => `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title.replace(/[<>&"]/g, '')}</title><style>html,body{margin:0;height:100%}iframe{border:0;width:100%;height:100%;display:block}</style></head><body><iframe sandbox="allow-scripts allow-forms allow-modals" allow="autoplay; fullscreen" srcdoc="${activityDoc(html).replace(/&/g, '&amp;').replace(/"/g, '&quot;')}"></iframe></body></html>`
+
 export function buildMaterialDoc(content: Record<string, unknown> & { kind: MaterialKind; title?: string }, opt: DocOptions = {}): string {
+  if (content.format === 'html') return opt.preview ? activityDoc(String(content.html ?? '')) : activityShell(String(content.title ?? 'نشاط'), String(content.html ?? ''))
   const sheetKinds = ['exam', 'worksheet', 'quiz']
   const asGame = content.kind === 'game' || (content.kind === 'quiz' && opt.interactive)
   const k = asGame ? 'game' : content.kind === 'print' ? 'print' : sheetKinds.includes(content.kind) ? 'sheet' : 'aid'

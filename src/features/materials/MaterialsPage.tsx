@@ -14,7 +14,7 @@ import type { AcademicData } from '../../pages/admin/shared'
 import { formatLongDate, num } from '../../lib/dates'
 import { BOOK_KIND_LABEL, booksApi, lessonsApi, materialsApi } from './api'
 import type { BankStatus, BookKind, Difficulty, Lesson, Material, Textbook } from './api'
-import { EXAM_LABEL, KIND_LABEL, buildMaterialDoc } from './templates'
+import { EXAM_LABEL, KIND_LABEL, activityDoc, buildMaterialDoc } from './templates'
 import { CATALOG, CATS, CatalogThumb, itemOf } from './catalog'
 
 /** الأنواع الأكثر استعمالًا: تظهر أولًا */
@@ -22,7 +22,7 @@ const FAVS = ['worksheet', 'quiz', 'exam', 'reading', 'dictation', 'g-quiz']
 import { PagePicker } from './PagePicker'
 import { CLAUDE_PROMPT, parseClaude } from './claudeImport'
 import type { ImportResult } from './claudeImport'
-import { SENDABLE, SendToStudents } from '../students/StaffStudents'
+import { SENDABLE, SendToStudents, isHtmlAct } from '../students/StaffStudents'
 import { assignApi } from '../students/api'
 import type { ExamType, MaterialKind } from './templates'
 import './materials.css'
@@ -165,7 +165,7 @@ function Workspace({ d, classId, subjectId, manager, reload }: { d: MgData; clas
   const sub = d.subjects.find((s) => s.id === subjectId)!
   const grade = cls.gradeLevel
   const books = grade == null ? [] : d.books.filter((b) => b.gradeLevel === grade && b.subjectId === subjectId)
-  const [tab, setTab] = useState<'make' | 'import' | 'saved' | 'books'>(books.length || !manager ? 'make' : 'books')
+  const [tab, setTab] = useState<'make' | 'import' | 'html' | 'saved' | 'books'>(books.length || !manager ? 'make' : 'books')
   const [history, setHistory] = useState<Material[]>([])
   const [open, setOpen] = useState<Material | null>(null)
   const [del, setDel] = useState<Material | null>(null)
@@ -174,8 +174,8 @@ function Workspace({ d, classId, subjectId, manager, reload }: { d: MgData; clas
   const lkey = history.map((m) => m.id).join(',')
   useEffect(() => { materialsApi.lessonNames(history).then(setLnames).catch(() => {}) }, [lkey]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const tabs: { id: 'make' | 'import' | 'saved' | 'books'; label: string; count?: number }[] = [
-    { id: 'make', label: 'إنشاء مادة' }, { id: 'import', label: 'استيراد من Claude' }, { id: 'saved', label: 'المواد المحفوظة', count: history.length },
+  const tabs: { id: 'make' | 'import' | 'html' | 'saved' | 'books'; label: string; count?: number }[] = [
+    { id: 'make', label: 'إنشاء مادة' }, { id: 'import', label: 'استيراد من Claude' }, { id: 'html', label: '✨ نشاط تفاعلي' }, { id: 'saved', label: 'المواد المحفوظة', count: history.length },
     { id: 'books' as const, label: manager ? 'الكتب والدروس' : 'الكتب والمصادر', count: books.length },
   ]
   return (
@@ -193,6 +193,9 @@ function Workspace({ d, classId, subjectId, manager, reload }: { d: MgData; clas
 
       {tab === 'import' && (grade == null ? <Notice tone="warn">لم يُحدَّد مستوى هذا الصف في إعدادات نظام بنان.</Notice>
         : <ClaudeImport classId={classId} subjectId={subjectId} grade={grade} label={`${cls.name} — ${sub.name}`} onCreated={(m) => { setHistory((h) => [m, ...h]); setOpen(m) }} />)}
+
+      {tab === 'html' && (grade == null ? <Notice tone="warn">لم يُحدَّد مستوى هذا الصف في إعدادات نظام بنان.</Notice>
+        : <HtmlImport classId={classId} subjectId={subjectId} grade={grade} onCreated={(m) => { setHistory((h) => [m, ...h]); setOpen(m) }} />)}
 
       {tab === 'saved' && (!history.length ? <EmptyState icon={FileText} title="لا توجد مواد محفوظة بعد" text="كل مادة تُنشأ لهذه المادة تظهر هنا لكِ ولزميلاتك." /> : (
         <Panel title={`مواد ${cls.name} — ${sub.name}`}>
@@ -310,6 +313,57 @@ function BankCard() {
         </label>
       </div>
     </div>
+  )
+}
+
+/* ================= رفع نشاط تفاعلي (HTML) ================= */
+function HtmlImport({ classId, subjectId, grade, onCreated }: { classId: number; subjectId: number; grade: number; onCreated: (m: Material) => void }) {
+  const toast = useToast()
+  const [html, setHtml] = useState('')
+  const [title, setTitle] = useState('')
+  const [busy, setBusy] = useState(false)
+  const take = (text: string, name?: string) => {
+    if (text.length > 2_000_000) return toast.fail(new Error('الملف كبير جدًا (أكثر من ٢ م.ب). إذا فيه صور كثيرة، صغّرها أو ضعها كروابط.'))
+    if (!/<(html|body|div|script|canvas|svg|p|h1|button)\b/i.test(text)) return toast.fail(new Error('هذا لا يبدو ملف HTML.'))
+    setHtml(text)
+    const t = text.match(/<title[^>]*>([^<]{1,120})<\/title>/i)?.[1]?.trim()
+    if (!title) setTitle(t || (name ?? '').replace(/\.html?$/i, ''))
+  }
+  const save = async () => {
+    if (!html || title.trim().length < 2) return
+    setBusy(true)
+    try {
+      const m = await materialsApi.importContent({ classId, subjectId, gradeLevel: grade, content: { kind: 'aid', format: 'html', title: title.trim(), html } })
+      setHtml(''); setTitle(''); toast.ok('حُفظ النشاط'); onCreated(m)
+    } catch (e) { toast.fail(e) } finally { setBusy(false) }
+  }
+  return (
+    <Panel title="رفع نشاط تفاعلي">
+      <div className="mg-html">
+        <p className="muted">ارفعي ملف HTML (لعبة، نشاط، عرض تفاعلي…) أنتجتِه بأي أداة مثل Claude. يعمل على جهاز الطالب داخل إطار معزول لا يصل لحسابه أو بياناته، ثم تُرسلينه للطلاب كمهمة.</p>
+        {!html ? (
+          <>
+            <label className="hw-drop"><Upload size={18} /> اختيار ملف HTML
+              <input type="file" accept=".html,.htm,text/html" hidden onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) take(await f.text(), f.name) }} />
+            </label>
+            <details><summary>أو الصقي الكود</summary>
+              <textarea className="input" rows={6} dir="ltr" placeholder="<!DOCTYPE html>…" onChange={(e) => { if (e.target.value.trim().length > 50) take(e.target.value) }} />
+            </details>
+          </>
+        ) : (
+          <>
+            <label className="field"><span>اسم النشاط (يظهر للطالب)</span><input className="input" maxLength={120} value={title} onChange={(e) => setTitle(e.target.value)} /></label>
+            <iframe className="mg-frame" title="معاينة" srcDoc={activityDoc(html)} sandbox="allow-scripts allow-forms allow-modals" />
+            <div className="chips">
+              <button type="button" className="btn btn-primary" disabled={busy || title.trim().length < 2} onClick={save}>{busy ? 'جارٍ الحفظ…' : 'احفظ النشاط'}</button>
+              <button type="button" className="btn btn-ghost" onClick={() => { setHtml(''); setTitle('') }}>إلغاء</button>
+            </div>
+            <small className="muted">جرّبيه في المعاينة أولًا. إذا كان يعتمد على الإنترنت (صور أو مكتبات من مواقع خارجية) يحتاج الجهاز اتصالًا.</small>
+          </>
+        )}
+      </div>
+      {toast.node}
+    </Panel>
   )
 }
 
@@ -667,11 +721,11 @@ export function Viewer({ m, onClose, onChange, canEdit }: { m: Material; onClose
             <button type="button" className="btn btn-soft" onClick={openFull}><ExternalLink size={17} /> {printable ? 'فتح للطباعة' : 'فتح بشاشة كاملة'}</button>
             <button type="button" className="btn btn-ghost" onClick={download}><Download size={17} /> تنزيل</button>
             {canEdit && hasQs && <button type="button" className="btn btn-soft" onClick={() => setQm(true)}>✏️ الأسئلة والإجابات</button>}
-            {SENDABLE.has(m.kind) && <button type="button" className="btn btn-primary" onClick={() => setSend(true)}><Send size={17} /> أرسل للطلاب</button>}
+            {(SENDABLE.has(m.kind) || isHtmlAct(m.content)) && <button type="button" className="btn btn-primary" onClick={() => setSend(true)}><Send size={17} /> أرسل للطلاب</button>}
           </div>
         </div>
-        <iframe className="mg-frame" title={m.title} srcDoc={doc} sandbox="allow-scripts" />
-        {canEdit && (
+        <iframe className="mg-frame" title={m.title} srcDoc={doc} sandbox={isHtmlAct(m.content) ? 'allow-scripts allow-forms allow-modals' : 'allow-scripts'} />
+        {canEdit && !isHtmlAct(m.content) && (
           <div className="mg-revise">
             <input className="input" maxLength={300} placeholder="تعديل سريع: مثلًا زِد سؤال مزاوجة، أو اجعل اللعبة أسهل" value={req} onChange={(e) => setReq(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && revise()} />
             <button type="button" className="btn btn-primary" disabled={busy || !req.trim()} onClick={revise}>{busy ? 'جارٍ التعديل…' : 'طبّق التعديل'}</button>
