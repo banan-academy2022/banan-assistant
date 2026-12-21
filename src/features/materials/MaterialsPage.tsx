@@ -67,6 +67,11 @@ export function MaterialsPage({ onBack }: { onBack?: () => void } = {}) {
   const d = loader.data
   const cls = d?.classes.find((c) => c.id === nav.classId)
   const sub = d?.subjects.find((s) => s.id === nav.subjectId)
+  // يتذكّر آخر صف ومادة: عند الدخول للمولّد يفتح عليهما مباشرة (مرة واحدة عند الفتح)
+  const restored = useRef(false)
+  useEffect(() => {
+    if (nav.classId != null && nav.subjectId != null) { try { localStorage.setItem('gen.last', JSON.stringify(nav)) } catch { /* */ } }
+  }, [nav])
 
   // ما يحق لكل مستخدم: الإدارة كل ربط صف/مادة، والمعلمة تكليفاتها فقط
   const pairs = useMemo(() => {
@@ -84,6 +89,15 @@ export function MaterialsPage({ onBack }: { onBack?: () => void } = {}) {
     </nav>
   )
 
+  useEffect(() => {
+    if (restored.current || !d) return
+    restored.current = true
+    if (nav.classId != null) return
+    try {
+      const l = JSON.parse(localStorage.getItem('gen.last') ?? 'null') as Nav | null
+      if (l && pairs.some((p) => p.classId === l.classId && p.subjectId === l.subjectId)) go(l)
+    } catch { /* */ }
+  }, [d, pairs]) // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <>
       <PageHeader onBack={onBack} title="مولّد المواد" subtitle={manager ? 'اختر الصف ثم المادة: أنشئ المواد، أو ارفع الكتب ونظّم دروسها.' : 'اختاري الصف ثم المادة، وأنشئي المادة من كتاب الصف.'} icon={Wand2} />
@@ -158,6 +172,16 @@ function SubjectGrid({ d, classId, pairs, manager, onOpen }: { d: MgData; classI
 }
 
 /* ================= مساحة المادة: إنشاء، محفوظة، كتب ================= */
+const MAT_FILTERS: { id: string; label: string; test: (m: Material) => boolean }[] = [
+  { id: 'all', label: 'الكل', test: () => true },
+  { id: 'worksheet', label: 'أوراق عمل', test: (m) => m.kind === 'worksheet' },
+  { id: 'quiz', label: 'كويزات', test: (m) => m.kind === 'quiz' },
+  { id: 'exam', label: 'امتحانات', test: (m) => m.kind === 'exam' },
+  { id: 'game', label: 'ألعاب', test: (m) => m.kind === 'game' },
+  { id: 'html', label: 'أنشطة تفاعلية', test: (m) => isHtmlAct(m.content) },
+  { id: 'other', label: 'وسائل ومطبوعات', test: (m) => (m.kind === 'aid' || m.kind === 'print') && !isHtmlAct(m.content) },
+]
+type WsMode = 'home' | 'make' | 'paste' | 'html' | 'books'
 function Workspace({ d, classId, subjectId, manager, reload }: { d: MgData; classId: number; subjectId: number; manager: boolean; reload: () => void }) {
   const { user } = useAuth()
   const toast = useToast()
@@ -165,61 +189,88 @@ function Workspace({ d, classId, subjectId, manager, reload }: { d: MgData; clas
   const sub = d.subjects.find((s) => s.id === subjectId)!
   const grade = cls.gradeLevel
   const books = grade == null ? [] : d.books.filter((b) => b.gradeLevel === grade && b.subjectId === subjectId)
-  const [tab, setTab] = useState<'make' | 'import' | 'html' | 'saved' | 'books'>(books.length || !manager ? 'make' : 'books')
-  const [history, setHistory] = useState<Material[]>([])
+  const [mode, setMode] = useState<WsMode>('home')
+  const [flt, setFlt] = useState('all')
+  const [history, setHistory] = useState<Material[] | null>(null)
   const [open, setOpen] = useState<Material | null>(null)
   const [del, setDel] = useState<Material | null>(null)
-  useEffect(() => { if (grade != null) materialsApi.list(grade, subjectId).then(setHistory).catch(() => {}) }, [grade, subjectId])
+  useEffect(() => { if (grade != null) materialsApi.list(grade, subjectId).then(setHistory).catch(() => setHistory([])); else setHistory([]) }, [grade, subjectId])
   const [lnames, setLnames] = useState<Record<number, string>>({})
-  const lkey = history.map((m) => m.id).join(',')
-  useEffect(() => { materialsApi.lessonNames(history).then(setLnames).catch(() => {}) }, [lkey]) // eslint-disable-line react-hooks/exhaustive-deps
-
-  const tabs: { id: 'make' | 'import' | 'html' | 'saved' | 'books'; label: string; count?: number }[] = [
-    { id: 'make', label: 'إنشاء مادة' }, { id: 'import', label: 'استيراد من Claude' }, { id: 'html', label: '✨ نشاط تفاعلي' }, { id: 'saved', label: 'المواد المحفوظة', count: history.length },
-    { id: 'books' as const, label: manager ? 'الكتب والدروس' : 'الكتب والمصادر', count: books.length },
+  const lkey = (history ?? []).map((m) => m.id).join(',')
+  useEffect(() => { if (history?.length) materialsApi.lessonNames(history).then(setLnames).catch(() => {}) }, [lkey]) // eslint-disable-line react-hooks/exhaustive-deps
+  const created = (m: Material) => { setHistory((h) => [m, ...(h ?? [])]); setMode('home'); setFlt('all'); setOpen(m) }
+  const list = history ?? []
+  const shown = list.filter((m) => MAT_FILTERS.find((f) => f.id === flt)!.test(m))
+  const noGrade = <Notice tone="warn">لم يُحدَّد مستوى هذا الصف في إعدادات نظام بنان، فلا يمكن ربطه بالكتب.</Notice>
+  const back = <button type="button" className="btn btn-ghost btn-sm mg-back" onClick={() => setMode('home')}>→ رجوع لموادي</button>
+  const WAYS: { id: WsMode; icon: string; title: string; text: string }[] = [
+    { id: 'make', icon: '📖', title: 'من الكتاب', text: 'ورقة عمل، كويز، امتحان، لعبة… يولّدها الذكاء الاصطناعي من دروس الكتاب' },
+    { id: 'paste', icon: '📋', title: 'امتحان أو ورقة جاهزة', text: 'ملف PDF أو Word أو صورة، أو نص من Claude وChatGPT، يتحوّل لإلكتروني' },
+    { id: 'html', icon: '✨', title: 'نشاط تفاعلي', text: 'ملف HTML (لعبة أو نشاط) يفتحه الطالب على جهازه' },
   ]
   return (
     <>
       <header className="mg-ws-head">
         <div><small>{cls.name}</small><h2>{sub.name}</h2></div>
-        <Tabs tabs={tabs} value={tab} onChange={setTab} />
+        {grade != null && mode !== 'books' && (
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setMode('books')}><LibraryIcon size={16} /> كتب المادة{books.length ? ` (${num(books.length)})` : ''}</button>
+        )}
       </header>
 
-      {tab === 'make' && (grade == null ? <Notice tone="warn">لم يُحدَّد مستوى هذا الصف في إعدادات نظام بنان، فلا يمكن ربطه بالكتب.</Notice>
+      {mode === 'home' && (
+        <>
+          <section className="mg-new">
+            <h3>＋ مادة جديدة</h3>
+            <div className="mg-ways">
+              {WAYS.map((w) => (
+                <button key={w.id} type="button" className="mg-way" onClick={() => setMode(w.id)}>
+                  <span className="mg-way-ic">{w.icon}</span><b>{w.title}</b><small>{w.text}</small>
+                </button>
+              ))}
+            </div>
+          </section>
+          <Panel title={`موادي — ${sub.name} ${cls.name}`}>
+            {history === null ? <LoadingState rows={3} /> : !list.length ? <EmptyState icon={FileText} title="لا توجد مواد بعد" text="كل مادة تُنشأ لهذه المادة تظهر هنا لكِ ولزميلاتك." /> : (
+              <>
+                <div className="chips mg-flt">
+                  {MAT_FILTERS.map((f) => ({ f, n: list.filter(f.test).length })).filter((x) => x.f.id === 'all' || x.n > 0).map(({ f, n }) => (
+                    <button key={f.id} type="button" className={`chip-btn${flt === f.id ? ' on' : ''}`} onClick={() => setFlt(f.id)}>{f.label} ({num(n)})</button>
+                  ))}
+                </div>
+                {shown.map((m) => (
+                  <Row key={m.id} title={lnames[m.id] ? `${lnames[m.id]}${m.content?.part ? ` (الجزء ${num(Number(m.content.part))})` : ''}` : m.title} onClick={() => setOpen(m)}
+                    sub={`${lnames[m.id] ? `${m.title} · ` : ''}${nameOf(d.staff, m.createdBy)} · ${formatLongDate(new Date(m.createdAt))}${m.pageFrom ? ` · ص ${num(m.pageFrom)}–${num(m.pageTo ?? m.pageFrom)}` : ''}`}
+                    trailing={<>
+                      <StatusBadge tone="info">{itemOf(m.content)?.title ?? KIND_LABEL[m.kind]}</StatusBadge>
+                      {(m.createdBy === user?.id || manager) && (
+                        <span role="button" tabIndex={0} aria-label="حذف" className="icon-btn" onClick={(e) => { e.stopPropagation(); setDel(m) }}
+                          onKeyDown={(e) => { if (e.key === 'Enter') { e.stopPropagation(); setDel(m) } }}><Trash2 size={17} /></span>
+                      )}
+                    </>} />
+                ))}
+              </>
+            )}
+          </Panel>
+        </>
+      )}
+
+      {mode === 'make' && <>{back}{grade == null ? noGrade
         : !books.length ? <EmptyState icon={LibraryIcon} title="لم تُرفع كتب لهذه المادة بعد"
-            text={manager ? 'ارفع كتاب المادة أولًا من تبويب «الكتب والدروس».' : 'تُرفع الكتب من الإدارة. تواصلي معها لإضافة كتاب المادة.'}
-            action={<button type="button" className="btn btn-primary" onClick={() => setTab('books')}><Upload size={18} /> رفع الكتاب</button>} />
-        : <>{manager && <BankCard />}<Maker books={books} classId={classId} subjectName={sub.name} manager={manager} onOpen={setOpen} onCreated={(m) => { setHistory((h) => [m, ...h]); setOpen(m) }} /></>)}
+            text={manager ? 'ارفع كتاب المادة أولًا من «كتب المادة».' : 'تُرفع الكتب من الإدارة. تواصلي معها لإضافة كتاب المادة.'}
+            action={manager ? <button type="button" className="btn btn-primary" onClick={() => setMode('books')}><Upload size={18} /> رفع الكتاب</button> : undefined} />
+        : <>{manager && <BankCard />}<Maker books={books} classId={classId} subjectName={sub.name} manager={manager} onOpen={setOpen} onCreated={created} /></>}</>}
 
-      {tab === 'import' && (grade == null ? <Notice tone="warn">لم يُحدَّد مستوى هذا الصف في إعدادات نظام بنان.</Notice>
-        : <ClaudeImport classId={classId} subjectId={subjectId} grade={grade} label={`${cls.name} — ${sub.name}`} onCreated={(m) => { setHistory((h) => [m, ...h]); setOpen(m) }} />)}
+      {mode === 'paste' && <>{back}{grade == null ? noGrade : <PastePage fixed={{ classId, subjectId }} onSaved={created} />}</>}
 
-      {tab === 'html' && (grade == null ? <Notice tone="warn">لم يُحدَّد مستوى هذا الصف في إعدادات نظام بنان.</Notice>
-        : <HtmlImport classId={classId} subjectId={subjectId} grade={grade} onCreated={(m) => { setHistory((h) => [m, ...h]); setOpen(m) }} />)}
+      {mode === 'html' && <>{back}{grade == null ? noGrade : <HtmlImport classId={classId} subjectId={subjectId} grade={grade} onCreated={created} />}</>}
 
-      {tab === 'saved' && (!history.length ? <EmptyState icon={FileText} title="لا توجد مواد محفوظة بعد" text="كل مادة تُنشأ لهذه المادة تظهر هنا لكِ ولزميلاتك." /> : (
-        <Panel title={`مواد ${cls.name} — ${sub.name}`}>
-          {history.map((m) => (
-            <Row key={m.id} title={lnames[m.id] ? `${lnames[m.id]}${m.content?.part ? ` (الجزء ${num(Number(m.content.part))})` : ''}` : m.title} onClick={() => setOpen(m)}
-              sub={`${lnames[m.id] ? `${m.title} · ` : ''}${nameOf(d.staff, m.createdBy)} · ${formatLongDate(new Date(m.createdAt))}${m.pageFrom ? ` · ص ${num(m.pageFrom)}–${num(m.pageTo ?? m.pageFrom)}` : ''}`}
-              trailing={<>
-                <StatusBadge tone="info">{itemOf(m.content)?.title ?? KIND_LABEL[m.kind]}</StatusBadge>
-                {(m.createdBy === user?.id || manager) && (
-                  <span role="button" tabIndex={0} aria-label="حذف" className="icon-btn" onClick={(e) => { e.stopPropagation(); setDel(m) }}
-                    onKeyDown={(e) => { if (e.key === 'Enter') { e.stopPropagation(); setDel(m) } }}><Trash2 size={17} /></span>
-                )}
-              </>} />
-          ))}
-        </Panel>
-      ))}
+      {mode === 'books' && <>{back}{grade != null && <BooksPanel d={d} grade={grade} subjectId={subjectId} reload={reload} />}</>}
 
-      {tab === 'books' && grade != null && <BooksPanel d={d} grade={grade} subjectId={subjectId} reload={reload} />}
-
-      {open && <Viewer m={open} onClose={() => setOpen(null)} onChange={(m) => { setOpen(m); setHistory((h) => h.map((x) => (x.id === m.id ? m : x))) }} canEdit={open.createdBy === user?.id || manager} />}
+      {open && <Viewer m={open} onClose={() => setOpen(null)} onChange={(m) => { setOpen(m); setHistory((h) => (h ?? []).map((x) => (x.id === m.id ? m : x))) }} canEdit={open.createdBy === user?.id || manager} />}
       <ConfirmDialog open={!!del} title="حذف المادة" danger confirmLabel="حذف" message={`سيتم حذف «${del?.title ?? ''}» نهائيًا.`}
         onClose={() => setDel(null)} onConfirm={async () => {
           if (!del) return
-          try { await materialsApi.remove(del.id); setHistory((h) => h.filter((x) => x.id !== del.id)); toast.ok('حُذفت المادة') } catch (e) { toast.fail(e) }
+          try { await materialsApi.remove(del.id); setHistory((h) => (h ?? []).filter((x) => x.id !== del.id)); toast.ok('حُذفت المادة') } catch (e) { toast.fail(e) }
           setDel(null)
         }} />
       {toast.node}
@@ -227,63 +278,6 @@ function Workspace({ d, classId, subjectId, manager, reload }: { d: MgData; clas
   )
 }
 
-/* ================= استيراد من Claude ================= */
-function ClaudeImport({ classId, subjectId, grade, label, onCreated }: { classId: number; subjectId: number; grade: number; label: string; onCreated: (m: Material) => void }) {
-  const toast = useToast()
-  const [text, setText] = useState('')
-  const [res, setRes] = useState<ImportResult | null>(null)
-  const [err, setErr] = useState('')
-  const [busy, setBusy] = useState(false)
-  const copy = async () => {
-    try { await navigator.clipboard.writeText(CLAUDE_PROMPT); toast.ok('نُسخ البرومبت. الصقه في Claude واكتب طلبك تحته.') }
-    catch { setErr('تعذّر النسخ التلقائي. حدّد النص في المربع أدناه وانسخه يدويًا.'); setShowP(true) }
-  }
-  const [showP, setShowP] = useState(false)
-  const check = (v: string) => {
-    setText(v); setRes(null); setErr('')
-    if (!v.trim()) return
-    try { setRes(parseClaude(v)) } catch (e) { setErr(e instanceof Error ? e.message : String(e)) }
-  }
-  const preview = useMemo(() => (res ? buildMaterialDoc(res.content as Material['content'], { key: true, version: 'A', interactive: false, preview: true }) : ''), [res])
-  const save = async () => {
-    if (!res) return
-    setBusy(true)
-    try { const m = await materialsApi.importContent({ classId, subjectId, gradeLevel: grade, content: res.content }); setText(''); setRes(null); toast.ok('حُفظت المادة'); onCreated(m) }
-    catch (e) { toast.fail(e) } finally { setBusy(false) }
-  }
-  return (
-    <div className="mg-import">
-      <Panel title="١. انسخ البرومبت والصقه في Claude">
-        <p className="muted" style={{ margin: '0 0 10px' }}>افتح Claude، الصق البرومبت، واكتب تحته طلبك بكلامك. مثال: «امتحان فهم مقروء للصف الخامس، قصة أصلية عن التعاون ٢٥٠ كلمة، ٢٠ سؤالًا من ٤٠ علامة». ويمكنك إرفاق صفحات الكتاب.</p>
-        <div className="chips">
-          <button type="button" className="btn btn-primary" onClick={copy}>📋 انسخ البرومبت</button>
-          <button type="button" className="btn btn-ghost" onClick={() => setShowP((x) => !x)}>{showP ? 'إخفاء البرومبت' : 'عرض البرومبت'}</button>
-        </div>
-        {showP && <textarea className="input" readOnly rows={10} value={CLAUDE_PROMPT} style={{ marginTop: 10, fontSize: 13, lineHeight: 1.8 }} onFocus={(e) => e.target.select()} />}
-      </Panel>
-      <Panel title={`٢. الصق ردّ Claude هنا — يُحفظ في ${label}`}>
-        <textarea className="input" rows={8} dir="auto" placeholder="الصق ردّ Claude كما هو (يبدأ بـ { وينتهي بـ })" value={text} onChange={(e) => check(e.target.value)} style={{ resize: 'vertical', fontFamily: 'monospace', fontSize: 13 }} />
-        {err && <Notice tone="warn">{err}</Notice>}
-        {res && (
-          <>
-            <div className="chips" style={{ margin: '10px 0', alignItems: 'center' }}>
-              <StatusBadge tone="ok">{KIND_LABEL[res.content.kind as MaterialKind] ?? res.content.kind}</StatusBadge>
-              <b>{res.content.title}</b>
-              <span className="muted">· {num(res.count)} سؤالًا · {num(res.total)} علامة{res.content.passage ? ' · مع نص قراءة' : ''}</span>
-            </div>
-            {res.warnings.length > 0 && <Notice tone="warn"><b>ملاحظات الفحص:</b><ul style={{ margin: '6px 0 0', paddingInlineStart: 18 }}>{res.warnings.map((w, i) => <li key={i}>{w}</li>)}</ul></Notice>}
-            <iframe className="mg-frame" title="معاينة" srcDoc={preview} sandbox="allow-scripts" style={{ marginTop: 10 }} />
-            <div className="chips" style={{ marginTop: 10 }}>
-              <button type="button" className="btn btn-primary" disabled={busy} onClick={save}>{busy ? 'جارٍ الحفظ…' : '٣. احفظ المادة'}</button>
-              <small className="muted">بعد الحفظ تفتح المادة، ومنها «أرسل للطلاب».</small>
-            </div>
-          </>
-        )}
-      </Panel>
-      {toast.node}
-    </div>
-  )
-}
 
 /* ================= بنك الأسئلة الليلي: حالة مختصرة للإدارة ================= */
 function BankCard() {
@@ -1019,7 +1013,7 @@ export function LibraryPage() {
 }
 
 /* ================= «الصق امتحانًا»: من Claude أو ChatGPT أو أي مكان ← يصل للطلاب على الآيباد ================= */
-export function PastePage() {
+export function PastePage({ fixed, onSaved }: { fixed?: { classId: number; subjectId: number }; onSaved?: (m: Material) => void } = {}) {
   const { user, can } = useAuth()
   const manager = user?.role === 'admin' || user?.role === 'assistant' || can('library.add')
   const loader = useLoader(loadAll)
@@ -1034,8 +1028,8 @@ export function PastePage() {
   const [text, setText] = useState('')
   const [res, setRes] = useState<ImportResult | null>(null)
   const [err, setErr] = useState('')
-  const [classId, setClassId] = useState<number | null>(null)
-  const [subjectId, setSubjectId] = useState<number | null>(null)
+  const [classId, setClassId] = useState<number | null>(fixed?.classId ?? null)
+  const [subjectId, setSubjectId] = useState<number | null>(fixed?.subjectId ?? null)
   const [busy, setBusy] = useState(false)
   const [saved, setSaved] = useState<Material | null>(null)
   const [help, setHelp] = useState(false)
@@ -1081,13 +1075,13 @@ export function PastePage() {
   const save = async () => {
     if (!res || !classId || !subjectId || !cls?.gradeLevel) return
     setBusy(true)
-    try { setSaved(await materialsApi.importContent({ classId, subjectId, gradeLevel: cls.gradeLevel, content: res.content })) }
+    try { const m = await materialsApi.importContent({ classId, subjectId, gradeLevel: cls.gradeLevel, content: res.content }); if (onSaved) { reset(); onSaved(m) } else setSaved(m) }
     catch (e) { toast.fail(e) } finally { setBusy(false) }
   }
   const reset = () => { setText(''); setRes(null); setSaved(null); setErr('') }
   return (
     <>
-      <PageHeader title="الصق امتحانًا" subtitle="جهّز الامتحان في Claude أو ChatGPT، الصقه هنا، فيصل للطلاب على الآيباد ويُصحَّح تلقائيًا." icon={FileText} />
+      {!fixed && <PageHeader title="الصق امتحانًا" subtitle="جهّز الامتحان في Claude أو ChatGPT، الصقه هنا، فيصل للطلاب على الآيباد ويُصحَّح تلقائيًا." icon={FileText} />}
       <LiveOnly>
         {loader.loading ? <LoadingState rows={3} height={110} /> : loader.error ? <ErrorMessage message={loader.error} onRetry={loader.reload} /> : (
           <div className="mg-paste">
@@ -1135,7 +1129,9 @@ export function PastePage() {
                   <div className="chips" style={{ marginTop: 10 }}><button type="button" className="btn btn-soft" onClick={() => setView((x) => !x)}>{view ? 'إخفاء المعاينة' : 'معاينة مع الإجابات'}</button></div>
                   {view && <iframe className="mg-frame" title="معاينة" srcDoc={preview} sandbox="allow-scripts" style={{ marginTop: 10 }} />}
                 </Panel>
-                <Panel title="٣. لأي صف؟">
+                {fixed ? (
+                  <button type="button" className="btn btn-primary" disabled={busy || cls?.gradeLevel == null} onClick={save}>{busy ? 'جارٍ الحفظ…' : '٣. احفظ المادة'}</button>
+                ) : <Panel title="٣. لأي صف؟">
                   <div className="mg-paste-pick">
                     <SelectField id="pp-c" label="الصف" placeholder="اختر الصف" value={classId ?? ''} onChange={(e) => { setClassId(Number(e.target.value) || null); setSubjectId(null) }}
                       options={classes.map((c) => ({ value: String(c.id), label: c.name }))} />
@@ -1146,7 +1142,7 @@ export function PastePage() {
                   <button type="button" className="btn btn-primary" style={{ marginTop: 12 }} disabled={busy || !classId || !subjectId || cls?.gradeLevel == null} onClick={save}>
                     <Send size={17} /> {busy ? 'جارٍ الحفظ…' : 'احفظ وأرسل للطلاب'}
                   </button>
-                </Panel>
+                </Panel>}
               </>
             )}
 
