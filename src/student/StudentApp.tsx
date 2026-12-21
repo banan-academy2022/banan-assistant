@@ -142,7 +142,7 @@ function Home() {
                   <div key={h.id} className="sp-hw">
                     <span className="sp-ic">📒</span>
                     <span className="sp-tx"><b>{h.subject}: {h.title}</b>{h.details && <small>{h.details}</small>}<small>للتسليم {dayName(h.due)}</small>
-                      {h.file && <a className="sp-hwfile" href={h.file} target="_blank" rel="noreferrer">📎 {h.fileName || 'المرفق'}</a>}</span>
+                      {h.atts ? h.atts.map((a, k) => <HwAttView key={k} a={a} />) : h.file && <a className="sp-hwfile" href={h.file} target="_blank" rel="noreferrer">📎 {h.fileName || 'المرفق'}</a>}</span>
                   </div>
                 ))}
               </section>
@@ -188,7 +188,31 @@ function Home() {
     </div>
   )
 }
-interface Hw { id: number; title: string; details: string | null; kind: string; due: string; subject: string; file: string | null; fileName: string | null }
+type HwAtt = { type: 'file' | 'link'; name: string; url: string; mime?: string }
+interface Hw { id: number; title: string; details: string | null; kind: string; due: string; subject: string; file: string | null; fileName: string | null; atts?: HwAtt[] }
+const hwEmbed = (url: string): string | null => {
+  const y = url.match(/(?:youtu\.be\/|v=|shorts\/|embed\/)([\w-]{11})/)
+  if (y) return `https://www.youtube-nocookie.com/embed/${y[1]}`
+  const g = url.match(/drive\.google\.com\/(?:file\/d\/|open\?id=)([\w-]+)/)
+  if (g) return `https://drive.google.com/file/d/${g[1]}/preview`
+  return null
+}
+/** مرفق واجب عند الطالب: الصوت يُشغَّل هنا، والفيديو يُعرض هنا، والملفات تُفتح */
+function HwAttView({ a }: { a: HwAtt }) {
+  const [play, setPlay] = useState(false)
+  const emb = a.type === 'link' ? hwEmbed(a.url) : null
+  const audio = a.type === 'file' && (a.mime ?? '').startsWith('audio/')
+  const ic = emb ? '🎬' : audio ? '🎧' : a.type === 'link' ? '🔗' : (a.mime ?? '').startsWith('image/') ? '🖼️' : '📄'
+  return (
+    <div className="sp-hwatt">
+      {emb ? <button type="button" className="sp-hwfile" onClick={() => setPlay(!play)}>{ic} {play ? 'إخفاء' : 'شاهد'}: {a.name}</button>
+        : audio ? <span className="sp-hwfile">{ic} {a.name}</span>
+        : <a className="sp-hwfile" href={a.url} target="_blank" rel="noreferrer">{ic} {a.name}</a>}
+      {audio && <audio controls preload="none" src={a.url} controlsList="nodownload" />}
+      {emb && play && <div className="sp-hwvid"><iframe src={emb} title={a.name} allow="autoplay; encrypted-media; picture-in-picture" allowFullScreen /></div>}
+    </div>
+  )
+}
 const dayName = (d: string) => {
   const t = new Date(); t.setHours(0, 0, 0, 0)
   const x = new Date(d + 'T00:00:00'); const n = Math.round((x.getTime() - t.getTime()) / 864e5)

@@ -66,13 +66,20 @@ Deno.serve(async (req) => {
       const { data: c } = await db.from('classes').select('hw_to_students').eq('id', st.class_id).maybeSingle()
       if (!c?.hw_to_students) return json({ on: false, list: [] })
       const today = new Date(Date.now() + 2 * 3600_000).toISOString().slice(0, 10)
-      const { data: hw } = await db.from('homework').select('id, title, details, kind, due_date, assigned_date, attachment_path, attachment_name, attachment_type, subjects(name)')
+      const { data: hw } = await db.from('homework').select('id, title, details, kind, due_date, assigned_date, attachment_path, attachment_name, attachment_type, attachments, subjects(name)')
         .eq('class_id', st.class_id).eq('status', 'active').gte('due_date', today).lte('assigned_date', today).order('due_date').limit(40)
       // deno-lint-ignore no-explicit-any
       const list = await Promise.all((hw ?? []).map(async (h: any) => {
-        let file: string | null = null
-        if (h.attachment_path) { const { data: u } = await db.storage.from('homework-files').createSignedUrl(h.attachment_path, 3600); file = u?.signedUrl ?? null }
-        return { id: h.id, title: h.title, details: h.details, kind: h.kind, due: h.due_date, subject: h.subjects?.name ?? '', file, fileName: h.attachment_name, fileType: h.attachment_type }
+        // كل المرفقات: الملفات بروابط مؤقتة (ساعتان)، والروابط كما هي
+        // deno-lint-ignore no-explicit-any
+        const raw: any[] = [...(h.attachment_path ? [{ type: 'file', path: h.attachment_path, name: h.attachment_name ?? 'مرفق', mime: h.attachment_type ?? '' }] : []), ...(Array.isArray(h.attachments) ? h.attachments : [])]
+        const atts = await Promise.all(raw.slice(0, 10).map(async (a) => {
+          if (a.type === 'link') return { type: 'link', name: String(a.name ?? 'رابط'), url: String(a.url ?? '') }
+          const { data: u } = await db.storage.from('homework-files').createSignedUrl(String(a.path), 7200)
+          return { type: 'file', name: String(a.name ?? 'مرفق'), mime: String(a.mime ?? ''), url: u?.signedUrl ?? '' }
+        }))
+        const f0 = atts.find((a) => a.type === 'file')
+        return { id: h.id, title: h.title, details: h.details, kind: h.kind, due: h.due_date, subject: h.subjects?.name ?? '', atts: atts.filter((a) => a.url), file: f0?.url ?? null, fileName: f0?.name ?? null, fileType: f0 && 'mime' in f0 ? f0.mime : null }
       }))
       return json({ on: true, list })
     }
