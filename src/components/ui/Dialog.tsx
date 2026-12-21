@@ -13,13 +13,16 @@ interface Props {
 /** حوار منبثق داخل الصفحة (لا يُستخدم alert/confirm الخاص بالمتصفح) */
 export function Dialog({ open, title, onClose, children, footer }: Props) {
   const ref = useRef<HTMLDivElement>(null)
+  // onClose بتتغيّر مع كل كتابة؛ نحفظها بمرجع حتى لا يرجع التركيز للنافذة ويضيع من الحقل بعد كل حرف
+  const closeRef = useRef(onClose)
+  closeRef.current = onClose
   useEffect(() => {
     if (!open) return
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && closeRef.current()
     document.addEventListener('keydown', onKey)
     ref.current?.focus()
     return () => document.removeEventListener('keydown', onKey)
-  }, [open, onClose])
+  }, [open])
   if (!open) return null
   return (
     <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>

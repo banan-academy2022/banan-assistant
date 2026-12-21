@@ -170,6 +170,9 @@ function Workspace({ d, classId, subjectId, manager, reload }: { d: MgData; clas
   const [open, setOpen] = useState<Material | null>(null)
   const [del, setDel] = useState<Material | null>(null)
   useEffect(() => { if (grade != null) materialsApi.list(grade, subjectId).then(setHistory).catch(() => {}) }, [grade, subjectId])
+  const [lnames, setLnames] = useState<Record<number, string>>({})
+  const lkey = history.map((m) => m.id).join(',')
+  useEffect(() => { materialsApi.lessonNames(history).then(setLnames).catch(() => {}) }, [lkey]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const tabs: { id: 'make' | 'import' | 'saved' | 'books'; label: string; count?: number }[] = [
     { id: 'make', label: 'إنشاء مادة' }, { id: 'import', label: 'استيراد من Claude' }, { id: 'saved', label: 'المواد المحفوظة', count: history.length },
@@ -194,8 +197,8 @@ function Workspace({ d, classId, subjectId, manager, reload }: { d: MgData; clas
       {tab === 'saved' && (!history.length ? <EmptyState icon={FileText} title="لا توجد مواد محفوظة بعد" text="كل مادة تُنشأ لهذه المادة تظهر هنا لكِ ولزميلاتك." /> : (
         <Panel title={`مواد ${cls.name} — ${sub.name}`}>
           {history.map((m) => (
-            <Row key={m.id} title={m.title} onClick={() => setOpen(m)}
-              sub={`${nameOf(d.staff, m.createdBy)} · ${formatLongDate(new Date(m.createdAt))}${m.pageFrom ? ` · ص ${num(m.pageFrom)}–${num(m.pageTo ?? m.pageFrom)}` : ''}`}
+            <Row key={m.id} title={lnames[m.id] ? `${lnames[m.id]}${m.content?.part ? ` (الجزء ${num(Number(m.content.part))})` : ''}` : m.title} onClick={() => setOpen(m)}
+              sub={`${lnames[m.id] ? `${m.title} · ` : ''}${nameOf(d.staff, m.createdBy)} · ${formatLongDate(new Date(m.createdAt))}${m.pageFrom ? ` · ص ${num(m.pageFrom)}–${num(m.pageTo ?? m.pageFrom)}` : ''}`}
               trailing={<>
                 <StatusBadge tone="info">{itemOf(m.content)?.title ?? KIND_LABEL[m.kind]}</StatusBadge>
                 {(m.createdBy === user?.id || manager) && (
