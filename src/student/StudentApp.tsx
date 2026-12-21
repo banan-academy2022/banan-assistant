@@ -202,13 +202,16 @@ function HwAttView({ a }: { a: HwAtt }) {
   const [play, setPlay] = useState(false)
   const emb = a.type === 'link' ? hwEmbed(a.url) : null
   const audio = a.type === 'file' && (a.mime ?? '').startsWith('audio/')
+  const video = a.type === 'file' && (a.mime ?? '').startsWith('video/')
   const ic = emb ? '🎬' : audio ? '🎧' : a.type === 'link' ? '🔗' : (a.mime ?? '').startsWith('image/') ? '🖼️' : '📄'
   return (
     <div className="sp-hwatt">
-      {emb ? <button type="button" className="sp-hwfile" onClick={() => setPlay(!play)}>{ic} {play ? 'إخفاء' : 'شاهد'}: {a.name}</button>
+      {video ? <span className="sp-hwfile">🎬 {a.name}</span>
+        : emb ? <button type="button" className="sp-hwfile" onClick={() => setPlay(!play)}>{ic} {play ? 'إخفاء' : 'شاهد'}: {a.name}</button>
         : audio ? <span className="sp-hwfile">{ic} {a.name}</span>
         : <a className="sp-hwfile" href={a.url} target="_blank" rel="noreferrer">{ic} {a.name}</a>}
       {audio && <audio controls preload="none" src={a.url} controlsList="nodownload" />}
+      {video && <video className="sp-hwv" controls preload="metadata" playsInline controlsList="nodownload" src={a.url} />}
       {emb && play && <div className="sp-hwvid"><iframe src={emb} title={a.name} allow="autoplay; encrypted-media; picture-in-picture" allowFullScreen /></div>}
     </div>
   )
