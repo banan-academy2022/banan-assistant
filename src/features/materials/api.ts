@@ -151,22 +151,24 @@ async function pagesFor(textbookId: number, fromPrinted: number, toPrinted: numb
 
 export interface BankStatus { cap: number; tonight: number; night: string | null; pausedUntil: string | null; lastRun: string | null; lastMsg: string | null; pending: number; done: number; failed: number; usageToday: number; failToday: number; quotaToday: number; usageMonth: number }
 export const materialsApi = {
-  /** اسم الدرس لكل مادة محفوظة: من الدرس المختار، أو من الدروس التي تقع فيها صفحاتها */
-  async lessonNames(ms: { id: number; lessonId: number | null; textbookId: number | null; pageFrom: number | null; pageTo: number | null }[]): Promise<Record<number, string>> {
+  /** درس كل مادة محفوظة (للتجميع في مجلدات): من الدرس المختار، أو من الدروس التي تقع فيها صفحاتها. ord = ترتيب الدرس في الكتاب */
+  async lessonNames(ms: { id: number; lessonId: number | null; textbookId: number | null; pageFrom: number | null; pageTo: number | null }[]): Promise<Record<number, { title: string; ord: number }>> {
     const books = [...new Set(ms.filter((m) => m.textbookId).map((m) => m.textbookId as number))]
     if (!books.length) return {}
     const rows = await q<{ id: number; textbook_id: number; title: string; page_from: number; page_to: number }[]>(sb().from('textbook_lessons').select('id, textbook_id, title, page_from, page_to').in('textbook_id', books))
-    const out: Record<number, string> = {}
+    const bi = (id: number) => books.indexOf(id) * 10000
+    const out: Record<number, { title: string; ord: number }> = {}
     for (const m of ms) {
       const byId = m.lessonId ? rows.find((r) => r.id === m.lessonId) : null
-      if (byId) { out[m.id] = byId.title; continue }
+      if (byId) { out[m.id] = { title: byId.title, ord: bi(byId.textbook_id) + byId.page_from }; continue }
       if (!m.textbookId || !m.pageFrom) continue
       const to = m.pageTo ?? m.pageFrom
       const hit = rows.filter((r) => r.textbook_id === m.textbookId && r.page_from <= to && r.page_to >= m.pageFrom!).sort((x, y) => x.page_from - y.page_from)
-      if (hit.length) out[m.id] = hit.slice(0, 3).map((r) => r.title).join('، ') + (hit.length > 3 ? '…' : '')
+      if (hit.length) out[m.id] = { title: hit.slice(0, 3).map((r) => r.title).join('، ') + (hit.length > 3 ? '…' : ''), ord: bi(m.textbookId) + hit[0].page_from }
     }
     return out
   },
+
 
   async list(gradeLevel: number, subjectId: number): Promise<Material[]> {
     return (await q<unknown[]>(sb().from('generated_materials').select('*').eq('grade_level', gradeLevel).eq('subject_id', subjectId)

@@ -195,10 +195,11 @@ function Workspace({ d, classId, subjectId, manager, reload }: { d: MgData; clas
   const [open, setOpen] = useState<Material | null>(null)
   const [del, setDel] = useState<Material | null>(null)
   useEffect(() => { if (grade != null) materialsApi.list(grade, subjectId).then(setHistory).catch(() => setHistory([])); else setHistory([]) }, [grade, subjectId])
-  const [lnames, setLnames] = useState<Record<number, string>>({})
+  const [lnames, setLnames] = useState<Record<number, { title: string; ord: number }>>({})
+  const [openL, setOpenL] = useState<string | null>(null)
   const lkey = (history ?? []).map((m) => m.id).join(',')
   useEffect(() => { if (history?.length) materialsApi.lessonNames(history).then(setLnames).catch(() => {}) }, [lkey]) // eslint-disable-line react-hooks/exhaustive-deps
-  const created = (m: Material) => { setHistory((h) => [m, ...(h ?? [])]); setMode('home'); setFlt('all'); setOpen(m) }
+  const created = (m: Material) => { setHistory((h) => [m, ...(h ?? [])]); setMode('home'); setFlt('all'); setOpenL(null); setOpen(m) }
   const list = history ?? []
   const shown = list.filter((m) => MAT_FILTERS.find((f) => f.id === flt)!.test(m))
   const noGrade = <Notice tone="warn">لم يُحدَّد مستوى هذا الصف في إعدادات نظام بنان، فلا يمكن ربطه بالكتب.</Notice>
@@ -237,17 +238,38 @@ function Workspace({ d, classId, subjectId, manager, reload }: { d: MgData; clas
                     <button key={f.id} type="button" className={`chip-btn${flt === f.id ? ' on' : ''}`} onClick={() => setFlt(f.id)}>{f.label} ({num(n)})</button>
                   ))}
                 </div>
-                {shown.map((m) => (
-                  <Row key={m.id} title={lnames[m.id] ? `${lnames[m.id]}${m.content?.part ? ` (الجزء ${num(Number(m.content.part))})` : ''}` : m.title} onClick={() => setOpen(m)}
-                    sub={`${lnames[m.id] ? `${m.title} · ` : ''}${nameOf(d.staff, m.createdBy)} · ${formatLongDate(new Date(m.createdAt))}${m.pageFrom ? ` · ص ${num(m.pageFrom)}–${num(m.pageTo ?? m.pageFrom)}` : ''}`}
-                    trailing={<>
-                      <StatusBadge tone="info">{itemOf(m.content)?.title ?? KIND_LABEL[m.kind]}</StatusBadge>
-                      {(m.createdBy === user?.id || manager) && (
-                        <span role="button" tabIndex={0} aria-label="حذف" className="icon-btn" onClick={(e) => { e.stopPropagation(); setDel(m) }}
-                          onKeyDown={(e) => { if (e.key === 'Enter') { e.stopPropagation(); setDel(m) } }}><Trash2 size={17} /></span>
-                      )}
-                    </>} />
-                ))}
+                {(() => {
+                  // مجلد لكل درس (بترتيب الكتاب)، وبداخله أوراق العمل والكويزات وغيرها؛ وما لا درس له في «مواد عامة»
+                  const groups = new Map<string, { ord: number; items: Material[] }>()
+                  for (const m of shown) {
+                    const l = lnames[m.id], k = l?.title ?? 'مواد عامة'
+                    const g = groups.get(k) ?? { ord: l ? l.ord : 1e9, items: [] }
+                    g.items.push(m); groups.set(k, g)
+                  }
+                  const gs = [...groups.entries()].sort((x, y) => x[1].ord - y[1].ord)
+                  const kindOf = (m: Material) => itemOf(m.content)?.title ?? KIND_LABEL[m.kind]
+                  return gs.map(([k, g]) => {
+                    const isOpen = openL === k || gs.length === 1
+                    const counts = [...new Set(g.items.map(kindOf))].map((t) => `${t} ${num(g.items.filter((m) => kindOf(m) === t).length)}`)
+                    return (
+                      <div key={k} className={`mg-fold${isOpen ? ' open' : ''}`}>
+                        <button type="button" className="mg-fold-h" onClick={() => setOpenL(isOpen ? null : k)} aria-expanded={isOpen}>
+                          <span className="mg-fold-ic">{isOpen ? '📂' : '📁'}</span>
+                          <span className="mg-fold-t"><b>{k}</b><small>{counts.join(' · ')}</small></span>
+                          <span className="mg-fold-n">{num(g.items.length)}</span>
+                        </button>
+                        {isOpen && g.items.map((m) => (
+                          <Row key={m.id} title={`${kindOf(m)}${m.content?.part ? ` (الجزء ${num(Number(m.content.part))})` : ''}`} onClick={() => setOpen(m)}
+                            sub={`${m.title} · ${nameOf(d.staff, m.createdBy)} · ${formatLongDate(new Date(m.createdAt))}${m.pageFrom ? ` · ص ${num(m.pageFrom)}–${num(m.pageTo ?? m.pageFrom)}` : ''}`}
+                            trailing={(m.createdBy === user?.id || manager) ? (
+                              <span role="button" tabIndex={0} aria-label="حذف" className="icon-btn" onClick={(e) => { e.stopPropagation(); setDel(m) }}
+                                onKeyDown={(e) => { if (e.key === 'Enter') { e.stopPropagation(); setDel(m) } }}><Trash2 size={17} /></span>
+                            ) : undefined} />
+                        ))}
+                      </div>
+                    )
+                  })
+                })()}
               </>
             )}
           </Panel>
