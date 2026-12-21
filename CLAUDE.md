@@ -1,0 +1,65 @@
+# دليل التسليم — نظام أكاديمية بنان الإبداعية
+
+> هذا المستودع (banan-assistant) هو تطبيق الطاقم وصفحة الطلاب ودوال Supabase. الدليل نفسه موجود في banan-academy-.
+
+هذا الملف يقرؤه Claude تلقائيًا عند فتح المستودع. فيه كل ما يلزم لمتابعة العمل من أي حساب Claude.
+لا أسرار في هذا الملف (لا كلمات سر ولا مفاتيح): كلها محفوظة في Supabase وGitHub Secrets.
+
+## صاحب المشروع وطريقة العمل
+- ماجد جمعة، مدير «أكاديمية بنان الإبداعية» (اكتب الاسم هكذا دائمًا، لا «بنان للابتكار»).
+- خاطبه بالمذكّر وباللهجة الفلسطينية في المحادثة. نصوص التطبيق والمراسلات الرسمية بالعربية الفصحى.
+- ليس مبرمجًا: خطوات واضحة حرفية، ردود قصيرة عملية. يعمل من آيفون ولابتوب ويندوز.
+- إذا سأل «شو رأيك» أعطِ رأيًا ولا تنفّذ قبل موافقته.
+- واجهات خضراء هادئة من هوية الشعار، بطاقات ولوحات تحكم لا قوائم جافة. لا ألوان حمراء صاخبة.
+
+## قواعد لا تُكسر
+- لا تكتب ولا تطلب كلمات سر أو مفاتيح في المحادثة؛ ماجد يدخلها بنفسه في لوحات Supabase/GitHub.
+- لا شراء ولا دفع دون عرض سعر وموافقة صريحة كل مرة. لا حذف نهائي دون تأكيد.
+- لا أسماء طلاب ترسل للذكاء الاصطناعي (Gemini). ملفات/صور/فيديوهات الطلاب خاصة.
+- لا علامات رقمية تظهر للطالب. زيارات الصفوف وتقييم المعلمات للإدارة فقط.
+- «ما تحذف اشي من الصفحات بس بدنا نعدل». المراقبون لا يُعيَّنون تلقائيًا. ساعات الدوام تعدّلها الإدارة وأمل فقط.
+- كلمة سر شروق تبقى كما هي. حساب ماجد في Supabase يبقى Owner.
+
+## المستودعات (حساب GitHub: banan-academy2022)
+| المستودع | المحتوى | النشر |
+|---|---|---|
+| `banan-academy-` (خاص) | مصدر النظام الرئيسي (React 19 + Vite + TS) — هذا المستودع | يُبنى ثم يُنسخ إلى `banan-academy` |
+| `banan-academy` (عام) | ملفات النظام المبنية + `wa-bot/` (بوت واتساب) + `CNAME` | GitHub Pages ← https://banan-academy.com |
+| `banan-assistant` | تطبيق الطاقم + صفحة الطلاب `students.html` + دوال Supabase في `supabase/functions` | يُنشر تلقائيًا عند الدفع إلى main ← https://students.banan-academy.com |
+
+### النشر للنظام الرئيسي
+```
+cd banan-academy- && npm run build:live && git add -A && git commit -m "…" && git push origin HEAD:main
+cd ../banan-academy && git pull && cp ../banan-academy-/dist/index.html index.html && cp index.html 404.html \
+  && cp ../banan-academy-/dist/*.png . && cp ../banan-academy-/dist/fonts/* fonts/ && cp ../banan-academy-/dist/kiosk/* kiosk/ \
+  && git add -A && git commit -m "تحديث: …" && git push origin HEAD:main
+```
+فحص الأنواع: `npx tsc -p tsconfig.app.json --noEmit` (و`tsc -b` في banan-assistant).
+ملاحظة: مكوّنات المولّد (`src/features/materials`, `src/features/students`) موجودة في المستودعين؛ أي تعديل يُطبَّق على الاثنين.
+
+## Supabase
+- المشروع `ftplbjqgbqoqajiovwbz`، المنظمة «Banan». الخطة مجانية (تخزين الملفات قرب ٧٩٠ م.ب من ١ غ.ب).
+- الوصول من Claude: وصّل «Supabase» كـ Connector بحساب ماجد، أو استعمل Supabase CLI.
+- الدوال (Edge Functions) مصدرها في `banan-assistant/supabase/functions` (ونسخ في `banan-academy-/supabase/functions`):
+  exam-ai, materials-ai (verify_jwt=false، بنك الأسئلة الليلي بمفتاح x-bank-key)، student-api، lit، mental-math، spelling،
+  students-admin، attendance (false)، wa-send (false)، backup-export (false، مفتاح backup_key)، hw-cleanup (false، مفتاح hw_cleanup_key).
+- المفاتيح الداخلية في جدول `app_secrets(key, value)` وأسرار الدوال (GEMINI_API_KEY…) في لوحة Supabase.
+- مهام pg_cron: bank-nightly (كل ٣ دقائق)، bank-unpause، bank-unpause-quota، hw-video-cleanup (حذف فيديوهات الواجبات بعد موعد التسليم).
+- إدخال العلامات يدويًا: `set_config('banan.sync','1',true)` ثم assessment ثم marks ثم `status='sent'`.
+
+## النسخ الاحتياطي
+- GitHub Action `backup.yml` هنا: pg_dump كل ليلة، يُحفظ ٩٠ يومًا (يحتاج Secret `SUPABASE_DB_URL`). التفاصيل في BACKUP.md.
+- Google Apps Script على حساب الأكاديمية يسحب `backup-export` يوميًا ٤:٠٠ إلى مجلد «نسخ بنان الاحتياطية» في Drive (٦٠ يومًا).
+
+## الدومين
+- banan-academy.com من Namecheap (حساب ماجد). DNS: سجلات A لـ GitHub Pages، وCNAME لـ www وstudents ← banan-academy2022.github.io.
+
+## واتساب
+- بوت Baileys على جوال أندرويد (Termux) يسحب من `wa_outbox` عبر دوال wa_device_*. الملفات في `banan-academy/wa-bot/`.
+- `wa_settings.mode` = phone. الإرسال معطّل حتى تثبيت الجوال وموافقة الرمز من صفحة واتساب في النظام.
+
+## أهم المسارات في الكود
+- المولّد: `src/features/materials/MaterialsPage.tsx` (صفحة المادة: مادة جديدة بثلاث طرق + «موادي» مجلد لكل درس).
+- الخطط: `src/pages/plans/PlansPages.tsx` — الجدول: `src/pages/timetable/TimetablePages.tsx` و`src/features/timetable/solver.ts`.
+- الواجبات: `src/pages/homework/HomeworkPages.tsx` (مرفقات متعددة، فيديو يُحذف بعد التسليم).
+- الأدوار والصلاحيات: `src/config/roles.ts`، الأقسام: `src/config/modules.ts`.
