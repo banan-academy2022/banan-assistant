@@ -11,6 +11,7 @@ import { accountsApi } from '../students/api'
 import type { Credential } from '../students/api'
 import { useTracks } from '../core/tracks'
 import { Tx } from './item'
+import { CoursePlan } from './CoursePlan'
 import { TrackPlan, trackClasses } from './TrackPlan'
 import type { PlanTrack } from './TrackPlan'
 
@@ -149,11 +150,23 @@ function DemoTeacher({ staff, teaching, busy, act, big }: { staff: { id: string;
     {t ? <div className="ps-row"><button type="button" className="btn btn-primary" disabled={busy} onClick={() => act(() => link(t.id), 'رُبطت بالصف التجريبي')}>اربطها بالصف التجريبي</button></div>
       : <><p>تعلّم كل مواد السابع التجريبي وحده، ولا ترى طلابًا حقيقيين. اسم الدخول: <b dir="ltr">demo.teacher</b></p><div className="ps-row"><label>كلمة سر مؤقتة (٨ خانات على الأقل)<input className="input" dir="ltr" autoComplete="off" maxLength={40} value={v} onChange={(e) => setV(e.target.value)} /></label><button type="button" className="btn btn-primary" disabled={busy || v.trim().length < 8} onClick={() => act(async () => { await link(await accounts.create({ username: 'demo.teacher', fullName: 'المعلمة التجريبية', role: 'teacher', tempPassword: v.trim() })); setV('') }, 'جهز حساب المعلمة ورُبط بالصف التجريبي')}>أنشئ حساب المعلمة</button></div><small className="muted">عند أول دخول يطلب النظام تغيير كلمة السر.</small></>}</section>
 }
+/** الوقت المتوقع وسقف المهام اليومي: مخفي حتى تتفق الإدارة على قواعده */
+const LOAD_ON: boolean = false
+interface Cap { class_id: number; minutes: number; max_tasks: number | null }
+const minsT = (n: number) => `${num(n)} ${n >= 3 && n <= 10 ? 'دقائق' : 'دقيقة'}`
+/** ⏱️ سقف اليوم لكل صف: وقت متوقع، وحد اختياري لعدد المهام */
+function Load({ classes, caps, busy, set }: { classes: { id: number; name: string }[]; caps: Cap[]; busy: boolean; set: (cls: number, minutes: number | null, max: number | null) => void }) {
+  if (!classes.length) return null
+  return <section className="ps-st"><h3>سقف المهام اليومي لكل صف</h3><p className="muted">تنزل المهارة اليومية أولًا، ثم الدروس ما دام الوقت يتسع. وما زاد ينتظر يومًا أخف ولا يراه الطالب.</p>
+    {classes.map((c) => { const k = caps.find((y) => y.class_id === c.id); return <div key={c.id} className="ps-row"><b style={{ minWidth: 130 }}>{c.name}</b>
+      <label>الوقت<select className="input" disabled={busy} value={k?.minutes ?? ''} onChange={(e) => set(c.id, e.target.value ? +e.target.value : null, k?.max_tasks ?? null)}><option value="">بلا سقف</option>{[30, 35, 40, 45, 50, 60, 75, 90].map((n) => <option key={n} value={n}>{minsT(n)}</option>)}</select></label>
+      <label>عدد المهام<select className="input" disabled={busy || !k} value={k?.max_tasks ?? ''} onChange={(e) => set(c.id, k!.minutes, e.target.value ? +e.target.value : null)}><option value="">حسب الوقت فقط</option>{[2, 3, 4, 5, 6].map((n) => <option key={n} value={n}>{num(n)} على الأكثر</option>)}</select></label></div> })}</section>
+}
 export function PilotBoard({ onAloud }: { onAloud: () => void }) {
   const toast = useToast()
   const { data: d, reload: reloadD } = useLoader(loadAcademic)
   const [day, setDay] = useState(today()), [busy, setBusy] = useState(false), [err, setErr] = useState('')
-  const [x, setX] = useState<{ ps: PStudent[]; tasks: PTask[]; tiers: Tier[]; levels: LevelRow[]; issues: Issue[]; units: Unit[]; stations: Station[]; open: { class_id: number; station_id: number; levels: string[] }[]; accs: Record<number, { username: string; lastLogin: string | null }>; other: Other[]; errs: ErrRow[]; bad: Bad[] } | null>(null)
+  const [x, setX] = useState<{ ps: PStudent[]; tasks: PTask[]; tiers: Tier[]; levels: LevelRow[]; issues: Issue[]; units: Unit[]; stations: Station[]; open: { class_id: number; station_id: number; levels: string[] }[]; accs: Record<number, { username: string; lastLogin: string | null }>; other: Other[]; errs: ErrRow[]; bad: Bad[]; loads: { student_id: number; mins: number; n: number; later: number }[]; caps: Cap[] } | null>(null)
   const [creds, setCreds] = useState<Credential[] | null>(null)
   const load = useCallback(async (quiet = false) => {
     try {
@@ -168,7 +181,7 @@ export function PilotBoard({ onAloud }: { onAloud: () => void }) {
         q<Station[]>(sb().from('path_stations').select('id, unit_id, title, sort, aloud').order('sort')),
         q<Any[]>(sb().from('path_class').select('class_id, station_id, levels')), accountsApi.list(),
       ])
-      setX({ ps, tasks, tiers, levels: await q<LevelRow[]>(sb().from('pilot_levels').select('*').in('student_id', ids).order('id', { ascending: false }).limit(200)), issues, units, stations, open, accs: Object.fromEntries(accs.map((a) => [a.studentId, a])), other: await fromTeachers(ids), errs: await loadErrors(ids), bad: await q<Bad[]>(sb().rpc('path_bad_items')) })
+      setX({ ps, tasks, tiers, levels: await q<LevelRow[]>(sb().from('pilot_levels').select('*').in('student_id', ids).order('id', { ascending: false }).limit(200)), issues, units, stations, open, accs: Object.fromEntries(accs.map((a) => [a.studentId, a])), other: await fromTeachers(ids), errs: await loadErrors(ids), bad: await q<Bad[]>(sb().rpc('path_bad_items')), loads: await q<Any[]>(sb().rpc('load_view', { p_students: ids })), caps: await q<Cap[]>(sb().from('class_load').select('class_id, minutes, max_tasks')) })
     } catch (e) { if (!quiet) setErr((e as Error).message) }
   }, [])
   useEffect(() => { load() }, [load])
@@ -197,10 +210,12 @@ export function PilotBoard({ onAloud }: { onAloud: () => void }) {
       <div className="pi-day"><button type="button" className="btn btn-ghost btn-sm" onClick={() => setDay(addDays(day, -1))}>اليوم السابق</button><b>{day === today() ? 'اليوم، ' : ''}{dateAr(day)}</b><button type="button" className="btn btn-ghost btn-sm" onClick={() => setDay(addDays(day, 1))}>اليوم التالي</button>{day !== today() && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setDay(today())}>عد إلى اليوم</button>}</div>
       <Summary day={day} tasks={dayT.filter((t) => t.kind !== 'homework' || t.done_at || t.day <= today())} ps={x.ps} levels={x.levels} errs={x.errs} issues={x.issues} nameOf={(i) => stud(i)?.fullName ?? ''} subjU={subjU} />
 
+      {LOAD_ON && <Load classes={d.classes.filter((c) => x.ps.some((p) => stud(p.student_id)?.classId === c.id))} caps={x.caps} busy={busy} set={(c, m, n) => act(() => q(sb().rpc('load_set', { p_class: c, p_minutes: m, p_max: n })), 'حُفظ سقف اليوم')} />}
       {x.ps.length === 0 && <EmptyState title="لا طلاب في التجربة" text="أضف طالبًا من أسفل الصفحة." />}
       <div className="pi-grid">{x.ps.map((p) => { const s = stud(p.student_id), a = x.accs[p.student_id], tiers = x.tiers.filter((r) => r.student_id === p.student_id), log = x.levels.filter((r) => r.student_id === p.student_id && r.prev), ts = dayT.filter((t) => t.student_id === p.student_id); return (
         <section key={p.student_id} className="ps-st pi-card"><div className="ps-sth"><div className="ps-who"><b>{s?.fullName}</b><small className="muted">{a ? a.lastLogin ? `آخر دخول ${dateAr(localDay(a.lastLogin))}` : 'لم يدخل بعد' : 'بلا حساب دخول'}</small></div></div>
           <div className="pi-tiers">{tiers.map((r) => <span key={r.unit_id ?? 0} className={'pi-tier ' + (r.rounds || p.tier ? r.tier : '')} title={GOAL[r.tier]}>{subjU(r.unit_id)}: {r.rounds || p.tier ? TIER[r.tier] : 'لم يُحدد بعد'}</span>)}</div>
+          {LOAD_ON && day === today() && (() => { const l = x.loads.find((r) => r.student_id === p.student_id), c = x.caps.find((r) => r.class_id === s?.classId); return l && l.n > 0 ? <p style={{ margin: 0 }}><b>المتوقع اليوم: {minsT(l.mins)}</b>{c ? ` من ${minsT(c.minutes)}` : ''}{l.later > 0 ? `، و${l.later === 1 ? 'مهمة واحدة تنتظر' : l.later === 2 ? 'مهمتان تنتظران' : `${num(l.later)} ${l.later < 11 ? 'مهام' : 'مهمة'} تنتظر`} يومًا أخف` : ''}</p> : null })()}
           {ts.map((t) => <TaskRow key={t.id} t={t} name={nameT(t)} subj={subjT(t)} busy={busy} onAloud={onAloud} drop={() => act(() => q(sb().from('pilot_tasks').update({ active: false }).eq('id', t.id)), 'أُلغيت المهمة')} />)}
           {!ts.length && <p className="muted">لا مهمة من المسار في هذا اليوم.</p>}
           {x.other.filter((o) => o.student === p.student_id && o.from <= day && o.to >= day && (!o.done || localDay(o.done) >= day)).map((o) => <div key={o.id} className={'pi-task' + (o.done && localDay(o.done) === day ? ' done' : o.to < today() ? ' miss' : '')}><div className="ps-sth"><b dir="auto">{o.title}</b><span className="pi-state">{o.done && localDay(o.done) === day ? 'أُنجزت' : o.to < today() ? 'لم تُنجز' : 'لم تُنجز بعد'}</span></div><small className="muted">من المعلمة · {o.note} · الموعد {dateAr(o.to, false)}</small></div>)}
@@ -299,7 +314,7 @@ export function ReadyPlan({ manager, onExam }: { manager: boolean; onExam: () =>
   const { user } = useAuth()
   const [units, setUnits] = useState<Unit[] | null>(null), [err, setErr] = useState(''), [uid, setUid] = useState(0), [cid, setCid] = useState(0)
   const [rows, setRows] = useState<SeqRow[] | null>(null), [busy, setBusy] = useState(false), [order, setOrder] = useState(false), [undo, setUndo] = useState<{ s: SeqRow; step: Step } | null>(null)
-  const tracks = useTracks(), [tr, setTr] = useState<PlanTrack | null>(null)
+  const tracks = useTracks(), [tr, setTr] = useState<PlanTrack | 'course' | null>(null)
   const [prog, setProg] = useState<Record<number, string>>({}) // أين وصل الصف في كل مادة
   useEffect(() => { q<Unit[]>(sb().from('path_units').select('id, title, subject_id, grade_level, sort').order('sort')).then((u) => { setUnits(u); setUid(u[0]?.id ?? 0) }).catch((e) => setErr(e.message)) }, [])
   const u = units?.find((y) => y.id === uid)
@@ -316,8 +331,10 @@ export function ReadyPlan({ manager, onExam }: { manager: boolean; onExam: () =>
   if (err) return <Notice tone="warn">{err}</Notice>
   if (!units || !d) return <LoadingState rows={4} />
   const general = ([['mental', '🧠 الحساب الذهني'], ['write', '✍️ التعبير المتدرّج'], ['lit', '🏆 لغتي المتقدّمة']] as const).filter(([k]) => manager || trackClasses(k, d, false, user?.id, k !== 'write' && !!tracks?.has(k)).length > 0)
+  const g7 = manager || (general.some(([k]) => k === 'write' || k === 'mental') && d.classes.some((c) => c.gradeLevel === 7 && d.teaching.some((t) => t.teacherId === user?.id && t.classId === c.id && !t.endDate)))
   const at = tr ?? (!u ? general[0]?.[0] : null)
-  const heads = <div className="chips">{units.map((y) => <button key={y.id} type="button" className="mg-cat" aria-selected={!at && y.id === uid} onClick={() => { setTr(null); setUid(y.id) }}>{d.subjects.find((s) => s.id === y.subject_id)?.name}: {y.title}{u && prog[y.id] && y.grade_level === u.grade_level ? ` (${prog[y.id]})` : ''}</button>)}{general.map(([k, n]) => <button key={k} type="button" className="mg-cat" aria-selected={at === k} onClick={() => setTr(k)}>{n}</button>)}</div>
+  const heads = <div className="chips">{units.map((y) => <button key={y.id} type="button" className="mg-cat" aria-selected={!at && y.id === uid} onClick={() => { setTr(null); setUid(y.id) }}>{d.subjects.find((s) => s.id === y.subject_id)?.name}: {y.title}{u && prog[y.id] && y.grade_level === u.grade_level ? ` (${prog[y.id]})` : ''}</button>)}{g7 && <button type="button" className="mg-cat" aria-selected={at === 'course'} onClick={() => setTr('course')}>📅 جدول المهارات</button>}{general.map(([k, n]) => <button key={k} type="button" className="mg-cat" aria-selected={at === k} onClick={() => setTr(k)}>{n}</button>)}</div>
+  if (at === 'course') return <div className="ps">{heads}<CoursePlan d={d} manager={manager} me={user?.id} /></div>
   if (at) return <div className="ps">{heads}<TrackPlan key={at} track={at} d={d} manager={manager} access={at !== 'write' && !!tracks?.has(at)} /></div>
   if (!u) return <EmptyState title="لا توجد وحدات جاهزة لموادك بعد" />
   const act = async (f: () => PromiseLike<{ data: unknown; error: { message: string } | null }>, ok: string) => { setBusy(true); try { await q(f()); toast.ok(ok); await load() } catch (e) { toast.fail(e) } finally { setBusy(false) } }

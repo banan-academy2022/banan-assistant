@@ -150,12 +150,12 @@ function Home() {
             )}
             <section>
               <h2>📋 مهام اليوم</h2>
-              {paths.pilot && <PilotDay left={paths.pilot.tasks.length + paths.tasks.length + todo.filter((i) => i.state === 'open').length + (hw?.list.filter((h) => !h.done).length ?? 0) + recs.filter((r) => !r.reviewed && !r.sent).length} done={paths.pilot.done.length + (hw?.list.filter((h) => h.done).length ?? 0)} />}
+              {paths.pilot && <PilotDay mins={0 /* الوقت المتوقع مخفي حتى تتفق الإدارة على قواعده */} left={paths.pilot.tasks.length + paths.tasks.length + todo.filter((i) => i.state === 'open').length + (hw?.list.filter((h) => !h.done).length ?? 0) + recs.filter((r) => !r.reviewed && !r.sent).length} done={paths.pilot.done.length + (hw?.list.filter((h) => h.done).length ?? 0)} />}
               {paths.pilot?.ask.map((t) => <PilotAsk key={t.id} t={t} name={pilotName(t, paths)} onDone={loadPaths} />)}
               {paths.pilot?.tasks.map((t, n) => t.kind === 'homework' ? <TickRow key={`t${t.id}`} title={t.title!} sub={`واجب · ${t.late ? 'فات موعده، أنجزه الآن' : 'للإنجاز اليوم'}`} on={false} go={() => pathsCall({ action: 'pilot_tick', id: t.id }).then(loadPaths)} /> : (
                 <button key={`t${t.id}`} type="button" className={'sp-task' + (n === 0 ? ' sp-now' : '')} onClick={() => { SND.tap(); if (t.kind === 'mental') setMm(t.step || true); else if (t.kind === 'lit') setLit(t.step || true); else if (t.kind === 'write') setWr(t.step || true); else if (t.kind === 'spelling') setSp(true); else setPathU({ unit: t.unit!, station: t.station!, level: t.level! }) }}>
                   <span className="sp-ic">{t.level === 'champ' ? '🏆' : t.kind === 'mental' ? '🧠' : t.kind === 'path' ? '🧭' : t.kind === 'write' ? '✍️' : '📖'}</span>
-                  <span className="sp-tx">{n === 0 && <em>المطلوب منك الآن</em>}<b>{pilotName(t, paths)}</b><small>{t.kind === 'path' ? paths.units.find((x) => x.id === t.unit)?.subject : 'جولة واحدة'} · {t.late ? 'فات موعدها، أنجزها الآن' : 'للإنجاز اليوم'}</small>{n === 0 && t.kind === 'path' && t.level !== 'champ' && <Steps at={stepOf(t.level!)} />}</span>
+                  <span className="sp-tx">{n === 0 && <em>المطلوب منك الآن</em>}<b>{pilotName(t, paths)}</b><small>{t.kind === 'path' ? paths.units.find((x) => x.id === t.unit)?.subject : t.kind === 'write' ? 'تعبير' : 'مهارة اليوم'} · {t.late ? 'فات موعدها، أنجزها الآن' : 'للإنجاز اليوم'}</small>{n === 0 && t.kind === 'path' && t.level !== 'champ' && <Steps at={stepOf(t.level!)} />}</span>
                   <span className="sp-go">ابدأ</span>
                 </button>
               ))}
@@ -234,7 +234,8 @@ function Home() {
 const pilotName = (t: PilotTask, p: PList) => t.kind === 'homework' ? t.title ?? '' : t.kind === 'mental' ? `الحساب الذهني${t.step ? `: ${t.step === '10' ? 'رحلة الضرب والقسمة' : stageOf(+t.step).title}` : ''}` : t.kind === 'write' ? `التعبير المتدرّج${t.step ? `: المحطة ${N(+t.step)}` : ''}` : t.kind === 'lit' ? `لغتي المتقدّمة${t.step ? `: ${LSEC_INFO[t.step[0] as LSec].title}` : ''}` : t.kind === 'spelling' ? 'القراءة والإملاء' : `${stepName(t.level!)}: ${p.units.find((u) => u.id === t.unit)?.stations.find((s) => s.id === t.station)?.title ?? ''}`
 /** خطوات الدرس الثلاث، والحالية مميّزة */
 const Steps = ({ at }: { at: number }) => <span className="sp-steps">{['افهم', 'تدرّب', 'أثبت'].map((n, i) => <i key={n} className={i < at ? 'd' : i === at ? 'n' : ''}>{n}{i < at ? ' ✓' : ''}</i>)}</span>
-const PilotDay = ({ left, done }: { left: number; done: number }) => <div className="sp-day"><b>{!left ? (done ? 'أنهيت كل مهام اليوم' : 'لا مهام عليك الآن') : `بقي عليك ${N(left)} اليوم`}</b><span>أنجزت {N(done)} من {N(left + done)}</span><i><u style={{ width: `${left + done ? (done / (left + done)) * 100 : 0}%` }} /></i></div>
+const minsT = (n: number) => `${N(n)} ${n >= 3 && n <= 10 ? 'دقائق' : 'دقيقة'}`
+const PilotDay = ({ left, done, mins }: { left: number; done: number; mins: number }) => <div className="sp-day"><b>{!left ? (done ? 'أنهيت كل مهام اليوم' : 'لا مهام عليك الآن') : `بقي عليك ${N(left)} اليوم`}</b>{mins > 0 && <span>الوقت المتوقع نحو {minsT(mins)}</span>}<span>أنجزت {N(done)} من {N(left + done)}</span><i><u style={{ width: `${left + done ? (done / (left + done)) * 100 : 0}%` }} /></i></div>
 /** بند يشطبه الطالب بنفسه، ويمكنه التراجع */
 function TickRow({ title, sub, on, go }: { title: string; sub: string; on: boolean; go: () => Promise<unknown> }) {
   const [busy, setBusy] = useState(false)
