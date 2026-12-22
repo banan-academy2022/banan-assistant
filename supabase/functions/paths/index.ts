@@ -60,8 +60,14 @@ Deno.serve(async (req) => {
       const mineP = (s: number) => (pr ?? []).find((x) => x.student_id === sid && x.station_id === s)
       const finished = (s: number, l: string) => l === 'learn' ? !!mineP(s)?.learned : l === 'aloud' ? ['sent', 'ok'].includes((al ?? []).find((x) => x.station_id === s)?.status ?? '')
         : l === 'quiz' ? (qz ?? []).some((x) => x.station_id === s && x.status === 'done') : Number(mineP(s)?.stars?.[l] ?? 0) > 0
+      const redo = (s: number, l: string) => l === 'aloud' && (al ?? []).some((x) => x.station_id === s && x.status === 'redo')
       const tasks = (tk ?? []).filter((t) => (!t.student_ids || t.student_ids.includes(sid)) && !finished(t.station_id, t.level) && levelsOf((sts ?? []).find((x) => x.id === t.station_id)!).includes(t.level))
-        .map((t) => ({ id: t.id, station: t.station_id, unit: (sts ?? []).find((x) => x.id === t.station_id)!.unit_id, level: t.level, due: t.due_date, late: t.due_date < day(new Date()) }))
+        .map((t) => ({ id: t.id, station: t.station_id, unit: (sts ?? []).find((x) => x.id === t.station_id)!.unit_id, level: t.level, due: t.due_date, late: t.due_date < day(new Date()), redo: redo(t.station_id, t.level) }))
+      // قراءة أعادتها المعلمة: تظهر في «مهام اليوم» حتى لو لم تكن مهمة
+      for (const a of al ?? []) {
+        const s = (sts ?? []).find((x) => x.id === a.station_id)
+        if (a.status === 'redo' && s && levelsOf(s).includes('aloud') && !tasks.some((t) => t.station === s.id && t.level === 'aloud')) tasks.push({ id: -s.id, station: s.id, unit: s.unit_id, level: 'aloud', due: day(new Date()), late: false, redo: true })
+      }
       // deno-lint-ignore no-explicit-any
       return json({ tasks, units: (us ?? []).map((un: any) => {
         const mine = (all ?? []).filter((s) => s.unit_id === un.id)
@@ -150,7 +156,8 @@ Deno.serve(async (req) => {
       const cl = (pc ?? []).find((x) => x.station_id === s.id)!
       const limit = Number(cl.aloud_extra?.[String(sid)] ?? cl.aloud_secs ?? a.secs)
       const { data: row } = await db.from('path_aloud').select('*').eq('student_id', sid).eq('station_id', s.id).maybeSingle()
-      if (b.action === 'aloud') return json({ title: a.title, text: a.text, limit, tries: row?.tries ?? 0, status: row?.status ?? null, feedback: row?.feedback ?? null })
+      if (b.action === 'aloud') return json({ title: a.title, text: a.text, limit, tries: row?.tries ?? 0, status: row?.status ?? null, feedback: row?.feedback ?? null,
+        words: ['ok', 'redo'].includes(row?.status) ? row.errs ?? [] : [], many: row?.status === 'redo' && row.max_errs != null && (row.errs ?? []).length > row.max_errs })
       if (row?.status === 'ok') throw new UserError('اعتمدت معلمتك قراءتك لهذا النص.')
       if (b.action === 'aloud_try') {
         await db.from('path_aloud').upsert({ student_id: sid, station_id: s.id, tries: (row?.tries ?? 0) + 1 }, { onConflict: 'student_id,station_id' })
@@ -169,7 +176,7 @@ Deno.serve(async (req) => {
       if (b.action === 'aloud_done') {
         const path = String(b.path)
         if (!path.startsWith(`path-${s.id}/${sid}-`)) throw new UserError('تسجيل غير صالح.')
-        const { error } = await db.from('path_aloud').upsert({ student_id: sid, station_id: s.id, tries: Math.max(1, row?.tries ?? 1), path, secs, limit_secs: limit, sent_at: new Date().toISOString(), status: 'sent', reviewed_at: null }, { onConflict: 'student_id,station_id' })
+        const { error } = await db.from('path_aloud').upsert({ student_id: sid, station_id: s.id, tries: Math.max(1, row?.tries ?? 1), path, secs, limit_secs: limit, sent_at: new Date().toISOString(), status: 'sent', reviewed_at: null, errs: null, max_errs: null, feedback: null }, { onConflict: 'student_id,station_id' })
         if (error) throw new UserError('تعذّر حفظ التسجيل، أعد المحاولة.')
         if (row?.path && row.path !== path) await db.storage.from('recordings').remove([row.path]) // نحتفظ بآخر تسجيل فقط
         return json({ ok: true })

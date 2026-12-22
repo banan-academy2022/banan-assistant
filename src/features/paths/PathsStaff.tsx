@@ -1,23 +1,23 @@
 /** 🧭 مسارات بنان — شاشة الطاقم: خريطة الفهم، فتح المحطات، مهام اليوم، القراءة الجهرية، ومراجعة الأسئلة وامتحان الوحدة (للإدارة).
  *  القواعد مطبّقة في قاعدة البيانات: المعلمة ترى مادتها وصفوفها فقط، والاعتماد للإدارة. */
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAuth } from '../../auth/AuthContext'
 import { EmptyState, LoadingState, Notice, Tabs } from '../../components/ui'
 import { num } from '../../lib/dates'
 import { supabase } from '../../lib/supabase'
 import { loadAcademic, today, useLoader, useToast } from '../../pages/admin/shared'
 import { SendToStudents } from '../students/StaffStudents'
-import { CardView, Feedback, ItemView, Passage, Tx } from './item'
+import { CardView, Feedback, ItemView, MarkText, Passage, Tx } from './item'
 import type { Card, PItem, Region } from './item'
 import './paths-staff.css'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Any = any
 interface Unit { id: number; title: string; lang: string; subject_id: number; grade_level: number; exam_material_id: number | null }
-interface Station { id: number; unit_id: number; title: string; page_from: number; page_to: number; sort: number; concepts: string[]; learn: Card[]; learn_ok: boolean; passage: { title: string; text: string } | null; aloud: { title: string; text: string; secs: number } | null }
+interface Station { id: number; unit_id: number; title: string; page_from: number; page_to: number; sort: number; concepts: string[]; learn: Card[]; learn_ok: boolean; passage: { title: string; text: string } | null; aloud: { title: string; text: string; secs: number; errs?: number } | null }
 interface Item { id: number; station_id: number | null; level: string; kind: string; concept: string | null; body: Any; page: number | null; status: 'draft' | 'approved' | 'rejected'; sort: number }
-interface ClassRow { station_id: number; levels: string[]; aloud_secs: number | null; aloud_extra: Record<string, number>; free: boolean }
-interface AloudRow { id: number; student_id: number; station_id: number; tries: number; path: string | null; secs: number | null; limit_secs: number | null; sent_at: string | null; status: string; feedback: string | null }
+interface ClassRow { station_id: number; levels: string[]; aloud_secs: number | null; aloud_extra: Record<string, number>; aloud_errs: number | null; aloud_errs_extra: Record<string, number>; free: boolean }
+interface AloudRow { id: number; student_id: number; station_id: number; tries: number; path: string | null; secs: number | null; limit_secs: number | null; sent_at: string | null; status: string; feedback: string | null; errs: number[] | null; max_errs: number | null }
 interface Task { id: number; station_id: number; level: string; student_ids: number[] | null; due_date: string }
 const LV: [string, string][] = [['learn', 'فهم الفكرة'], ['aloud', 'قراءة جهرية'], ['easy', 'سهل'], ['medium', 'متوسط'], ['hard', 'التحدي'], ['quiz', 'كويز المحطة']]
 const KIND: Record<string, string> = { choice: 'اختيار', tf: 'صح وخطأ', sort: 'تصنيف بالسحب', order: 'ترتيب', place: 'سحب إلى شكل فن', color: 'تلوين شكل فن', match: 'توصيل', short: 'سؤال كتابي' }
@@ -87,7 +87,8 @@ function ClassView({ u, mode, stations, classes, students, manager }: { u: Unit;
 
 /* ================= المتابعة ================= */
 function Follow({ stations, studs, x, reload }: { stations: Station[]; studs: { id: number; fullName: string }[]; x: Any; reload: () => void }) {
-  const [sid, setSid] = useState(() => (stations.find((s) => x.sess.some((y: Any) => y.station_id === s.id)) ?? stations[0]).id)
+  const fresh = (s: number) => x.aloud.filter((a: AloudRow) => a.station_id === s && a.status === 'sent').length // تسجيلات تنتظر التصحيح
+  const [sid, setSid] = useState(() => (stations.find((s) => fresh(s.id)) ?? stations.find((s) => x.sess.some((y: Any) => y.station_id === s.id)) ?? stations[0]).id)
   const st = stations.find((s) => s.id === sid)!
   const conceptOf = new Map<number, { c: string; s: number }>(x.items.map((i: Any) => [i.id, { c: i.concept, s: i.station_id }]))
   // آخر الإجابات لكل فكرة (حتى ٨): الأحدث يعبّر عن الفهم الحالي
@@ -103,29 +104,43 @@ function Follow({ stations, studs, x, reload }: { stations: Station[]; studs: { 
   const stars = (stu: number, s: number) => PLAY.reduce((a, k) => a + Number(x.prog.find((p: Any) => p.student_id === stu && p.station_id === s)?.stars?.[k] ?? 0), 0)
   return (
     <>
-      <div className="chips">{stations.map((s) => <button key={s.id} type="button" className="mg-pick mg-chip" aria-pressed={s.id === sid} onClick={() => setSid(s.id)}>{s.title}</button>)}</div>
+      <div className="chips">{stations.map((s) => <button key={s.id} type="button" className="mg-pick mg-chip" aria-pressed={s.id === sid} onClick={() => setSid(s.id)}>{s.title}{fresh(s.id) > 0 && ` · تسجيلات جديدة: ${num(fresh(s.id))}`}</button>)}</div>
       <section className="ps-say"><b>{!any ? 'لم يتدرّب أحد في هذه المحطة بعد' : low?.who.length ? `اليوم: ٥ دقائق مع ${low.who.join(' و')} على «${low.c}»` : 'لا أحد يحتاج إلى شرح إضافي في هذه المحطة اليوم'}</b></section>
       <div className="ps-scroll"><table className="ps-map"><thead><tr><th>الطالب</th><th>النجوم</th>{st.concepts.map((c) => <th key={c}>{c}</th>)}<th>الكويز</th></tr></thead><tbody>
         {rows.map(({ s, v }) => { const qz = x.sess.find((y: Any) => y.student_id === s.id && y.station_id === sid && y.level === 'quiz'); return (
           <tr key={s.id}><th>{s.fullName}</th><td className="n">{num(stars(s.id, sid))} / {num(9)}</td>{v.map((p, i) => <td key={i} className={p == null ? 'z' : p >= 80 ? 'h' : p >= 60 ? 'm' : 'l'}>{p == null ? '—' : p >= 80 ? 'أتقن' : p >= 60 ? 'قريب' : 'يحتاج شرحًا'}</td>)}<td className="n">{qz ? `${num(qz.correct)} من ${num(qz.total)}` : '—'}</td></tr>) })}
       </tbody></table></div>
-      {st.aloud && <AloudList st={st} studs={studs} rows={x.aloud.filter((a: AloudRow) => a.station_id === sid)} reload={reload} />}
+      {st.aloud && <AloudList st={st} studs={studs} rows={x.aloud.filter((a: AloudRow) => a.station_id === sid)} cls={x.cls.find((c: ClassRow) => c.station_id === sid)} reload={reload} />}
     </>
   )
 }
-function AloudList({ st, studs, rows, reload }: { st: Station; studs: { id: number; fullName: string }[]; rows: AloudRow[]; reload: () => void }) {
-  const words = st.aloud!.text.split(/\s+/).length
-  return <section><h3>القراءة الجهرية</h3>{studs.map((s) => <AloudCard key={s.id} name={s.fullName} r={rows.find((r) => r.student_id === s.id)} words={words} reload={reload} />)}</section>
+const maxErrs = (st: Station, c: ClassRow | undefined, stu?: number) => (stu != null ? c?.aloud_errs_extra?.[stu] : undefined) ?? c?.aloud_errs ?? st.aloud!.errs ?? 10
+function AloudList({ st, studs, rows, cls, reload }: { st: Station; studs: { id: number; fullName: string }[]; rows: AloudRow[]; cls?: ClassRow; reload: () => void }) {
+  return <section><h3>القراءة الجهرية</h3>{studs.map((s) => { const r = rows.find((x) => x.student_id === s.id); return <AloudCard key={`${s.id}-${r?.path ?? ''}`} name={s.fullName} r={r} st={st} max={maxErrs(st, cls, s.id)} reload={reload} /> })}</section>
 }
-function AloudCard({ name, r, words, reload }: { name: string; r?: AloudRow; words: number; reload: () => void }) {
+/** المعلمة تستمع وتضغط على كل كلمة خاطئة، والنظام يعدّ: ضمن الحد يُعتمد، وما زاد عليه يعود إلى الطالب وكلماته ملوّنة. */
+function AloudCard({ name, r, st, max, reload }: { name: string; r?: AloudRow; st: Station; max: number; reload: () => void }) {
   const toast = useToast()
-  const [url, setUrl] = useState(''), [fb, setFb] = useState(r?.feedback ?? ''), [busy, setBusy] = useState(false)
-  useEffect(() => { if (r?.path) sb().storage.from('recordings').createSignedUrl(r.path, 1800).then(({ data }) => setUrl(data?.signedUrl ?? '')) }, [r?.path])
-  const review = async (ok: boolean) => { setBusy(true); try { await q(sb().rpc('path_aloud_review', { p_id: r!.id, p_ok: ok, p_feedback: fb })); toast.ok(ok ? 'اعتُمدت القراءة' : 'طُلبت محاولة جديدة'); reload() } catch (e) { toast.fail(e) } finally { setBusy(false) } }
+  const [open, setOpen] = useState(false), [url, setUrl] = useState(''), [fb, setFb] = useState(r?.feedback ?? ''), [busy, setBusy] = useState(false), [errs, setErrs] = useState<number[]>(r?.errs ?? [])
+  const au = useRef<HTMLAudioElement>(null)
+  useEffect(() => { if (open && r?.path) sb().storage.from('recordings').createSignedUrl(r.path, 3600).then(({ data }) => { if (data?.signedUrl) setUrl(data.signedUrl); else toast.fail(new Error('تعذّر فتح التسجيل. حدّث الصفحة وحاول مرة أخرى.')) }) }, [open, r?.path]) // eslint-disable-line react-hooks/exhaustive-deps
+  const words = st.aloud!.text.split(/\s+/).filter(Boolean).length, over = errs.length > max
+  const review = async (ok: boolean) => {
+    setBusy(true)
+    try { const good = await q<boolean>(sb().rpc('path_aloud_review', { p_id: r!.id, p_ok: ok, p_feedback: fb, p_errs: errs, p_path: r!.path })); toast.ok(good ? 'اعتُمدت القراءة' : 'عاد النص إلى الطالب ليسجّل من جديد'); setOpen(false); reload() } catch (e) { toast.fail(e) } finally { setBusy(false) }
+  }
+  const state = r?.status === 'ok' ? ' · معتمد' : r?.status === 'redo' ? ' · عاد إلى الطالب' : ' · جديد'
   return (
-    <div className="ps-aloud"><div><b>{name}</b><small className="muted">{!r ? 'لم يحاول بعد' : !r.sent_at ? `${num(r.tries)} محاولات، ولم يُنهِ النص ضمن الوقت بعد` : `أنهى في ${mmss(r.secs!)} من ${mmss(r.limit_secs!)} · ${num(Math.round(words / (r.secs! / 60)))} كلمة في الدقيقة · محاولات: ${num(r.tries)}${r.status === 'ok' ? ' · معتمد' : r.status === 'redo' ? ' · طُلبت إعادة' : ' · جديد'}`}</small></div>
-      {url && r?.sent_at && <><audio controls preload="none" src={url} controlsList="nodownload" />
-        <div className="ps-row"><input className="input" maxLength={500} value={fb} onChange={(e) => setFb(e.target.value)} placeholder="ملاحظة للطالب (اختياري)" aria-label={`ملاحظة إلى ${name}`} /><button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={() => review(true)}>اعتمد القراءة</button><button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={() => review(false)}>اطلب إعادة</button></div></>}
+    <div className="ps-aloud"><div className="ps-sth"><div className="ps-who"><b>{name}</b><small className="muted">{!r ? 'لم يحاول بعد' : !r.sent_at ? `محاولات: ${num(r.tries)}، ولم يُنهِ النص ضمن الوقت بعد` : `أنهى في ${mmss(r.secs!)} من ${mmss(r.limit_secs!)} · ${num(Math.round(words / (r.secs! / 60)))} كلمة في الدقيقة · محاولات: ${num(r.tries)}${r.errs && r.status !== 'sent' ? ` · أخطاء: ${num(r.errs.length)} من ${num(r.max_errs ?? max)}` : ''}${state}`}</small></div>
+      {r?.sent_at && <button type="button" className={`btn btn-sm ${r.status === 'sent' && !open ? 'btn-primary' : 'btn-ghost'}`} aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'إغلاق' : r.status === 'sent' ? 'استمع وصحّح' : 'راجع التصحيح'}</button>}</div>
+      {open && <>
+        <div className="ps-listen"><div className="ps-row"><b className={'ps-cnt' + (over ? ' over' : '')} role="status">الأخطاء: {num(errs.length)} من {num(max)}</b><button type="button" className="btn btn-ghost btn-sm" disabled={!url} onClick={() => { if (au.current) au.current.currentTime = Math.max(0, au.current.currentTime - 5) }}>ارجع ٥ ثوانٍ</button>{errs.length > 0 && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setErrs([])}>امسح العلامات</button>}</div>
+          {url && <audio ref={au} controls preload="none" src={url} controlsList="nodownload" />}</div>
+        <p className="muted">شغّل التسجيل، واضغط على كل كلمة أخطأ فيها الطالب أو تركها. اضغط عليها مرة ثانية لإلغائها.</p>
+        <article className="ps-text" dir={/[\u0621-\u064A]/.test(st.aloud!.text) ? 'rtl' : 'ltr'}><MarkText text={st.aloud!.text} marks={errs} onWord={(i) => setErrs((e) => (e.includes(i) ? e.filter((y) => y !== i) : [...e, i]))} /></article>
+        <input className="input" maxLength={500} value={fb} onChange={(e) => setFb(e.target.value)} placeholder="ملاحظة للطالب (اختياري)" aria-label={`ملاحظة إلى ${name}`} />
+        {over && <p><b>تجاوز الحد المسموح.</b> يعود النص إلى الطالب والكلمات ملوّنة عنده ليتدرّب عليها. ولتغيير الحد له، أضف استثناءً من «فتح المحطات والمهام».</p>}
+        <div className="ps-row">{!over && <button type="button" className="btn btn-primary" disabled={busy} onClick={() => review(true)}>اعتمد القراءة</button>}<button type="button" className={`btn ${over ? 'btn-primary' : 'btn-ghost'}`} disabled={busy} onClick={() => review(false)}>أعده إلى الطالب</button></div></>}
       {toast.node}</div>
   )
 }
@@ -134,7 +149,7 @@ function AloudCard({ name, r, words, reload }: { name: string; r?: AloudRow; wor
 function Open({ u, cid, stations, studs, x, reload, manager }: { u: Unit; cid: number; stations: Station[]; studs: { id: number; fullName: string }[]; x: Any; reload: () => void; manager: boolean }) {
   const toast = useToast()
   const [busy, setBusy] = useState(false), [send, setSend] = useState<Any>(null)
-  const row = (s: number): ClassRow => x.cls.find((c: ClassRow) => c.station_id === s) ?? { station_id: s, levels: [], aloud_secs: null, aloud_extra: {}, free: false }
+  const row = (s: number): ClassRow => x.cls.find((c: ClassRow) => c.station_id === s) ?? { station_id: s, levels: [], aloud_secs: null, aloud_extra: {}, aloud_errs: null, aloud_errs_extra: {}, free: false }
   const has = (s: Station, l: string) => (l === 'learn' ? s.learn_ok : l === 'aloud' ? !!s.aloud && s.learn_ok : (x.ready[`${s.id}-${l}`] ?? 0) >= (l === 'quiz' ? 3 : 5))
   const save = async (s: number, p: Partial<ClassRow>) => {
     setBusy(true)
@@ -176,14 +191,16 @@ function Open({ u, cid, stations, studs, x, reload, manager }: { u: Unit; cid: n
   )
 }
 function AloudTime({ s, r, studs, busy, save }: { s: Station; r: ClassRow; studs: { id: number; fullName: string }[]; busy: boolean; save: (p: Partial<ClassRow>) => void }) {
-  const base = r.aloud_secs ?? s.aloud!.secs, [v, setV] = useState(String(base)), [who, setWho] = useState(0), [ex, setEx] = useState('')
+  const base = r.aloud_secs ?? s.aloud!.secs, bm = maxErrs(s, r), [v, setV] = useState(String(base)), [m, setM] = useState(String(bm)), [who, setWho] = useState(0), [ex, setEx] = useState(''), [em, setEm] = useState('')
   useEffect(() => setV(String(base)), [base])
-  const ok = (z: string) => +z >= 20 && +z <= 600
+  useEffect(() => setM(String(bm)), [bm])
+  const ok = (z: string) => +z >= 20 && +z <= 600, okm = (z: string) => z.trim() !== '' && +z >= 0 && +z <= 100
+  const ids = [...new Set([...Object.keys(r.aloud_extra), ...Object.keys(r.aloud_errs_extra)])]
   return (
-    <div className="ps-time"><b>وقت القراءة الجهرية: {mmss(base)} دقيقة</b><small className="muted">{num(s.aloud!.text.split(/\s+/).length)} كلمة. يتوقف التسجيل وحده عند انتهاء الوقت، ويعيد الطالب حتى يُنهي النص ضمن وقته.</small>
-      <div className="ps-row"><label>الوقت للصف (ثوانٍ)<input className="input" type="number" min={20} max={600} step={10} value={v} onChange={(e) => setV(e.target.value)} /></label><button type="button" className="btn btn-primary btn-sm" disabled={busy || !ok(v) || +v === base} onClick={() => save({ aloud_secs: Math.round(+v) })}>احفظ الوقت</button></div>
-      <div className="ps-row"><label>استثناء لطالب<select className="input" value={who} onChange={(e) => setWho(+e.target.value)}><option value={0}>اختر الطالب</option>{studs.map((x) => <option key={x.id} value={x.id}>{x.fullName}</option>)}</select></label><label>وقته (ثوانٍ)<input className="input" type="number" min={20} max={600} step={10} value={ex} onChange={(e) => setEx(e.target.value)} /></label><button type="button" className="btn btn-ghost btn-sm" disabled={busy || !who || !ok(ex)} onClick={() => { save({ aloud_extra: { ...r.aloud_extra, [who]: Math.round(+ex) } }); setWho(0); setEx('') }}>أضف الاستثناء</button></div>
-      {Object.entries(r.aloud_extra).map(([id, z]) => <span key={id} className="ps-ex">{studs.find((x) => x.id === +id)?.fullName}: {mmss(z)} <button type="button" disabled={busy} onClick={() => { const n = { ...r.aloud_extra }; delete n[id]; save({ aloud_extra: n }) }}>إلغاء</button></span>)}
+    <div className="ps-time"><b>القراءة الجهرية: {mmss(base)} دقيقة، والأخطاء المسموحة {num(bm)}</b><small className="muted">{num(s.aloud!.text.split(/\s+/).length)} كلمة. يتوقف التسجيل وحده عند انتهاء الوقت. وعند التصحيح تضغط المعلمة على الكلمات الخاطئة، فإن زادت على الحد عاد النص إلى الطالب.</small>
+      <div className="ps-row"><label>الوقت للصف (ثوانٍ)<input className="input" type="number" min={20} max={600} step={10} value={v} onChange={(e) => setV(e.target.value)} /></label><label>الأخطاء المسموحة للصف<input className="input" type="number" min={0} max={100} value={m} onChange={(e) => setM(e.target.value)} /></label><button type="button" className="btn btn-primary btn-sm" disabled={busy || !ok(v) || !okm(m) || (+v === base && +m === bm)} onClick={() => save({ aloud_secs: Math.round(+v), aloud_errs: Math.round(+m) })}>احفظ</button></div>
+      <div className="ps-row"><label>استثناء لطالب<select className="input" value={who} onChange={(e) => setWho(+e.target.value)}><option value={0}>اختر الطالب</option>{studs.map((x) => <option key={x.id} value={x.id}>{x.fullName}</option>)}</select></label><label>وقته (ثوانٍ)<input className="input" type="number" min={20} max={600} step={10} placeholder="كالصف" value={ex} onChange={(e) => setEx(e.target.value)} /></label><label>أخطاؤه المسموحة<input className="input" type="number" min={0} max={100} placeholder="كالصف" value={em} onChange={(e) => setEm(e.target.value)} /></label><button type="button" className="btn btn-ghost btn-sm" disabled={busy || !who || (!ex && !em) || (!!ex && !ok(ex)) || (!!em && !okm(em))} onClick={() => { save({ ...(ex && { aloud_extra: { ...r.aloud_extra, [who]: Math.round(+ex) } }), ...(em && { aloud_errs_extra: { ...r.aloud_errs_extra, [who]: Math.round(+em) } }) }); setWho(0); setEx(''); setEm('') }}>أضف الاستثناء</button></div>
+      {ids.map((id) => <span key={id} className="ps-ex">{studs.find((x) => x.id === +id)?.fullName}: {[r.aloud_extra[id] != null && mmss(r.aloud_extra[id]), r.aloud_errs_extra[id] != null && `أخطاء حتى ${num(r.aloud_errs_extra[id])}`].filter(Boolean).join('، ')} <button type="button" disabled={busy} onClick={() => { const n = { ...r.aloud_extra }, k = { ...r.aloud_errs_extra }; delete n[id]; delete k[id]; save({ aloud_extra: n, aloud_errs_extra: k }) }}>إلغاء</button></span>)}
     </div>
   )
 }

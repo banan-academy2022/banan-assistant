@@ -196,6 +196,13 @@ export function CardView({ c, en }: { c: Card; en?: boolean }) {
   )
 }
 /** نص القراءة: يُطوى ويُفتح */
+/** نص القراءة الجهرية كلمةً كلمة: عند المعلمة كل كلمة زر، وعند الطالب تتلوّن الكلمات التي تحتاج إلى تدريب.
+ *  رقم الكلمة = ترتيبها بين الفراغات في النص كله (وكذلك يعدّها الخادم). */
+export function MarkText({ text, marks, onWord }: { text: string; marks: number[]; onWord?: (i: number) => void }) {
+  let n = -1
+  return <>{text.split('\n').map((p, k) => { const ws = p.split(/\s+/).filter(Boolean); return ws.length > 0 && <p key={k}>{ws.map((w) => { const i = ++n, bad = marks.includes(i)
+    return <span key={i}>{onWord && /[\p{L}\p{N}]/u.test(w) ? <button type="button" className="pt-w" aria-pressed={bad} onClick={() => onWord(i)}>{w}</button> : bad ? <mark className="pt-w">{w}</mark> : w} </span> })}</p> })}</>
+}
 export function Passage({ p, en, open: o0 = false }: { p: { title: string; text: string }; en?: boolean; open?: boolean }) {
   const [open, setOpen] = useState(o0)
   useEffect(() => setOpen(o0), [o0])

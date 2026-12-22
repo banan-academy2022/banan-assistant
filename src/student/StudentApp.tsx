@@ -148,7 +148,7 @@ function Home() {
                 return u && st && (
                   <button key={`p${t.id}`} type="button" className="sp-task" onClick={() => { SND.tap(); setPathU({ unit: u.id, station: st.id }) }}>
                     <span className="sp-ic">🧭</span>
-                    <span className="sp-tx"><b>{levelName(t.level)}: {st.title}</b><small>{u.subject} · {t.late ? 'فات موعدها، أنجزها الآن' : `للإنجاز ${dayName(t.due)}`}</small></span>
+                    <span className="sp-tx"><b>{levelName(t.level)}: {st.title}</b><small>{u.subject} · {t.redo ? 'أعد القراءة، معلمتك تنتظر تسجيلًا أفضل' : t.late ? 'فات موعدها، أنجزها الآن' : `للإنجاز ${dayName(t.due)}`}</small></span>
                     <span className="sp-go">ابدأ</span>
                   </button>
                 )

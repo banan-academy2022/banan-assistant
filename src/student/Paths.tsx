@@ -1,6 +1,6 @@
 /** 🧭 مسارات بنان — لكل وحدة محطات، ولكل محطة مستويات: فهم ← سهل ← متوسط ← تحدي ← كويز. لكل مادة هويتها. نجوم بلا علامات. */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { CardView, Feedback, ItemView, Passage, Tx, complete } from '../features/paths/item'
+import { CardView, Feedback, ItemView, MarkText, Passage, Tx, complete } from '../features/paths/item'
 import type { Card, PItem, Verdict } from '../features/paths/item'
 import { N, sb, tone } from './core'
 import './paths.css'
@@ -8,7 +8,7 @@ import './paths.css'
 type Lv = 'learn' | 'aloud' | 'easy' | 'medium' | 'hard' | 'quiz'
 interface Station { id: number; title: string; levels: Lv[]; stars: Record<string, number>; learned: boolean; quiz: string | null; hasAloud: boolean; free?: boolean; aloud: string | null }
 export interface PUnit { id: number; title: string; lang: 'ar' | 'en'; subject: string; classStars: number; goal: number; stations: Station[] }
-export interface PTask { id: number; station: number; unit: number; level: string; due: string; late: boolean }
+export interface PTask { id: number; station: number; unit: number; level: string; due: string; late: boolean; redo?: boolean }
 export interface PList { units: PUnit[]; tasks: PTask[] }
 interface Pass { title: string; text: string }
 
@@ -113,7 +113,7 @@ export function Paths({ units: u0, unit, station, onExit }: { units: PUnit[]; un
         <main className="pa-narrow"><div className="pa-head"><small>المحطة {N(no)} من {N(u.stations.length)}</small><h1 dir={en ? 'ltr' : 'rtl'}>{s.title}</h1></div>
           <Route theme={th} stops={lvs.map((l, i) => {
             const quizDone = l.k === 'quiz' && s.quiz === 'done', ok = unlocked(s, l.k) && !quizDone
-            const sub = !s.levels.includes(l.k) ? 'لم تفتحه المعلمة بعد' : l.k === 'learn' ? (s.learned ? 'راجعه متى شئت' : 'ابدأ من هنا') : l.k === 'quiz' ? (quizDone ? 'تم التسليم' : 'محاولة واحدة') : l.k === 'aloud' && ok ? ({ sent: 'وصل تسجيلك إلى معلمتك', ok: 'اعتمدته معلمتك', redo: 'معلمتك تنتظر محاولة أفضل' }[s.aloud ?? ''] ?? 'سجّل ضمن الوقت') : ok ? null : 'مقفل الآن'
+            const sub = !s.levels.includes(l.k) ? 'لم تفتحه المعلمة بعد' : l.k === 'learn' ? (s.learned ? 'راجعه متى شئت' : 'ابدأ من هنا') : l.k === 'quiz' ? (quizDone ? 'تم التسليم' : 'محاولة واحدة') : l.k === 'aloud' && ok ? ({ sent: 'وصل تسجيلك إلى معلمتك', ok: 'اعتمدته معلمتك', redo: 'تدرّب على الكلمات الملوّنة ثم سجّل' }[s.aloud ?? ''] ?? 'سجّل ضمن الوقت') : ok ? null : 'مقفل الآن'
             return { key: l.k, label: l.n, sub: sub ? <small>{sub}</small> : <Stars n={s.stars[l.k] ?? 0} />, mark: <svg className="ic" viewBox="0 0 24 24"><path d={l.d} /></svg>,
               state: quizDone || (ok && isDone(s, l.k)) ? 'done' : !ok ? 'lock' : i === cur ? 'cur' : 'open', onClick: () => { if (!quizDone) go(l.k) } } as Stop
           })} /></main></div>
@@ -156,7 +156,7 @@ function Learn({ s, en, th, onMap, onDone }: { s: Station; en: boolean; th: Them
 const mmss = (x: number, en: boolean) => { const t = `${Math.floor(x / 60)}:${String(Math.floor(x % 60)).padStart(2, '0')}`; return en ? t : t.replace(/\d/g, (d) => '٠١٢٣٤٥٦٧٨٩'[+d]) }
 /** قراءة جهرية: النص على الشاشة، وعدّاد تنازلي بالوقت الذي حددته المعلمة. إذا انتهى الوقت قبل النص يعيد الطالب المحاولة. */
 function Aloud({ s, en, th, onMap }: { s: Station; en: boolean; th: Theme; onMap: () => void }) {
-  const [d, setD] = useState<{ title: string; text: string; limit: number; tries: number; status: string | null; feedback: string | null } | null>(null)
+  const [d, setD] = useState<{ title: string; text: string; limit: number; tries: number; status: string | null; feedback: string | null; words?: number[]; many?: boolean } | null>(null)
   const [phase, setPhase] = useState<'intro' | 'rec' | 'late' | 'review' | 'sent'>('intro')
   const [sec, setSec] = useState(0), [url, setUrl] = useState(''), [err, setErr] = useState(''), [busy, setBusy] = useState(false)
   const R = useRef<{ rec?: MediaRecorder; st?: MediaStream; chunks: Blob[]; t0: number; took: number; blob?: Blob; late: boolean }>({ chunks: [], t0: 0, took: 0, late: false })
@@ -200,12 +200,13 @@ function Aloud({ s, en, th, onMap }: { s: Station; en: boolean; th: Theme; onMap
     <div className={thClass(th)}><Top title="قراءة جهرية" back="المحطة" onBack={onMap}>{phase === 'rec' ? <span className={'pa-clock' + (left < 15 ? ' low' : '')} role="timer">{mmss(Math.ceil(left), en)}</span> : <b>قراءة جهرية</b>}</Top>
       <main className="pa-play">{err && <p className="pa-err">{err}</p>}{!d ? !err && <div className="pa-load" /> : <>
         {phase === 'intro' && <><h1>اقرأ النص بصوت واضح خلال {mmss(d.limit, en)} دقيقة</h1>
-          <p className="pa-note">{d.status === 'ok' ? 'اعتمدت معلمتك قراءتك لهذا النص. أحسنت.' : d.status === 'sent' ? 'وصل تسجيلك إلى معلمتك. يمكنك إرسال تسجيل أفضل بدلًا منه.' : 'يتوقف التسجيل وحده عند انتهاء الوقت. إن لم تُنهِ النص، أعد المحاولة، فكل مرة ستكون أسرع.'}</p>
+          <p className="pa-note">{d.status === 'ok' ? 'اعتمدت معلمتك قراءتك لهذا النص. أحسنت.' : d.status === 'sent' ? 'وصل تسجيلك إلى معلمتك. يمكنك إرسال تسجيل أفضل بدلًا منه.' : d.status === 'redo' ? (d.many ? 'في التسجيل أخطاء كثيرة، حاول مرة ثانية.' : 'طلبت معلمتك أن تعيد القراءة.') : 'يتوقف التسجيل وحده عند انتهاء الوقت. إن لم تُنهِ النص، أعد المحاولة، فكل مرة ستكون أسرع.'}</p>
           {d.feedback && <p className="pa-note"><b>ملاحظة معلمتك:</b> {d.feedback}</p>}
+          {!!d.words?.length && <p className="pa-note">الكلمات الملوّنة تحتاج إلى تدريب. {d.status === 'ok' ? 'اقرأها بصوت واضح حتى تتقنها.' : 'اقرأ كل كلمة منها بصوت واضح، ثم ابدأ التسجيل.'}</p>}
           {d.status !== 'ok' && <div className="pa-row"><button type="button" className="pa-btn" disabled={busy} onClick={start}>ابدأ التسجيل</button></div>}</>}
         {phase === 'late' && <><h1>انتهى الوقت قبل أن تنهي النص</h1><p className="pa-note">هذه المحاولة رقم {N(d.tries)}. لم يُرسل شيء. أعد قراءة الكلمات الصعبة أولًا، ثم حاول من جديد.</p><div className="pa-row"><button type="button" className="pa-btn" disabled={busy} onClick={start}>حاول مرة أخرى</button></div></>}
         {phase === 'review' && <><h1>أنهيت خلال {mmss(R.current.took, en)}</h1><p className="pa-note">استمع إلى تسجيلك، ثم أرسله إذا قرأت النص كاملًا.</p><audio controls src={url} style={{ width: '100%' }} /><div className="pa-row"><button type="button" className="pa-btn" disabled={busy} onClick={send}>{busy ? 'يُرسل…' : 'أرسل إلى معلمتي'}</button><button type="button" className="pa-btn g" disabled={busy} onClick={start}>أعد التسجيل</button></div></>}
-        {phase !== 'review' && <article className="pa-read" dir={en ? 'ltr' : 'rtl'}><h2>{d.title}</h2>{d.text.split('\n').filter(Boolean).map((p, k) => <p key={k}>{p}</p>)}</article>}
+        {phase !== 'review' && <article className="pa-read" dir={en ? 'ltr' : 'rtl'}><h2>{d.title}</h2><MarkText text={d.text} marks={d.words ?? []} /></article>}
         {phase === 'rec' && <div className="pa-row pa-stick"><button type="button" className="pa-btn" onClick={() => stop(false)}>أنهيت القراءة</button></div>}</>}
       </main></div>
   )
