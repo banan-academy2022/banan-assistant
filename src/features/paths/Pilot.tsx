@@ -126,6 +126,14 @@ function Summary({ day, tasks, ps, levels, errs, issues, nameOf, subjU }: { day:
     {rows.length > 0 && <ul>{rows.slice(0, 10).map(([k, t], i) => <li key={i} className={k}>{t}</li>)}</ul>}
     {busy.length > 0 && now && <p>{teach.length + open.length ? `يحتاج إلى تدخّل: ${num(teach.length + open.length)}، وتفاصيلها في الأسفل.` : 'لا شيء يحتاج إلى تدخلك الآن.'}</p>}</section>
 }
+const isDemo = (n?: string) => !!n?.includes('تجريبي')
+/** حسابات الدخول: كلمة سر موحّدة تكتبها الإدارة للحسابات التجريبية، أو عشوائية لكل طالب */
+function NewAccounts({ ids, demo, busy, create }: { ids: number[]; demo: number[]; busy: boolean; create: (ids: number[], fixed?: string) => void }) {
+  const [v, setV] = useState(''), ok = /^\d{6,12}$/.test(v)
+  return <section className="ps-st"><h3>حسابات الدخول</h3>
+    {demo.length > 0 && <><p>حسابات تجريبية بلا دخول: {num(demo.length)}. اكتب كلمة سر واحدة لها كلها، من ٦ أرقام على الأقل.</p><div className="ps-row"><label>كلمة السر الموحّدة<input className="input" dir="ltr" inputMode="numeric" autoComplete="off" maxLength={12} value={v} onChange={(e) => setV(e.target.value.replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 1632)).replace(/\D/g, ''))} /></label><button type="button" className="btn btn-primary" disabled={busy || !ok} onClick={() => create(demo, v)}>أنشئ الحسابات التجريبية</button></div></>}
+    <div className="ps-row"><button type="button" className="btn btn-ghost" disabled={busy} onClick={() => create(ids)}>أنشئ بكلمات سر عشوائية ({num(ids.length)})</button></div><small className="muted">الكلمات العشوائية تظهر مرة واحدة، فاحفظها.</small></section>
+}
 export function PilotBoard({ onAloud }: { onAloud: () => void }) {
   const toast = useToast()
   const { data: d } = useLoader(loadAcademic)
@@ -166,7 +174,7 @@ export function PilotBoard({ onAloud }: { onAloud: () => void }) {
   const noAcc = x.ps.filter((p) => !x.accs[p.student_id]).map((p) => p.student_id)
   return (
     <div className="ps pi">
-      {noAcc.length > 0 && <section className="ps-st"><h3>حسابات الدخول</h3><p>طلاب بلا حساب دخول: {num(noAcc.length)}. اضغط الزر لتظهر لك أسماء المستخدمين وكلمات السر، واحفظها عندك لأنها تظهر مرة واحدة.</p><div className="ps-row"><button type="button" className="btn btn-primary" disabled={busy} onClick={() => act(async () => setCreds(await accountsApi.create(noAcc)))}>أنشئ الحسابات</button></div></section>}
+      {noAcc.length > 0 && <NewAccounts ids={noAcc} demo={noAcc.filter((i) => isDemo(stud(i)?.fullName))} busy={busy} create={(ids, fixed) => act(async () => setCreds(await accountsApi.create(ids, fixed)))} />}
       {creds && <section className="ps-st"><div className="ps-sth"><h3>بيانات الدخول</h3><button type="button" className="btn btn-ghost btn-sm" onClick={() => setCreds(null)}>حفظتها، أخفها</button></div><p className="muted">الدخول من students.banan-academy.com</p>
         <div className="ps-scroll"><table className="pi-cred"><thead><tr><th>الطالب</th><th>اسم المستخدم</th><th>كلمة السر</th></tr></thead><tbody>{creds.map((c) => <tr key={c.studentId}><td>{c.name}</td><td dir="ltr">{c.username ?? '—'}</td><td dir="ltr">{c.password ?? c.error}</td></tr>)}</tbody></table></div></section>}
 

@@ -24,6 +24,15 @@ Deno.serve(async (req) => {
     const b = await req.json()
     const ids: number[] = Array.isArray(b.studentIds) ? b.studentIds.map(Number).filter(Boolean).slice(0, 200) : []
 
+    // كلمة سر موحّدة تكتبها الإدارة: للحسابات التجريبية فقط (صف مؤرشف واسم «تجريبي»)، وغيرها يبقى عشوائيًّا
+    const fixed = b.fixed == null ? null : String(b.fixed)
+    if (fixed != null) {
+      if (!/^\d{6,12}$/.test(fixed)) throw new UserError('كلمة السر الموحّدة من ٦ إلى ١٢ رقمًا.')
+      const { data: t } = await db.from('students').select('id, full_name, classes(status)').in('id', ids)
+      // deno-lint-ignore no-explicit-any
+      if (!t?.length || t.length !== ids.length || t.some((x) => !x.full_name.includes('تجريبي') || (x as any).classes?.status !== 'archived')) throw new UserError('كلمة السر الموحّدة للحسابات التجريبية فقط.')
+    }
+
     if (b.action === 'create') {
       const { data: studs } = await db.from('students').select('id, full_name, student_code, class_id, status').in('id', ids)
       const { data: existing } = await db.from('student_accounts').select('student_id').in('student_id', ids)
@@ -32,7 +41,7 @@ Deno.serve(async (req) => {
       for (const s of studs ?? []) {
         if (have.has(s.id) || s.status !== 'active') continue
         const username = 'b' + (String(s.student_code ?? '').replace(/\D/g, '') || String(1000 + s.id))
-        const password = pin()
+        const password = fixed ?? pin()
         await db.from('pending_provisions').upsert({ email: studentEmail(username), created_at: new Date().toISOString() })
         const { data: cu, error } = await db.auth.admin.createUser({
           email: studentEmail(username), password, email_confirm: true,
@@ -41,7 +50,7 @@ Deno.serve(async (req) => {
         if (error || !cu.user) { out.push({ studentId: s.id, name: s.full_name, error: error?.message ?? 'تعذّر الإنشاء' }); continue }
         const { error: e2 } = await db.from('student_accounts').insert({ student_id: s.id, user_id: cu.user.id, username })
         if (e2) { await db.auth.admin.deleteUser(cu.user.id); out.push({ studentId: s.id, name: s.full_name, error: 'اسم المستخدم مستخدم مسبقًا' }); continue }
-        out.push({ studentId: s.id, name: s.full_name, username, password })
+        out.push({ studentId: s.id, name: s.full_name, username, password: fixed ? 'التي كتبتها' : password })
       }
       return json(out)
     }
@@ -50,10 +59,10 @@ Deno.serve(async (req) => {
       const { data: accs } = await db.from('student_accounts').select('student_id, user_id, username, students(full_name)').in('student_id', ids)
       const out: unknown[] = []
       for (const a of accs ?? []) {
-        const password = pin()
+        const password = fixed ?? pin()
         const { error } = await db.auth.admin.updateUserById(a.user_id, { password })
         // deno-lint-ignore no-explicit-any
-        out.push({ studentId: a.student_id, name: (a as any).students?.full_name, username: a.username, ...(error ? { error: error.message } : { password }) })
+        out.push({ studentId: a.student_id, name: (a as any).students?.full_name, username: a.username, ...(error ? { error: error.message } : { password: fixed ? 'التي كتبتها' : password }) })
       }
       return json(out)
     }

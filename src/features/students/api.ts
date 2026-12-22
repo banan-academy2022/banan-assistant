@@ -31,8 +31,8 @@ export const accountsApi = {
     const rows = await q<{ student_id: number; username: string; last_login: string | null }[]>(sb().from('student_accounts').select('student_id, username, last_login'))
     return rows.map((r) => ({ studentId: r.student_id, username: r.username, lastLogin: r.last_login }))
   },
-  create: (studentIds: number[]) => fn<Credential[]>('students-admin', { action: 'create', studentIds }),
-  reset: (studentIds: number[]) => fn<Credential[]>('students-admin', { action: 'reset', studentIds }),
+  create: (studentIds: number[], fixed?: string) => fn<Credential[]>('students-admin', { action: 'create', studentIds, fixed }),
+  reset: (studentIds: number[], fixed?: string) => fn<Credential[]>('students-admin', { action: 'reset', studentIds, fixed }),
 }
 
 export type Mode = 'live' | 'task'
