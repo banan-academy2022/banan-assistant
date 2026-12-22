@@ -36,7 +36,7 @@ Deno.serve(async (req) => {
     if (!s) throw new UserError('هذه المحطة غير مفتوحة لك الآن.')
     const w = work(s.id), W = s.content.write
     const put = async (patch: Record<string, unknown>) => {
-      const { error } = await db.from('write_work').upsert({ student_id: sid, station: s.id, class_id: st.class_id, ...patch, updated_at: new Date().toISOString() }, { onConflict: 'student_id,station' })
+      const { error } = await db.from('write_work').upsert({ student_id: sid, station: s.id, class_id: st.class_id, ...patch, secs: (w?.secs ?? 0) + Math.min(900, Math.max(0, Math.round(Number(b.secs) || 0))), updated_at: new Date().toISOString() }, { onConflict: 'student_id,station' })
       if (error) throw error
     }
     // القطع التي كتبها في محطات سابقة، والموضوع الذي اختاره

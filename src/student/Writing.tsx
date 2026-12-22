@@ -9,7 +9,13 @@ import './paths.css'
 
 interface Row { id: number; title: string; goal: string; status: string; learned: boolean; passed: boolean }
 interface St { id: number; title: string; goal: string; cards: WCard[]; write: WTask; carry: { k: string; t: string }[]; topic: string | null; learned: boolean; passed: boolean; status: string; parts: Record<string, string>; note: string | null; marks: string[] | null }
+// وقت العمل الفعلي والصفحة ظاهرة، ليعرف النظام كم تأخذ المحطة (لا يراه الطالب)
+let spent = 0
+if (typeof window !== 'undefined') setInterval(() => { if (!document.hidden && active) spent++ }, 1000)
+let active = false
+const TIMED = ['learned', 'begin', 'answer', 'save', 'send']
 async function call<T>(body: Record<string, unknown>): Promise<T> {
+  if (TIMED.includes(String(body.action))) { body = { ...body, secs: spent }; spent = 0 }
   if (!sb) throw new Error('الموقع غير متصل.')
   const { data, error } = await sb.functions.invoke('writing', { body })
   if (error) {
@@ -43,6 +49,7 @@ function Station({ id, back, onExit }: { id: number; back: string; onExit: () =>
   const [d, setD] = useState<St | null>(null), [err, setErr] = useState(''), [v, setV] = useState<'learn' | 'play' | 'write' | 'sent' | 'ok' | null>(null)
   const load = useCallback(() => call<St>({ action: 'get', station: id }).then((x) => { setD(x); setV(x.status === 'sent' ? 'sent' : x.status === 'ok' ? 'ok' : !x.learned ? 'learn' : !x.passed ? 'play' : 'write') }).catch((e) => setErr(e.message)), [id])
   useEffect(() => { load() }, [load])
+  useEffect(() => { active = true; spent = 0; return () => { active = false } }, [])
   useEffect(() => { window.scrollTo(0, 0) }, [v])
   if (!d || !v) return <Shell title="التعبير المتدرّج" back={back} onBack={onExit}>{err ? <p className="pa-err">{err}</p> : <div className="pa-load" />}</Shell>
   const box = (at: number, c: React.ReactNode) => <Shell title={d.title} back={back} onBack={onExit}><Steps at={at} />{c}</Shell>
