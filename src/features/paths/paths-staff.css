@@ -11,3 +11,4 @@
 .ps-q>b{font-size:19px;line-height:1.6}.ps-q.approved{border-color:#1f7a52}.ps-q.rejected{opacity:.6}.ps-q .pt-ops button{min-height:48px;font-size:17px}.ps-q .pt-bd{max-width:400px}.ps-q .pt-fb{padding:10px 14px}.ps-q .pt-fb>b{display:none}.ps-q .pt-fb p{font-size:16px}.ps-q details summary{cursor:pointer;font-weight:700;min-height:32px}.ps-q ul{margin:0;padding-inline-start:20px;line-height:1.8}
 .ps-ed{display:grid;gap:10px}
 .ps audio{width:100%}
+.ps-free{display:flex;gap:8px;align-items:center;font-size:15px;min-height:40px;cursor:pointer}.ps-free input{width:20px;height:20px;flex:none}

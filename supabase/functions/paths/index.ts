@@ -34,7 +34,7 @@ Deno.serve(async (req) => {
     const b = await req.json()
 
     // ما فُتح لصف الطالب، وفيه محتوى معتمد يكفي
-    const { data: pc } = st.class_id ? await db.from('path_class').select('station_id, levels, aloud_secs, aloud_extra').eq('class_id', st.class_id) : { data: [] }
+    const { data: pc } = st.class_id ? await db.from('path_class').select('station_id, levels, aloud_secs, aloud_extra, free').eq('class_id', st.class_id) : { data: [] }
     const openIds = (pc ?? []).filter((x) => x.levels.length).map((x) => x.station_id as number)
     if (!openIds.length) { if (b.action === 'list') return json({ units: [], tasks: [] }); throw new UserError('هذا القسم لم يُفتح بعد.') }
     const [{ data: sts }, { data: ready }] = await Promise.all([
@@ -73,7 +73,7 @@ Deno.serve(async (req) => {
           stations: mine.map((s) => {
             const o = (sts ?? []).find((x) => x.id === s.id), p = (pr ?? []).find((x) => x.student_id === sid && x.station_id === s.id)
             return { id: s.id, title: s.title, levels: o ? levelsOf(o) : [], stars: p?.stars ?? {}, learned: !!p?.learned, quiz: (qz ?? []).find((q) => q.station_id === s.id)?.status ?? null,
-              hasAloud: !!s.has_aloud, aloud: (al ?? []).find((q) => q.station_id === s.id)?.status ?? null }
+              hasAloud: !!s.has_aloud, free: !!(pc ?? []).find((x) => x.station_id === s.id)?.free, aloud: (al ?? []).find((q) => q.station_id === s.id)?.status ?? null }
           }),
         }
       }) })
@@ -130,7 +130,7 @@ Deno.serve(async (req) => {
 
     const s = (sts ?? []).find((x) => x.id === Math.round(Number(b.station)))
     if (!s) throw new UserError('هذا القسم لم يُفتح بعد.')
-    const open = levelsOf(s)
+    const open = levelsOf(s), free = !!(pc ?? []).find((x) => x.station_id === s.id)?.free // free: بلا شرط إنجاز ما قبله
     const { data: pr } = await db.from('path_progress').select('stars, learned').eq('student_id', sid).eq('station_id', s.id).maybeSingle()
 
     if (b.action === 'learn') {
@@ -145,7 +145,7 @@ Deno.serve(async (req) => {
     // قراءة جهرية بوقت تحدده المعلمة: التسجيل يتوقف وحده عند انتهاء الوقت، ويُعيد الطالب المحاولة حتى ينهي النص ضمن وقته
     if (String(b.action).startsWith('aloud')) {
       if (!open.includes('aloud')) throw new UserError('هذا المستوى لم يُفتح بعد.')
-      if (open.includes('learn') && !pr?.learned) throw new UserError('اقرأ النص في «فهم الفكرة» أولًا.')
+      if (!free && open.includes('learn') && !pr?.learned) throw new UserError('اقرأ النص في «فهم الفكرة» أولًا.')
       const a = s.aloud as { title: string; text: string; secs: number }
       const cl = (pc ?? []).find((x) => x.station_id === s.id)!
       const limit = Number(cl.aloud_extra?.[String(sid)] ?? cl.aloud_secs ?? a.secs)
@@ -179,8 +179,8 @@ Deno.serve(async (req) => {
       const lv = String(b.level)
       if (!open.includes(lv) || (!PLAY.includes(lv) && lv !== 'quiz')) throw new UserError('هذا المستوى لم يُفتح بعد.')
       const i = PLAY.indexOf(lv)
-      if (i === 0 && open.includes('learn') && !pr?.learned) throw new UserError('ابدأ ببطاقات «فهم الفكرة».')
-      if (i > 0 && open.includes(PLAY[i - 1]) && !(Number(pr?.stars?.[PLAY[i - 1]] ?? 0) > 0)) throw new UserError('خذ نجمة في المستوى السابق أولًا.')
+      if (!free && i === 0 && open.includes('learn') && !pr?.learned) throw new UserError('ابدأ ببطاقات «فهم الفكرة».')
+      if (!free && i > 0 && open.includes(PLAY[i - 1]) && !(Number(pr?.stars?.[PLAY[i - 1]] ?? 0) > 0)) throw new UserError('خذ نجمة في المستوى السابق أولًا.')
       const cols = 'id, station_id, level, kind, concept, body'
       const { data: ps } = await db.from('path_stations').select('passage').eq('id', s.id).single()
       const pack = async (id: number, ids: number[], done: string[]) => {

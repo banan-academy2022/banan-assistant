@@ -16,7 +16,7 @@ type Any = any
 interface Unit { id: number; title: string; lang: string; subject_id: number; grade_level: number; exam_material_id: number | null }
 interface Station { id: number; unit_id: number; title: string; page_from: number; page_to: number; sort: number; concepts: string[]; learn: Card[]; learn_ok: boolean; passage: { title: string; text: string } | null; aloud: { title: string; text: string; secs: number } | null }
 interface Item { id: number; station_id: number | null; level: string; kind: string; concept: string | null; body: Any; page: number | null; status: 'draft' | 'approved' | 'rejected'; sort: number }
-interface ClassRow { station_id: number; levels: string[]; aloud_secs: number | null; aloud_extra: Record<string, number> }
+interface ClassRow { station_id: number; levels: string[]; aloud_secs: number | null; aloud_extra: Record<string, number>; free: boolean }
 interface AloudRow { id: number; student_id: number; station_id: number; tries: number; path: string | null; secs: number | null; limit_secs: number | null; sent_at: string | null; status: string; feedback: string | null }
 interface Task { id: number; station_id: number; level: string; student_ids: number[] | null; due_date: string }
 const LV: [string, string][] = [['learn', 'فهم الفكرة'], ['aloud', 'قراءة جهرية'], ['easy', 'سهل'], ['medium', 'متوسط'], ['hard', 'التحدي'], ['quiz', 'كويز المحطة']]
@@ -134,7 +134,7 @@ function AloudCard({ name, r, words, reload }: { name: string; r?: AloudRow; wor
 function Open({ u, cid, stations, studs, x, reload, manager }: { u: Unit; cid: number; stations: Station[]; studs: { id: number; fullName: string }[]; x: Any; reload: () => void; manager: boolean }) {
   const toast = useToast()
   const [busy, setBusy] = useState(false), [send, setSend] = useState<Any>(null)
-  const row = (s: number): ClassRow => x.cls.find((c: ClassRow) => c.station_id === s) ?? { station_id: s, levels: [], aloud_secs: null, aloud_extra: {} }
+  const row = (s: number): ClassRow => x.cls.find((c: ClassRow) => c.station_id === s) ?? { station_id: s, levels: [], aloud_secs: null, aloud_extra: {}, free: false }
   const has = (s: Station, l: string) => (l === 'learn' ? s.learn_ok : l === 'aloud' ? !!s.aloud && s.learn_ok : (x.ready[`${s.id}-${l}`] ?? 0) >= (l === 'quiz' ? 3 : 5))
   const save = async (s: number, p: Partial<ClassRow>) => {
     setBusy(true)
@@ -159,6 +159,7 @@ function Open({ u, cid, stations, studs, x, reload, manager }: { u: Unit; cid: n
         <section key={s.id} className="ps-st"><div className="ps-sth"><b>{num(s.sort)}. {s.title}</b>{can.length > 0 && <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={() => save(s.id, { levels: base.every((l) => r.levels.includes(l)) ? [] : [...new Set([...r.levels, ...base])] })}>{base.every((l) => r.levels.includes(l)) ? 'أغلق المحطة' : 'افتح المحطة كلها'}</button>}</div>
           {!can.length ? <small className="muted">{manager ? 'لم تُعتمد أسئلتها بعد. اعتمدها من «مراجعة الأسئلة».' : 'قيد المراجعة عند الإدارة.'}</small> :
             <div className="chips">{LV.filter(([l]) => l !== 'aloud' || s.aloud).map(([l, n]) => <button key={l} type="button" className="mg-pick mg-chip" disabled={busy || !can.includes(l)} aria-pressed={r.levels.includes(l)} onClick={() => save(s.id, { levels: r.levels.includes(l) ? r.levels.filter((y) => y !== l) : [...r.levels, l] })}>{r.levels.includes(l) ? '✓ ' : ''}{n}</button>)}</div>}
+          {can.length > 0 && <label className="ps-free"><input type="checkbox" checked={r.free} disabled={busy} onChange={(e) => save(s.id, { free: e.target.checked })} /> بدون ترتيب: يدخل الطالب أي مستوى مفتوح حتى لو لم ينجز ما قبله</label>}
           {s.aloud && can.includes('aloud') && <AloudTime s={s} r={r} studs={studs} busy={busy} save={(p) => save(s.id, p)} />}
         </section>) })}
       <section className="ps-st"><h3>مهام اليوم</h3><p className="muted">كلّف الصف أو طالبًا واحدًا بمستوى من المسار، فيظهر في «مهام اليوم» عند الطالب حتى ينجزه.</p>

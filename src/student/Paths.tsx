@@ -6,7 +6,7 @@ import { N, sb, tone } from './core'
 import './paths.css'
 
 type Lv = 'learn' | 'aloud' | 'easy' | 'medium' | 'hard' | 'quiz'
-interface Station { id: number; title: string; levels: Lv[]; stars: Record<string, number>; learned: boolean; quiz: string | null; hasAloud: boolean; aloud: string | null }
+interface Station { id: number; title: string; levels: Lv[]; stars: Record<string, number>; learned: boolean; quiz: string | null; hasAloud: boolean; free?: boolean; aloud: string | null }
 export interface PUnit { id: number; title: string; lang: 'ar' | 'en'; subject: string; classStars: number; goal: number; stations: Station[] }
 export interface PTask { id: number; station: number; unit: number; level: string; due: string; late: boolean }
 export interface PList { units: PUnit[]; tasks: PTask[] }
@@ -42,7 +42,7 @@ const Stars = ({ n }: { n: number }) => <span className="pa-str" role="img" aria
 const isDone = (s: Station, k: Lv) => (k === 'learn' ? s.learned : k === 'quiz' ? s.quiz === 'done' : k === 'aloud' ? s.aloud === 'sent' || s.aloud === 'ok' : (s.stars[k] ?? 0) > 0)
 function unlocked(s: Station, k: Lv) {
   if (!s.levels.includes(k)) return false
-  if (k === 'learn' || k === 'quiz') return true
+  if (s.free || k === 'learn' || k === 'quiz') return true
   if (k === 'aloud') return !s.levels.includes('learn') || s.learned
   const i = PLAY.indexOf(k)
   return i === 0 ? !s.levels.includes('learn') || s.learned : !s.levels.includes(PLAY[i - 1] as Lv) || (s.stars[PLAY[i - 1]] ?? 0) > 0
@@ -235,7 +235,7 @@ function Play({ s, lv, en, th, onMap, onGo }: { s: Station; lv: Lv; en: boolean;
   }
   if (end) {
     const st = end.stars ?? 0, k = PLAY.indexOf(lv), nx = LVS.find((l) => l.k === PLAY[k + 1])!
-    const can = !end.quiz && k >= 0 && k < 2 && s.levels.includes(nx.k) && ((end.best?.[lv] ?? 0) > 0)
+    const can = !end.quiz && k >= 0 && k < 2 && s.levels.includes(nx.k) && (!!s.free || (end.best?.[lv] ?? 0) > 0)
     return <div className={thClass(th)}><main className="pa-play pa-res">
       {end.quiz ? <><h1>تم التسليم</h1><p>أحسنت، أنهيت هذه المحطة. وصلت إجاباتك إلى معلمتك، وستراجعان معًا ما يحتاج إلى تقوية.</p></> : <>
         <div className="pa-big" role="img" aria-label={`${st} من ٣ نجوم`}>{[1, 2, 3].map((j) => <svg key={j} viewBox="0 0 24 24" className={j <= st ? 'on' : ''}><path d="M12 1.8l3.1 6.7 7.3.9-5.4 5 1.4 7.2L12 18l-6.4 3.6L7 14.4l-5.4-5 7.3-.9z" /></svg>)}</div>
