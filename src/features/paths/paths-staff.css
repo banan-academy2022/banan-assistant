@@ -30,3 +30,4 @@
 .pi-plan{list-style:none;margin:0;padding:0;display:grid;gap:10px}.pi-plan .done{border-color:#1f7a52;background:#f1f9f4}.pi-plan .now{border-color:#0e5a3a;box-shadow:0 0 0 1px #0e5a3a}.pi-plan .late{background:#fdf6ea}.pi-save{position:sticky;bottom:10px}
 .ps-st details .ps-task:first-of-type{border-top:0}
 .ps-row .ps-free{display:flex;font-weight:400}
+.pi-err{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:16px;align-items:start}.pi-err>div{display:grid;gap:8px;align-content:start;min-width:0}.pi-err h4{margin:0;font-size:17px}.pi-line{border-top:1px solid #e4ece7;padding-top:8px;display:grid;gap:2px}

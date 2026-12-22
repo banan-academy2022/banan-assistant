@@ -13,7 +13,7 @@ import { Tx } from './item'
 type Any = any
 interface PTask { id: number; student_id: number; day: string; kind: string; station_id: number | null; level: string | null; why: string | null; auto: boolean; feel: string | null; done_at: string | null; correct: number | null; total: number | null; stars: number | null; secs: number | null; tries: number; late: boolean; wrong: { c: string | null; q: string }[]; title: string | null }
 interface Issue { id: number; student_id: number | null; source: string; station_id: number | null; body: string; place: string | null; fixed_at: string | null; created_at: string }
-interface PStudent { student_id: number; active: boolean; auto: boolean; tier: string | null }
+interface PStudent { student_id: number; active: boolean; auto: boolean; tier: string | null; per_day: number }
 interface Unit { id: number; title: string; subject_id: number; grade_level: number; sort: number }
 interface Station { id: number; unit_id: number; title: string; sort: number; aloud: unknown }
 const sb = () => supabase!
@@ -25,6 +25,7 @@ async function q<T>(p: PromiseLike<{ data: T | null; error: { message: string } 
 const LV: Record<string, string> = { learn: 'فهم الفكرة', aloud: 'قراءة جهرية', easy: 'سهل', medium: 'متوسط', hard: 'التحدي', quiz: 'كويز المحطة', support: 'جولة دعم', champ: 'تحدي الأبطال' }
 const TRACK: Record<string, string> = { mental: 'الحساب الذهني', lit: 'لغتي المتقدّمة', spelling: 'القراءة والإملاء' }
 const TIER: Record<string, string> = { support: 'مسار الدعم', core: 'المسار الأساسي', challenge: 'مسار التحدي' }
+const GOAL: Record<string, string> = { support: 'هدفه: الحد الكافي، نجمة في السهل والمتوسط و٣ من ٥ في الكويز', core: 'هدفه: إتقان المتوسط، ثم التحدي', challenge: 'هدفه: التعمّق في المحطة نفسها بأسئلة أصعب، دون أن يسبق الصف' }
 const FEEL: Record<string, string> = { easy: 'قال: سهلة', ok: 'قال: مناسبة', hard: 'قال: صعبة' }
 const SRC: Record<string, string> = { student: 'كتبها الطالب', auto: 'عطل سجّله النظام', help: 'يحتاج شرحًا', admin: 'ملاحظة الإدارة' }
 const dateAr = (d: string, long = true) => parseLocal(d).toLocaleDateString('ar-EG', long ? { weekday: 'long', day: 'numeric', month: 'long' } : { weekday: 'short', day: 'numeric' })
@@ -51,16 +52,45 @@ async function fromTeachers(ids: number[]): Promise<Other[]> {
     ...as.filter((a) => a.assignments && localDay(a.assignments.created_at) >= from).map((a) => { const z = a.assignments, s = subs.find((x) => x.assignment_id === z.id && x.student_id === a.student_id); return { id: `a${z.id}`, student: a.student_id, title: z.title, from: localDay(z.opens_at), to: z.closes_at ? localDay(z.closes_at) : today(), done: s?.submitted_at ?? null, note: `مهمة إلكترونية · ${z.subjects?.name ?? ''}${s?.submitted_at && s.max_score ? ` · ${num(s.score ?? 0)} من ${num(s.max_score)}` : ''}` } }),
   ]
 }
+/** الأخطاء حسب من يتابعها: يعيدها النظام، أو تشرحها المعلمة */
+export interface ErrRow { student_id: number; station_id: number; concept: string; wrong: number; rounds: number; state: 'fixed' | 'retry' | 'check' | 'teacher'; qs: { q: string; given: string | null; right: string | null }[] | null; last_at: string }
+export const loadErrors = (ids: number[]) => ids.length ? q<ErrRow[]>(sb().rpc('path_errors', { p_students: ids })) : Promise.resolve([] as ErrRow[])
+const TF: Record<string, string> = { true: 'صح', false: 'خطأ' }
+export function ErrorRow({ r, who, where, done }: { r: ErrRow; who: string; where?: string; done?: () => void }) {
+  const say = (v: string | null) => (v == null ? '' : TF[v] ?? v)
+  return <div className="pi-task"><div className="ps-sth"><b dir="auto">{who}: {r.concept}</b>{done && <button type="button" className="btn btn-primary btn-sm" onClick={done}>شُرحت له</button>}</div>
+    <small className="muted">{where && `${where} · `}عدد الأخطاء: {num(r.wrong)} · في جولات: {num(r.rounds)}</small>
+    {!!r.qs?.length && <details><summary>الأسئلة وإجاباته</summary><ul>{r.qs.map((x, i) => <li key={i} dir="auto"><Tx t={x.q} />{x.given != null && <><br /><small>أجاب: <Tx t={say(x.given)} /> · الصحيح: <Tx t={say(x.right)} /></small></>}</li>)}</ul></details>}</div>
+}
+interface Bad { id: number; station_id: number; level: string; q: string; answered: number; wrong: number }
+function Errors({ rows, bad, tasks, ps, nameOf, stOf, busy, explain }: { rows: ErrRow[]; bad: Bad[]; tasks: PTask[]; ps: PStudent[]; nameOf: (id: number) => string; stOf: (id: number) => string; busy: boolean; explain: (r: ErrRow) => void }) {
+  const by = (s: string[]) => rows.filter((r) => s.includes(r.state)), teach = by(['teacher']), again = by(['retry', 'check']), fixed = by(['fixed']).length
+  // للإدارة: سؤال يخطئ فيه الجميع، وتخمين سريع، ومهام متراكمة
+  const rush = tasks.filter((t) => t.kind === 'path' && t.total && t.secs != null && t.secs / t.total < 5 && (t.correct ?? 0) / t.total < 0.7 && t.day >= addDays(today(), -7))
+  const late = ps.map((p) => ({ p, n: tasks.filter((t) => t.student_id === p.student_id && !t.done_at && t.day < today()).length })).filter((x) => x.n >= 2)
+  const adm = bad.length + rush.length + late.length
+  return (
+    <section className="ps-st"><h3>الأخطاء: من يتابعها؟</h3>
+      <div className="pi-err">
+        <div><h4>يعيدها النظام ({num(again.length)})</h4><p className="muted">خطأ أول مرة: يعود إليه سؤال شبيه في جولاته التالية حتى يصيب.</p>{again.slice(0, 12).map((r) => <div key={`${r.student_id}${r.station_id}${r.concept}`} className="pi-line"><b dir="auto">{nameOf(r.student_id)}: {r.concept}</b><small className="muted">{stOf(r.station_id)}{r.state === 'check' ? ' · شُرحت، ويتأكد منها' : ''}</small></div>)}{fixed > 0 && <small>أخطأ فيها ثم أتقنها وحده: {num(fixed)}</small>}</div>
+        <div><h4>للمعلمة ({num(teach.length)})</h4><p className="muted">تكرر الخطأ في الفكرة نفسها بجولتين أو أكثر رغم الإعادة.</p>{teach.map((r) => <ErrorRow key={`${r.student_id}${r.station_id}${r.concept}`} r={r} who={nameOf(r.student_id)} where={stOf(r.station_id)} done={busy ? undefined : () => explain(r)} />)}</div>
+        <div><h4>للإدارة ({num(adm)})</h4><p className="muted">ما لا يحله الشرح: سؤال قد يكون غير واضح، أو تخمين، أو مهام متراكمة.</p>
+          {bad.map((x) => <div key={x.id} className="pi-line"><b dir="auto"><Tx t={x.q} /></b><small className="muted">راجع السؤال: أخطأ فيه {num(x.wrong)} من {num(x.answered)} · {stOf(x.station_id)}</small></div>)}
+          {rush.map((t) => <div key={t.id} className="pi-line"><b>{nameOf(t.student_id)}: يجيب بسرعة كبيرة</b><small className="muted">{num(t.total!)} أسئلة في {mins(t.secs!)}، وأصاب {num(t.correct ?? 0)} · {dateAr(t.day, false)}</small></div>)}
+          {late.map(({ p, n }) => <div key={p.student_id} className="pi-line"><b>{nameOf(p.student_id)}: مهام لم تُنجز</b><small className="muted">{num(n)} مهام فات يومها</small></div>)}</div>
+      </div></section>
+  )
+}
 export function PilotBoard({ onAloud }: { onAloud: () => void }) {
   const toast = useToast()
   const { data: d } = useLoader(loadAcademic)
   const [day, setDay] = useState(today()), [busy, setBusy] = useState(false), [err, setErr] = useState('')
-  const [x, setX] = useState<{ ps: PStudent[]; tasks: PTask[]; tiers: Record<number, string>; issues: Issue[]; units: Unit[]; stations: Station[]; open: { class_id: number; station_id: number; levels: string[] }[]; accs: Record<number, { username: string; lastLogin: string | null }>; other: Other[] } | null>(null)
+  const [x, setX] = useState<{ ps: PStudent[]; tasks: PTask[]; tiers: Record<number, string>; issues: Issue[]; units: Unit[]; stations: Station[]; open: { class_id: number; station_id: number; levels: string[] }[]; accs: Record<number, { username: string; lastLogin: string | null }>; other: Other[]; errs: ErrRow[]; bad: Bad[] } | null>(null)
   const [creds, setCreds] = useState<Credential[] | null>(null)
   const load = useCallback(async () => {
     try {
       await q(sb().rpc('pilot_fill_all'))
-      const ps = await q<PStudent[]>(sb().from('pilot_students').select('student_id, active, auto, tier').eq('active', true).order('student_id'))
+      const ps = await q<PStudent[]>(sb().from('pilot_students').select('student_id, active, auto, tier, per_day').eq('active', true).order('student_id'))
       const ids = ps.map((p) => p.student_id), t0 = today()
       const [tasks, tiers, issues, units, stations, open, accs] = await Promise.all([
         q<PTask[]>(sb().rpc('pilot_state', { p_students: ids, p_from: addDays(t0, -30), p_to: addDays(t0, 30) })),
@@ -70,7 +100,7 @@ export function PilotBoard({ onAloud }: { onAloud: () => void }) {
         q<Station[]>(sb().from('path_stations').select('id, unit_id, title, sort, aloud').order('sort')),
         q<Any[]>(sb().from('path_class').select('class_id, station_id, levels')), accountsApi.list(),
       ])
-      setX({ ps, tasks, tiers: Object.fromEntries(tiers.map((r) => [r.student_id, r.tier])), issues, units, stations, open, accs: Object.fromEntries(accs.map((a) => [a.studentId, a])), other: await fromTeachers(ids) })
+      setX({ ps, tasks, tiers: Object.fromEntries(tiers.map((r) => [r.student_id, r.tier])), issues, units, stations, open, accs: Object.fromEntries(accs.map((a) => [a.studentId, a])), other: await fromTeachers(ids), errs: await loadErrors(ids), bad: await q<Bad[]>(sb().rpc('path_bad_items')) })
     } catch (e) { setErr((e as Error).message) }
   }, [])
   useEffect(() => { load() }, [load])
@@ -94,14 +124,17 @@ export function PilotBoard({ onAloud }: { onAloud: () => void }) {
       {x.ps.length === 0 && <EmptyState title="لا طلاب في التجربة" text="أضف طالبًا من أسفل الصفحة." />}
       <div className="pi-grid">{x.ps.map((p) => { const s = stud(p.student_id), a = x.accs[p.student_id], tier = x.tiers[p.student_id], ts = dayT.filter((t) => t.student_id === p.student_id); return (
         <section key={p.student_id} className="ps-st pi-card"><div className="ps-sth"><div className="ps-who"><b>{s?.fullName}</b><small className="muted">{a ? a.lastLogin ? `آخر دخول ${dateAr(localDay(a.lastLogin))}` : 'لم يدخل بعد' : 'بلا حساب دخول'}</small></div><span className={'pi-tier ' + tier}>{TIER[tier]}</span></div>
+          <small>{GOAL[tier]}</small>
           {ts.map((t) => <TaskRow key={t.id} t={t} name={nameT(t)} subj={subjT(t)} busy={busy} onAloud={onAloud} drop={() => act(() => q(sb().from('pilot_tasks').update({ active: false }).eq('id', t.id)), 'أُلغيت المهمة')} />)}
           {!ts.length && <p className="muted">لا مهمة من المسار في هذا اليوم.</p>}
           {x.other.filter((o) => o.student === p.student_id && o.from <= day && o.to >= day && (!o.done || localDay(o.done) >= day)).map((o) => <div key={o.id} className={'pi-task' + (o.done && localDay(o.done) === day ? ' done' : o.to < today() ? ' miss' : '')}><div className="ps-sth"><b dir="auto">{o.title}</b><span className="pi-state">{o.done && localDay(o.done) === day ? 'أُنجزت' : o.to < today() ? 'لم تُنجز' : 'لم تُنجز بعد'}</span></div><small className="muted">من المعلمة · {o.note} · الموعد {dateAr(o.to, false)}</small></div>)}
           <AddTask key={day} p={p} day={day} cls={s?.classId ?? 0} x={x} subjects={d.subjects} busy={busy} add={(b) => act(() => q(sb().from('pilot_tasks').insert({ student_id: p.student_id, day, why: 'من الإدارة', ...b })), 'أُضيفت المهمة')} />
           <div className="ps-row pi-set"><label>المستوى<select className="input" disabled={busy} value={p.tier ?? ''} onChange={(e) => act(() => q(sb().from('pilot_students').update({ tier: e.target.value || null }).eq('student_id', p.student_id)), 'حُفظ المستوى')}><option value="">يحدده النظام من الأداء</option>{Object.entries(TIER).map(([k, n]) => <option key={k} value={k}>ثبّت: {n}</option>)}</select></label>
+            <label>مهام المسار يوميًا<select className="input" disabled={busy} value={p.per_day} onChange={(e) => act(() => q(sb().from('pilot_students').update({ per_day: +e.target.value }).eq('student_id', p.student_id)), 'حُفظ العدد')}>{[1, 2, 3, 4].map((n) => <option key={n} value={n}>{num(n)}</option>)}</select></label>
             <label className="ps-free"><input type="checkbox" disabled={busy} checked={p.auto} onChange={(e) => act(() => q(sb().from('pilot_students').update({ auto: e.target.checked }).eq('student_id', p.student_id)))} /> تنزل مهمته وحدها كل يوم</label></div>
         </section>) })}</div>
 
+      <Errors rows={x.errs} bad={x.bad} tasks={x.tasks} ps={x.ps} nameOf={(i) => stud(i)?.fullName ?? ''} stOf={(i) => x.stations.find((s) => s.id === i)?.title ?? ''} busy={busy} explain={(r) => act(() => q(sb().rpc('path_explain', { p_student: r.student_id, p_station: r.station_id, p_concept: r.concept })), 'سيعيد النظام السؤال عنها للتأكد')} />
       <Issues list={x.issues} nameOf={(i) => stud(i)?.fullName ?? 'عام'} busy={busy} fix={(i) => act(() => q(sb().from('pilot_issues').update({ fixed_at: new Date().toISOString() }).eq('id', i)), 'سُجّل الحل')} add={(b) => act(() => q(sb().from('pilot_issues').insert({ source: 'admin', body: b })), 'سُجّلت الملاحظة')} />
       <History x={x} nameOf={(i) => stud(i)?.fullName ?? ''} day={day} pick={setDay} />
       <Ready tasks={x.tasks} issues={x.issues} />
@@ -135,7 +168,7 @@ function AddTask({ p, day, cls, x, subjects, busy, add }: { p: PStudent; day: st
     <div className="ps-time"><div className="ps-row"><label>التدريب<select className="input" value={k} onChange={(e) => setK(e.target.value)}>{sts.map((o) => <option key={o.s.id} value={`s${o.s.id}`}>{subj(o.s.unit_id)}: {o.s.title}</option>)}{Object.entries(TRACK).map(([z, n]) => <option key={z} value={z}>{n}</option>)}<option value="homework">واجب أكتبه أنا</option></select></label>
       {k === 'homework' && <label>نص الواجب<input className="input" maxLength={200} value={ti} onChange={(e) => setTi(e.target.value)} placeholder="مثال: تمارين صفحة ٤٠ في الرياضيات" /></label>}
       {st && <label>المستوى<select className="input" value={lv} onChange={(e) => setL(e.target.value)}>{lvs.map((z) => <option key={z} value={z}>{LV[z]}</option>)}</select></label>}</div>
-      <div className="ps-row"><button type="button" className="btn btn-primary btn-sm" disabled={busy || (k === 'homework' && ti.trim().length < 2)} onClick={() => { add(k === 'homework' ? { kind: k, title: ti.trim() } : st ? { kind: 'path', station_id: st.s.id, level: lv } : { kind: k }); setOn(false) }}>أضفها إلى {day === today() ? 'اليوم' : dateAr(day)}</button><button type="button" className="btn btn-ghost btn-sm" onClick={() => setOn(false)}>إلغاء</button></div>{p.auto && <small className="muted">تنزل مهمة تلقائية أيضًا بعد إنجاز هذه إن كان في مسار التحدي.</small>}</div>
+      <div className="ps-row"><button type="button" className="btn btn-primary btn-sm" disabled={busy || (k === 'homework' && ti.trim().length < 2)} onClick={() => { add(k === 'homework' ? { kind: k, title: ti.trim() } : st ? { kind: 'path', station_id: st.s.id, level: lv } : { kind: k }); setOn(false) }}>أضفها إلى {day === today() ? 'اليوم' : dateAr(day)}</button><button type="button" className="btn btn-ghost btn-sm" onClick={() => setOn(false)}>إلغاء</button></div>{p.auto && <small className="muted">ما تضيفه يُحسب من عدد مهامه اليومية، عدا الواجب الذي تكتبه.</small>}</div>
   )
 }
 function Issues({ list, nameOf, busy, fix, add }: { list: Issue[]; nameOf: (id: number | null) => string; busy: boolean; fix: (id: number) => void; add: (b: string) => void }) {
@@ -214,7 +247,7 @@ export function ReadyPlan({ manager }: { manager: boolean }) {
       <div className="chips">{units.map((y) => <button key={y.id} type="button" className="mg-cat" aria-selected={y.id === uid} onClick={() => setUid(y.id)}>{d.subjects.find((s) => s.id === y.subject_id)?.name}: {y.title}</button>)}</div>
       {classes.length > 1 && <div className="chips">{classes.map((c) => <button key={c.id} type="button" className="mg-pick mg-chip" aria-pressed={c.id === cls} onClick={() => setCid(c.id)}>{c.name}</button>)}</div>}
       {!x ? <LoadingState rows={4} /> : <>
-        {manager && <section className="ps-st"><h3>وزّع الوحدة على الأيام</h3><p className="muted">اختر البداية وعدد الأيام لكل محطة، فتُحسب المواعيد وحدها مع تجاوز الجمعة والأحد. عدّل ما تريد ثم احفظ.</p><div className="ps-row"><label>بداية الوحدة<input className="input" type="date" value={start} onChange={(e) => e.target.value && setStart(e.target.value)} /></label><label>أيام كل محطة<input className="input" type="number" min={1} max={15} value={per} onChange={(e) => setPer(e.target.value)} /></label><button type="button" className="btn btn-ghost" onClick={spread}>وزّع المواعيد</button></div></section>}
+        {manager && <section className="ps-st"><h3>وزّع الوحدة على الأيام</h3><p className="muted">اختر البداية وعدد الأيام لكل محطة، فتُحسب المواعيد وحدها مع تجاوز الجمعة والأحد. لا تُفتح محطة جديدة لطالب التجربة قبل موعدها، وإن لم تضع خطة فبين كل محطة والتي تليها أسبوع. عدّل ما تريد ثم احفظ.</p><div className="ps-row"><label>بداية الوحدة<input className="input" type="date" value={start} onChange={(e) => e.target.value && setStart(e.target.value)} /></label><label>أيام كل محطة<input className="input" type="number" min={1} max={15} value={per} onChange={(e) => setPer(e.target.value)} /></label><button type="button" className="btn btn-ghost" onClick={spread}>وزّع المواعيد</button></div></section>}
         {!manager && !Object.keys(x.rows).length && <EmptyState title="لم تضع الإدارة مواعيد هذه الوحدة بعد" />}
         <ol className="pi-plan">{x.st.map((s, i) => { const r = x.rows[s.id], n = studs.filter((z) => x.fin[`${z.id}-${s.id}`]).length, t = today(), st = !r ? '' : n === studs.length && n > 0 ? 'done' : t > r.b ? 'late' : t >= r.a ? 'now' : ''; return (
           <li key={s.id} className={'ps-st ' + st}><div className="ps-sth"><b dir="auto">{num(i + 1)}. {s.title}</b><span className="pi-state">{!r ? 'بلا موعد' : st === 'done' ? 'أنهاها الصف' : st === 'late' ? 'فات موعدها' : st === 'now' ? 'هذه أيامها' : 'قادمة'}</span></div>

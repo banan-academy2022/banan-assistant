@@ -83,7 +83,11 @@ Deno.serve(async (req) => {
       db.rpc('path_ready', { p_stations: openIds }),
     ])
     const count = (s: number, l: string) => Number((ready ?? []).find((r: { station_id: number; level: string; n: number }) => r.station_id === s && r.level === l)?.n ?? 0)
+    // طالب التجربة لا يسبق الصف: يعيد ما نزل له من قبل فقط، ولا يفتح غيره
+    const { data: given } = pilot ? await db.from('pilot_tasks').select('station_id, level').eq('student_id', sid).eq('kind', 'path').eq('active', true).lte('day', day(new Date())) : { data: null }
+    const allowed = given ? new Set(given.map((t) => `${t.station_id}-${t.level}`)) : null
     const levelsOf = (s: { id: number; learn_ok: boolean; aloud: unknown }) => ((pc ?? []).find((x) => x.station_id === s.id)?.levels ?? [])
+      .filter((l: string) => !allowed || allowed.has(`${s.id}-${l}`))
       .filter((l: string) => (l === 'learn' ? s.learn_ok : l === 'aloud' ? !!s.aloud && s.learn_ok : count(s.id, l) >= (l === 'quiz' ? 3 : 5))) as string[]
 
     if (b.action === 'list') {
@@ -110,7 +114,7 @@ Deno.serve(async (req) => {
         if (a.status === 'redo' && s && levelsOf(s).includes('aloud') && !tasks.some((t) => t.station === s.id && t.level === 'aloud')) tasks.push({ id: -s.id, station: s.id, unit: s.unit_id, level: 'aloud', due: day(new Date()), late: false, redo: true })
       }
       // deno-lint-ignore no-explicit-any
-      const unitOf = (t: PT) => (sts ?? []).find((x) => x.id === t.station_id && levelsOf(x).length)?.unit_id ?? null
+      const unitOf = (t: PT) => (sts ?? []).find((x) => x.id === t.station_id)?.unit_id ?? null
       return json({ tasks, pilot: pilotOut(unitOf), units: (us ?? []).map((un: any) => {
         const mine = (all ?? []).filter((s) => s.unit_id === un.id)
         const ids = new Set(mine.map((s) => s.id))
@@ -258,12 +262,13 @@ Deno.serve(async (req) => {
         const rank = (x: { id: number; concept: string | null }) => (weak.has(x.concept) ? 0 : 2) + (recent.has(x.id) ? 1 : 0)
         chosen = shuffle(sp ?? []).sort((x, y) => rank(x) - rank(y)).slice(0, 5)
       } else if (lv === 'champ') {
-        // ٨ أسئلة تحدٍّ: من هذه المحطة ومما سبقها في الوحدة، والجديد أولًا
-        const { data: hs } = await db.from('path_sessions').select('item_ids').eq('student_id', sid).in('level', ['hard', 'champ']).limit(200)
+        // ٥ أسئلة أعمق: الجديد من أسئلة الأبطال في هذه المحطة، ثم تحدٍّ لم يره منها ومما سبقها في الوحدة
+        const { data: hs } = await db.from('path_sessions').select('item_ids').eq('student_id', sid).in('level', ['hard', 'champ']).limit(400)
         const old = new Set((hs ?? []).flatMap((x) => x.item_ids as number[]))
         const { data: before } = ps?.passage ? { data: [] } : await db.from('path_stations').select('id').eq('unit_id', s.unit_id).lt('sort', s.sort).is('passage', null)
-        const { data: hp } = await db.from('path_items').select(cols).in('station_id', [s.id, ...(before ?? []).map((x) => x.id)]).eq('level', 'hard').eq('status', 'approved')
-        chosen = shuffle(hp ?? []).sort((x, y) => Number(old.has(x.id)) - Number(old.has(y.id))).slice(0, ROUND)
+        const { data: hp } = await db.from('path_items').select(cols).in('station_id', [s.id, ...(before ?? []).map((x) => x.id)]).in('level', ['hard', 'champ']).eq('status', 'approved')
+        const rank = (x: { id: number; level: string; station_id: number }) => (old.has(x.id) ? 4 : 0) + (x.level === 'champ' ? 0 : 1) + (x.station_id === s.id ? 0 : 1)
+        chosen = shuffle(hp ?? []).sort((x, y) => rank(x) - rank(y)).slice(0, 5)
       } else if (lv !== 'quiz') {
         // الأسئلة التي لم تظهر في الجولة السابقة أولًا
         chosen = [...chosen.filter((x) => !seen.has(x.id)), ...chosen.filter((x) => seen.has(x.id))]
@@ -272,7 +277,22 @@ Deno.serve(async (req) => {
         const { data: got } = prev?.length ? await db.from('path_progress').select('station_id, stars').eq('student_id', sid).in('station_id', prev.map((x) => x.id)) : { data: [] }
         const back = (got ?? []).filter((x) => Number(x.stars?.[lv] ?? 0) > 0).map((x) => x.station_id)
         const { data: rev } = back.length && !ps?.passage ? await db.from('path_items').select(cols).in('station_id', back).eq('level', lv).eq('status', 'approved').limit(200) : { data: [] }
-        const r = shuffle(rev ?? []).slice(0, 2)
+        let r = shuffle(rev ?? []).slice(0, 2)
+        // طالب التجربة: السؤالان من الأفكار التي أخطأ فيها ولم تثبت بعد، لا عشوائيًّا
+        if (pilot) {
+          const { data: er } = await db.rpc('path_errors', { p_students: [sid] })
+          const { data: sib } = await db.from('path_stations').select('id').eq('unit_id', s.unit_id).is('passage', null)
+          const here = new Set(ps?.passage ? [s.id] : (sib ?? []).map((x) => x.id))
+          // deno-lint-ignore no-explicit-any
+          const due = ((er ?? []) as any[]).filter((x) => ['retry', 'check'].includes(x.state) && here.has(x.station_id))
+          if (due.length) {
+            const { data: c } = await db.from('path_items').select(cols).in('station_id', [...new Set(due.map((x) => x.station_id))]).in('level', ['easy', 'twin', 'medium']).eq('status', 'approved')
+            const used = new Set(chosen.slice(0, ROUND).map((x) => x.id)), byIdea = new Map<string, NonNullable<typeof c>[number]>()
+            for (const x of shuffle(c ?? [])) { const k = `${x.station_id}|${x.concept}`; if (!used.has(x.id) && !seen.has(x.id) && !byIdea.has(k) && due.some((e) => e.station_id === x.station_id && e.concept === x.concept)) byIdea.set(k, x) }
+            const back2 = shuffle([...byIdea.values()]).slice(0, 2)
+            if (back2.length) r = back2
+          }
+        }
         chosen = [...chosen.slice(0, ROUND - r.length), ...r]
         // نوزّع التمارين التفاعلية بين أسئلة الاختيار
         const act = shuffle(chosen.filter((x) => !['choice', 'tf'].includes(x.kind))), txt = shuffle(chosen.filter((x) => ['choice', 'tf'].includes(x.kind)))

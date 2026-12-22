@@ -9,7 +9,8 @@ import { loadAcademic, today, useLoader, useToast } from '../../pages/admin/shar
 import { SendToStudents } from '../students/StaffStudents'
 import { CardView, Feedback, ItemView, MarkText, Passage, Tx } from './item'
 import type { Card, PItem, Region } from './item'
-import { PilotBoard, ReadyPlan } from './Pilot'
+import { ErrorRow, loadErrors, PilotBoard, ReadyPlan } from './Pilot'
+import type { ErrRow } from './Pilot'
 import './paths-staff.css'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -123,11 +124,24 @@ function Follow({ stations, studs, x, reload }: { stations: Station[]; studs: { 
         {rows.map(({ s, v }) => { const qz = x.sess.find((y: Any) => y.student_id === s.id && y.station_id === sid && y.level === 'quiz'); return (
           <tr key={s.id}><th>{s.fullName}</th><td className="n">{num(stars(s.id, sid))} / {num(9)}</td>{v.map((p, i) => <td key={i} className={p == null ? 'z' : p >= 80 ? 'h' : p >= 60 ? 'm' : 'l'}>{p == null ? '—' : p >= 80 ? 'أتقن' : p >= 60 ? 'قريب' : 'يحتاج شرحًا'}</td>)}<td className="n">{qz ? `${num(qz.correct)} من ${num(qz.total)}` : '—'}</td></tr>) })}
       </tbody></table></div>
+      <ErrorsForTeacher st={st} studs={studs} />
       {st.aloud && <AloudList st={st} studs={studs} rows={x.aloud.filter((a: AloudRow) => a.station_id === sid)} cls={x.cls.find((c: ClassRow) => c.station_id === sid)} reload={reload} />}
     </>
   )
 }
 const maxErrs = (st: Station, c: ClassRow | undefined, stu?: number) => (stu != null ? c?.aloud_errs_extra?.[stu] : undefined) ?? c?.aloud_errs ?? st.aloud!.errs ?? 10
+/** الأفكار التي تكرر فيها الخطأ رغم الإعادة: تحتاج شرحًا من المعلمة */
+function ErrorsForTeacher({ st, studs }: { st: Station; studs: { id: number; fullName: string }[] }) {
+  const toast = useToast()
+  const [rows, setRows] = useState<ErrRow[]>([])
+  const load = useCallback(() => { loadErrors(studs.map((s) => s.id)).then((r) => setRows(r.filter((x) => x.station_id === st.id))).catch(toast.fail) }, [st.id, studs]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { load() }, [load])
+  const need = rows.filter((r) => r.state === 'teacher'), soon = rows.filter((r) => ['retry', 'check'].includes(r.state))
+  if (!need.length && !soon.length) return <>{toast.node}</>
+  return <section className="ps-st"><h3>تحتاج إلى شرح منكِ</h3>
+    {!need.length && <p className="muted">لا شيء الآن. النظام يعيد {num(soon.length)} من الأفكار على الطلاب.</p>}
+    {need.map((r) => <ErrorRow key={`${r.student_id}-${r.concept}`} r={r} who={studs.find((s) => s.id === r.student_id)?.fullName ?? ''} done={() => q(sb().rpc('path_explain', { p_student: r.student_id, p_station: r.station_id, p_concept: r.concept })).then(() => { toast.ok('سيعيد النظام السؤال عنها للتأكد'); load() }).catch(toast.fail)} />)}{toast.node}</section>
+}
 function AloudList({ st, studs, rows, cls, reload }: { st: Station; studs: { id: number; fullName: string }[]; rows: AloudRow[]; cls?: ClassRow; reload: () => void }) {
   return <section><h3>القراءة الجهرية</h3>{studs.map((s) => { const r = rows.find((x) => x.student_id === s.id); return <AloudCard key={`${s.id}-${r?.path ?? ''}`} name={s.fullName} r={r} st={st} max={maxErrs(st, cls, s.id)} reload={reload} /> })}</section>
 }
@@ -247,7 +261,7 @@ function Review({ u, stations, reload }: { u: Unit; stations: Station[]; reload:
     <>
       <Notice tone="info">لا يظهر للطالب أي سؤال قبل اعتماده هنا، ثم فتح محطته للصف. الأسئلة كُتبت من صفحات الكتاب بمساعدة الذكاء الاصطناعي، فراجع الجواب والشرح، وعدّل ما يلزم.</Notice>
       <div className="chips">{stations.map((s) => <button key={s.id} type="button" className="mg-pick mg-chip" aria-pressed={sid === s.id} onClick={() => setSid(s.id)}>{left(s.id) ? '' : '✓ '}{s.title}{left(s.id) ? ` (${num(left(s.id))})` : ''}</button>)}<button type="button" className="mg-pick mg-chip" aria-pressed={exam} onClick={() => setSid(0)}>{left(0) ? '' : '✓ '}امتحان الوحدة{left(0) ? ` (${num(left(0))})` : ''}</button></div>
-      {!exam && <Tabs tabs={[...LV.filter(([l]) => l !== 'aloud'), ['twin', 'أسئلة العلاج'] as [string, string]].map(([l, n]) => ({ id: l, label: (left(sid, l) ? '' : '✓ ') + n }))} value={lv} onChange={setLv} />}
+      {!exam && <Tabs tabs={[...LV.filter(([l]) => l !== 'aloud'), ['twin', 'أسئلة العلاج'] as [string, string], ['champ', 'تحدي الأبطال'] as [string, string]].map(([l, n]) => ({ id: l, label: (left(sid, l) ? '' : '✓ ') + n }))} value={lv} onChange={setLv} />}
       {!exam && lv === 'learn' && st ? <>
         <div className="ps-sth"><p className="muted">{num(st.learn.length)} بطاقات · صفحات الكتاب {num(st.page_from)}–{num(st.page_to)}</p><button type="button" className={'btn btn-sm ' + (st.learn_ok ? 'btn-ghost' : 'btn-primary')} onClick={() => approveLearn(!st.learn_ok)}>{st.learn_ok ? 'ألغِ الاعتماد' : 'اعتمد البطاقات'}</button></div>
         {st.passage && <Passage p={st.passage} en={en} open />}

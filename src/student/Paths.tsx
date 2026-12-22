@@ -254,7 +254,7 @@ function Play({ s, lv, en, th, onMap, onGo, onHome }: { onHome?: () => void; s: 
       {end.quiz ? <><h1>تم التسليم</h1><p>أحسنت، أنهيت هذه المحطة. وصلت إجاباتك إلى معلمتك، وستراجعان معًا ما يحتاج إلى تقوية.</p></> : <>
         <div className="pa-big" role="img" aria-label={`${st} من ٣ نجوم`}>{[1, 2, 3].map((j) => <svg key={j} viewBox="0 0 24 24" className={j <= st ? 'on' : ''}><path d="M12 1.8l3.1 6.7 7.3.9-5.4 5 1.4 7.2L12 18l-6.4 3.6L7 14.4l-5.4-5 7.3-.9z" /></svg>)}</div>
         <h1>{lv === 'champ' && st > 1 ? 'بطل التحدي' : ['اقتربت كثيرًا', 'بداية قوية', 'رائع جدًّا', 'إتقان كامل'][st]}</h1>
-        <p>{fixes ? 'أخطأت ثم فهمت وأصلحت بنفسك، وهذا هو التعلّم الحقيقي. ' : ''}{onlyOnce ? (lv === 'champ' ? 'هذه أسئلة مختلطة من محطاتك، وأصعب من المعتاد.' : 'هذه جولة قصيرة تقوّيك في الأفكار التي تحتاج إلى تدريب.') : st === 0 ? 'راجع بطاقات الفكرة ثم عد، فالأسئلة تتبدّل في كل جولة.' : st < 3 ? 'أعد الجولة لتجمع باقي النجوم، فالأسئلة تتبدّل في كل جولة.' : 'جمعت النجوم الثلاث في هذا المستوى.'}</p></>}
+        <p>{fixes ? 'أخطأت ثم فهمت وأصلحت بنفسك، وهذا هو التعلّم الحقيقي. ' : ''}{onlyOnce ? (lv === 'champ' ? 'هذه أسئلة أعمق من المعتاد، ومجرد محاولتها تقوّيك.' : 'هذه جولة قصيرة تقوّيك في الأفكار التي تحتاج إلى تدريب.') : st === 0 ? 'راجع بطاقات الفكرة ثم عد، فالأسئلة تتبدّل في كل جولة.' : st < 3 ? 'أعد الجولة لتجمع باقي النجوم، فالأسئلة تتبدّل في كل جولة.' : 'جمعت النجوم الثلاث في هذا المستوى.'}</p></>}
       <div className="pa-row">{onHome && <button type="button" className="pa-btn" onClick={onHome}>إلى مهامي</button>}{!onHome && !end.quiz && st === 0 && s.levels.includes('learn') && <button type="button" className="pa-btn" onClick={() => onGo('learn')}>راجع الفكرة</button>}{!onHome && can && <button type="button" className="pa-btn" onClick={() => onGo(nx.k)}>إلى مستوى {nx.n}</button>}{!onHome && !end.quiz && !onlyOnce && <button type="button" className="pa-btn g" onClick={() => onGo(lv)}>أعد الجولة</button>}{!onHome && <button type="button" className="pa-btn g" onClick={onMap}>المحطة</button>}</div>
     </main></div>
   }
@@ -262,7 +262,7 @@ function Play({ s, lv, en, th, onMap, onGo, onHome }: { onHome?: () => void; s: 
   return (
     <div className={thClass(th)}><Top title={s.title} back={onHome ? 'مهامي' : quiz ? 'خروج' : 'المحطة'} onBack={onMap}>{r && <Bar n={r.items.length} i={i} tw={r.items.map((x) => !!x.twin)} />}</Top>
       <main className="pa-play">{err && <p className="pa-err">{err}</p>}{!q ? !err && <div className="pa-load" /> : <>
-        {onlyOnce && i === 0 && !res && <p className="pa-note"><b>{levelName(lv)}.</b> {lv === 'champ' ? 'ثمانية أسئلة قوية من محطات مختلفة. هل تجمع النجوم الثلاث من أول مرة؟' : 'خمسة أسئلة فقط على ما أخطأت فيه. خذ وقتك.'}</p>}
+        {onlyOnce && i === 0 && !res && <p className="pa-note"><b>{levelName(lv)}.</b> {lv === 'champ' ? 'خمسة أسئلة أعمق من المعتاد. فكّر على مهل، فكل سؤال يحتاج أكثر من خطوة.' : 'خمسة أسئلة فقط على ما أخطأت فيه. خذ وقتك.'}</p>}
         {r!.passage && <Passage p={r!.passage} en={en} />}
         {q.twin && <b className="pa-twin">سؤال شبيه بالذي أخطأت فيه. جرّب من جديد.</b>}
         <h1 dir={en ? 'ltr' : 'rtl'}><Tx t={q.q} /></h1>
