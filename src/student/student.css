@@ -168,3 +168,12 @@ body.dev-laptop .sp-main { max-width: 1180px; }
 .sp-actframe { flex: 1; width: 100%; border: 0; background: #fff; }
 .sp-actfoot { padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); background: #fff; border-top: 1px solid #e3ece6; }
 .sp-actfoot .sp-btn { width: 100%; margin: 0; }
+
+/* طلاب التجربة */
+.sp-ask{background:#fff7e3;border:2px solid #f0dca6;border-radius:20px;padding:14px 16px;margin-bottom:10px;display:grid;gap:10px}.sp-ask div,.sp-prob div{display:flex;gap:10px;flex-wrap:wrap}.sp-ask button{flex:1 1 90px;min-height:48px;border:2px solid #e3cd90;background:#fff;border-radius:14px;font:inherit;font-weight:700;color:inherit;cursor:pointer}.sp-ask button:hover{background:#fdf0cb}
+.sp-prob{display:grid;gap:10px}.sp-prob label{display:grid;gap:8px;font-weight:700}.sp-prob textarea{font-size:18px;resize:vertical}
+.sp-day{background:var(--g1);color:#fff;border-radius:20px;padding:14px 18px;margin-bottom:12px;display:grid;grid-template-columns:1fr auto;gap:8px 12px;align-items:baseline}.sp-day b{font-size:21px}.sp-day i{grid-column:1/-1;height:10px;border-radius:9px;background:rgba(255,255,255,.25);overflow:hidden}.sp-day u{display:block;height:100%;background:#f3d58d;border-radius:9px;transition:width .4s}
+.sp-dn{background:#f1f9f4;border-color:#cfe5d8}.sp-dn b{color:#4a6155}
+.sp-tick{justify-self:start;min-height:44px;border:2px solid #d5e4da;background:#fff;border-radius:14px;padding:4px 16px;font:inherit;font-weight:700;color:inherit;cursor:pointer;margin:6px 0}.sp-tick.on{background:#e2f2e8;border-color:#9ccab0}
+.sp-now{border-color:var(--g2);background:#f1f9f4;padding:20px 18px}.sp-now em{display:block;font-style:normal;font-weight:700;color:var(--g2);font-size:16px}.sp-now b{font-size:22px}
+.sp-more summary{cursor:pointer;font-weight:700;font-size:18px;min-height:48px;display:flex;align-items:center;gap:8px}

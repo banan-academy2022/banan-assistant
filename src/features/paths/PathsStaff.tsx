@@ -9,6 +9,7 @@ import { loadAcademic, today, useLoader, useToast } from '../../pages/admin/shar
 import { SendToStudents } from '../students/StaffStudents'
 import { CardView, Feedback, ItemView, MarkText, Passage, Tx } from './item'
 import type { Card, PItem, Region } from './item'
+import { PilotBoard, ReadyPlan } from './Pilot'
 import './paths-staff.css'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -30,7 +31,19 @@ async function q<T>(p: PromiseLike<{ data: T | null; error: { message: string } 
 }
 const sb = () => supabase!
 
+/** مسارات بنان: لوحة التجربة والخطة الجاهزة (من الإدارة)، ثم المحطات. المعلمة ترى المحطات والخطة. */
 export function PathsStaff() {
+  const { user } = useAuth()
+  const manager = user?.role === 'admin' || user?.role === 'assistant'
+  const [t, setT] = useState<'board' | 'plan' | 'stations' | null>(null), v = t ?? (manager ? 'board' : 'stations')
+  return (
+    <>
+      <Tabs tabs={[...(manager ? [{ id: 'board' as const, label: 'لوحة التجربة' }] : []), ...(manager ? [{ id: 'plan' as const, label: 'الخطة الجاهزة' }] : []), { id: 'stations' as const, label: 'المحطات والمواد' }, ...(manager ? [] : [{ id: 'plan' as const, label: 'الخطة الجاهزة' }])]} value={v} onChange={setT} />
+      <div style={{ marginTop: 14 }}>{v === 'board' ? <PilotBoard onAloud={() => setT('stations')} /> : v === 'plan' ? <ReadyPlan manager={manager} /> : <StationsView />}</div>
+    </>
+  )
+}
+function StationsView() {
   const { user } = useAuth()
   const manager = user?.role === 'admin' || user?.role === 'assistant'
   const { data: d } = useLoader(loadAcademic)
@@ -46,7 +59,7 @@ export function PathsStaff() {
   if (!units || !d) return <LoadingState rows={4} />
   if (!units.length) return <EmptyState title="لا توجد مسارات لموادك بعد" text="تظهر هنا عندما تُجهَّز وحدة لصفّك ومادتك." />
   const u = units.find((x) => x.id === uid)!
-  const classes = d.classes.filter((c) => c.status === 'active' && c.gradeLevel === u.grade_level)
+  const classes = d.classes.filter((c) => (c.status === 'active' || (manager && /تجريبي/.test(c.name))) && c.gradeLevel === u.grade_level)
   return (
     <div className="ps pt-light">
       <div className="chips">{units.map((x) => <button key={x.id} type="button" className="mg-cat" aria-selected={x.id === uid} onClick={() => setUid(x.id)}>{d.subjects.find((s) => s.id === x.subject_id)?.name}: {x.title}</button>)}</div>

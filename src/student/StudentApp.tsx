@@ -9,8 +9,8 @@ import logoMark from '../assets/logo-mark.webp'
 import { DEVICE, N, SND, api, emailOf, sb, setDevice } from './core'
 import { Lit } from './Lit'
 import { MentalMath } from './Mental'
-import { Paths, levelName, pathsCall } from './Paths'
-import type { PList } from './Paths'
+import { Paths, levelName, pathsCall, setPilot } from './Paths'
+import type { PList, PilotTask } from './Paths'
 import { Spelling } from './Spelling'
 import { Badges, NotesList, RecRow, Recorder } from './Extras'
 import type { Badge, RecTask, TNote } from './Extras'
@@ -71,9 +71,10 @@ function Home() {
   const [sp, setSp] = useState(false)
   const [lit, setLit] = useState(false)
   const [paths, setPaths] = useState<PList>({ units: [], tasks: [] })
-  const [pathU, setPathU] = useState<{ unit: number; station?: number } | null>(null)
-  const loadPaths = useCallback(() => { pathsCall<PList>({ action: 'list' }).then(setPaths).catch(() => {}) }, [])
+  const [pathU, setPathU] = useState<{ unit: number; station?: number; level?: string } | null>(null)
+  const loadPaths = useCallback(() => { pathsCall<PList>({ action: 'list' }).then((x) => { setPilot(!!x.pilot); setPaths(x) }).catch(() => {}) }, [])
   const [hw, setHw] = useState<{ on: boolean; list: Hw[] } | null>(null)
+  const loadHw = useCallback(() => { api<{ on: boolean; list: Hw[] }>({ action: 'homework' }).then(setHw).catch(() => {}) }, [])
   const [recs, setRecs] = useState<RecTask[]>([])
   const [recOpen, setRecOpen] = useState<RecTask | null>(null)
   const [notes, setNotes] = useState<TNote[]>([])
@@ -93,17 +94,17 @@ function Home() {
     // جهاز الصفّ (آيباد/لاب توب) من إعدادات «لغتي المتقدّمة» للصفّ
     sb?.functions.invoke('lit', { body: { action: 'get' } }).then(({ data }) => { if (data?.cfg?.device) setDevice(data.cfg.device) }).catch(() => {})
     load()
-    api<{ on: boolean; list: Hw[] }>({ action: 'homework' }).then(setHw).catch(() => {})
+    loadHw()
     loadExtras()
     loadPaths()
     const t = setInterval(() => { if (!document.hidden) load() }, 12000) // تظهر أنشطة الحصة الجديدة تلقائيًا
     return () => clearInterval(t)
-  }, [load, loadExtras, loadPaths])
+  }, [load, loadExtras, loadPaths, loadHw])
   if (recOpen) return <Recorder t={recOpen} onExit={() => { setRecOpen(null); loadExtras() }} />
-  if (mm) return <MentalMath onExit={() => setMm(false)} />
-  if (sp) return <Spelling onExit={() => setSp(false)} />
-  if (lit) return <Lit onExit={() => setLit(false)} />
-  if (pathU) return <Paths units={paths.units} unit={pathU.unit} station={pathU.station} onExit={() => { setPathU(null); loadPaths() }} />
+  if (mm) return <MentalMath onExit={() => { setMm(false); loadPaths() }} />
+  if (sp) return <Spelling onExit={() => { setSp(false); loadPaths() }} />
+  if (lit) return <Lit onExit={() => { setLit(false); loadPaths() }} />
+  if (pathU) return <Paths units={paths.units} unit={pathU.unit} station={pathU.station} level={pathU.level} onExit={() => { setPathU(null); loadPaths() }} />
   if (open) return <Player item={open} young={/التأسيس|الأول|الثاني|الثالث/.test(me?.className ?? '')} onExit={() => { setOpen(null); load() }} />
   if (ask) return (
     <div className="sp-app sp-result"><main className="sp-main"><div className="sp-card center">
@@ -143,6 +144,15 @@ function Home() {
             )}
             <section>
               <h2>📋 مهام اليوم</h2>
+              {paths.pilot && <PilotDay left={paths.pilot.tasks.length + paths.tasks.length + todo.filter((i) => i.state === 'open').length + (hw?.list.filter((h) => !h.done).length ?? 0) + recs.filter((r) => !r.reviewed && !r.sent).length} done={paths.pilot.done.length + (hw?.list.filter((h) => h.done).length ?? 0)} />}
+              {paths.pilot?.ask.map((t) => <PilotAsk key={t.id} t={t} name={pilotName(t, paths)} onDone={loadPaths} />)}
+              {paths.pilot?.tasks.map((t, n) => t.kind === 'homework' ? <TickRow key={`t${t.id}`} title={t.title!} sub={`واجب · ${t.late ? 'فات موعده، أنجزه الآن' : 'للإنجاز اليوم'}`} on={false} go={() => pathsCall({ action: 'pilot_tick', id: t.id }).then(loadPaths)} /> : (
+                <button key={`t${t.id}`} type="button" className={'sp-task' + (n === 0 ? ' sp-now' : '')} onClick={() => { SND.tap(); if (t.kind === 'mental') setMm(true); else if (t.kind === 'lit') setLit(true); else if (t.kind === 'spelling') setSp(true); else setPathU({ unit: t.unit!, station: t.station!, level: t.level! }) }}>
+                  <span className="sp-ic">{t.level === 'champ' ? '🏆' : t.kind === 'mental' ? '🧠' : t.kind === 'path' ? '🧭' : '📖'}</span>
+                  <span className="sp-tx">{n === 0 && <em>المطلوب منك الآن</em>}<b>{pilotName(t, paths)}</b><small>{t.kind === 'path' ? paths.units.find((x) => x.id === t.unit)?.subject : 'جولة واحدة'} · {t.late ? 'فات موعدها، أنجزها الآن' : 'للإنجاز اليوم'}</small></span>
+                  <span className="sp-go">ابدأ</span>
+                </button>
+              ))}
               {paths.tasks.map((t) => {
                 const u = paths.units.find((x) => x.id === t.unit), st = u?.stations.find((x) => x.id === t.station)
                 return u && st && (
@@ -154,7 +164,7 @@ function Home() {
                 )
               })}
               {recs.filter((r) => !r.reviewed).map((r) => <RecRow key={`r${r.id}`} t={r} onOpen={() => setRecOpen(r)} />)}
-              {!todo.length && !paths.tasks.length && !(hw?.on && hw.list.length) && !recs.some((r) => !r.reviewed) ? <p className="sp-empty">لا توجد مهام الآن. أحسنت! 🌟</p> : todo.map((i) => (
+              {!todo.length && !paths.tasks.length && !paths.pilot?.tasks.length && !(hw?.on && hw.list.length) && !recs.some((r) => !r.reviewed) ? <p className="sp-empty">لا توجد مهام الآن. أحسنت! 🌟</p> : todo.map((i) => (
                 <button key={i.id} type="button" className="sp-task" disabled={i.state === 'upcoming'} onClick={() => go(i)}>
                   <span className="sp-ic">{i.kind === 'html' ? '✨' : i.kind === 'game' ? '🎮' : i.kind === 'exam' ? '📝' : i.kind === 'quiz' ? '⚡' : '📄'}</span>
                   <span className="sp-tx"><b>{i.title}</b><small>{i.subject}{i.state === 'upcoming' ? ` · تبدأ ${when(i.opensAt)}` : i.closesAt ? ` · آخر موعد ${when(i.closesAt)}` : ''}{i.timeLimit ? ` · ⏱ ${N(i.timeLimit)} دقيقة من لحظة الفتح` : ''}</small></span>
@@ -162,6 +172,7 @@ function Home() {
                 </button>
               ))}
             </section>
+            {!!paths.pilot?.done.length && <section><h2>✅ أنجزتها</h2>{paths.pilot.done.map((t) => t.kind === 'homework' ? <TickRow key={t.id} title={t.title!} sub="واجب" on go={() => pathsCall({ action: 'pilot_tick', id: t.id, off: true }).then(loadPaths)} /> : <div key={t.id} className="sp-task sp-dn"><span className="sp-ic">✅</span><span className="sp-tx"><b>{pilotName(t, paths)}</b></span></div>)}</section>}
             {hw?.on && (
               <section>
                 <h2>📒 واجباتي الورقية</h2>
@@ -170,12 +181,14 @@ function Home() {
                   <div key={h.id} className="sp-hw">
                     <span className="sp-ic">📒</span>
                     <span className="sp-tx"><b>{h.subject}: {h.title}</b>{h.details && <small>{h.details}</small>}<small>للتسليم {dayName(h.due)}</small>
+                      {h.done != null && <button type="button" className={'sp-tick' + (h.done ? ' on' : '')} aria-pressed={h.done} onClick={() => { SND.tap(); pathsCall({ action: 'pilot_tick', hw: true, id: h.id, off: h.done }).then(loadHw).catch(() => {}) }}>{h.done ? 'أنجزته ✓' : 'اضغط عندما تنجزه'}</button>}
                       {h.atts ? h.atts.map((a, k) => <HwAttView key={k} a={a} />) : h.file && <a className="sp-hwfile" href={h.file} target="_blank" rel="noreferrer">📎 {h.fileName || 'المرفق'}</a>}</span>
                   </div>
                 ))}
               </section>
             )}
-            {SUBJ.some((g) => paths.units.some((u) => g.is(u.subject)) || g.tracks.some(has)) && <h2 className="sp-h2">🧭 مساراتي</h2>}
+            {SUBJ.some((g) => paths.units.some((u) => g.is(u.subject)) || g.tracks.some(has)) && !paths.pilot && <h2 className="sp-h2">🧭 مساراتي</h2>}
+            {(() => { const all = <>
             {SUBJ.map((g) => {
               const units = paths.units.filter((u) => g.is(u.subject)), tr = g.tracks.filter(has)
               return (units.length > 0 || tr.length > 0) && (
@@ -198,6 +211,8 @@ function Home() {
                 </section>
               )
             })}
+            </>; return !paths.pilot ? all : paths.units.length > 0 && <details className="sp-more"><summary>أريد أن أتدرّب أكثر</summary>{all}</details> })()}
+            {paths.pilot && <PilotProblem />}
             <NotesList list={notes} />
             <Badges list={badges} />
           </>
@@ -205,6 +220,24 @@ function Home() {
       </main>
     </div>
   )
+}
+/** طلاب التجربة: رأيهم في المهمة، وزر «عندي مشكلة» يصل إلى الإدارة */
+const pilotName = (t: PilotTask, p: PList) => t.kind === 'homework' ? t.title ?? '' : t.kind === 'mental' ? 'الحساب الذهني' : t.kind === 'lit' ? 'لغتي المتقدّمة' : t.kind === 'spelling' ? 'القراءة والإملاء' : `${levelName(t.level!)}: ${p.units.find((u) => u.id === t.unit)?.stations.find((s) => s.id === t.station)?.title ?? ''}`
+const PilotDay = ({ left, done }: { left: number; done: number }) => <div className="sp-day"><b>{!left ? (done ? 'أنهيت كل مهام اليوم' : 'لا مهام عليك الآن') : `بقي عليك ${N(left)} اليوم`}</b><span>أنجزت {N(done)} من {N(left + done)}</span><i><u style={{ width: `${left + done ? (done / (left + done)) * 100 : 0}%` }} /></i></div>
+/** بند يشطبه الطالب بنفسه، ويمكنه التراجع */
+function TickRow({ title, sub, on, go }: { title: string; sub: string; on: boolean; go: () => Promise<unknown> }) {
+  const [busy, setBusy] = useState(false)
+  return <button type="button" className={'sp-task' + (on ? ' sp-dn' : '')} aria-pressed={on} disabled={busy} onClick={() => { SND.tap(); setBusy(true); go().catch(() => {}).finally(() => setBusy(false)) }}><span className="sp-ic">{on ? '✅' : '📒'}</span><span className="sp-tx"><b dir="auto">{title}</b><small>{sub}</small></span><span className="sp-go">{on ? 'تراجع' : 'أنجزته'}</span></button>
+}
+function PilotAsk({ t, name, onDone }: { t: PilotTask; name: string; onDone: () => void }) {
+  const [busy, setBusy] = useState(false)
+  const send = async (feel: string) => { SND.tap(); setBusy(true); try { await pathsCall({ action: 'pilot_feel', task: t.id, feel }); onDone() } catch { setBusy(false) } }
+  return <div className="sp-ask"><b>أنجزت «{name}». كيف كانت؟</b><div>{[['easy', 'سهلة'], ['ok', 'مناسبة'], ['hard', 'صعبة']].map(([k, n]) => <button key={k} type="button" disabled={busy} onClick={() => send(k)}>{n}</button>)}</div></div>
+}
+function PilotProblem() {
+  const [open, setOpen] = useState(false), [v, setV] = useState(''), [msg, setMsg] = useState(''), [busy, setBusy] = useState(false)
+  const send = async () => { setBusy(true); setMsg(''); try { await pathsCall({ action: 'pilot_issue', text: v, place: 'الرئيسية' }); setV(''); setOpen(false); setMsg('وصلت ملاحظتك إلى الإدارة. شكرًا لك.') } catch (e) { setMsg((e as Error).message) } finally { setBusy(false) } }
+  return <section className="sp-prob">{open ? <><label>ما المشكلة؟<textarea className="sp-in" rows={3} maxLength={500} value={v} onChange={(e) => setV(e.target.value)} placeholder="مثال: لم يعمل زر التسجيل" /></label><div><button type="button" className="sp-btn" disabled={busy || v.trim().length < 2} onClick={send}>أرسل</button><button type="button" className="sp-btn ghost" onClick={() => setOpen(false)}>إلغاء</button></div></> : <button type="button" className="sp-btn ghost" onClick={() => { setOpen(true); setMsg('') }}>عندي مشكلة</button>}{msg && <p role="status">{msg}</p>}</section>
 }
 /** مسارات الطالب مرتّبة حسب المادة */
 const SUBJ: { name: string; icon: string; cls: string; tracks: string[]; is: (s: string) => boolean }[] = [
@@ -214,7 +247,7 @@ const SUBJ: { name: string; icon: string; cls: string; tracks: string[]; is: (s:
   { name: 'مواد أخرى', icon: '🧭', cls: 'math', tracks: [], is: (s) => !/رياض|عربي|نجليز/.test(s) },
 ]
 type HwAtt = { type: 'file' | 'link'; name: string; url: string; mime?: string }
-interface Hw { id: number; title: string; details: string | null; kind: string; due: string; subject: string; file: string | null; fileName: string | null; atts?: HwAtt[] }
+interface Hw { id: number; title: string; details: string | null; kind: string; due: string; subject: string; file: string | null; fileName: string | null; atts?: HwAtt[]; done?: boolean }
 const hwEmbed = (url: string): string | null => {
   const y = url.match(/(?:youtu\.be\/|v=|shorts\/|embed\/)([\w-]{11})/)
   if (y) return `https://www.youtube-nocookie.com/embed/${y[1]}`
