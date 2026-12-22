@@ -42,7 +42,7 @@ function secState(L: LState, n: number, sec: LSection, ws: Wr[], al: Al[]) {
   return { st, good, need, done, testOpen: good >= need && !st.t, tasks, aOk, aPend, label }
 }
 
-export function Levels({ jr, writings, aloud = [], aiAloud = false, unlocks = [], blocked, reload, onBack, onWrite, onMore, start }: { jr: { L?: LState; bank?: Record<string, { b: number; due: string }> }; writings: Wr[]; aloud?: Al[]; aiAloud?: boolean; unlocks?: string[]; blocked: boolean; reload: () => Promise<void> | void; onBack: () => void; onWrite: (t: WStep) => void; onMore?: () => void; start?: { n: number; s: string } }) {
+export function Levels({ steps = null, jr, writings, aloud = [], aiAloud = false, unlocks = [], blocked, reload, onBack, onWrite, onMore, start }: { steps?: string[] | null; jr: { L?: LState; bank?: Record<string, { b: number; due: string }> }; writings: Wr[]; aloud?: Al[]; aiAloud?: boolean; unlocks?: string[]; blocked: boolean; reload: () => Promise<void> | void; onBack: () => void; onWrite: (t: WStep) => void; onMore?: () => void; start?: { n: number; s: string } }) {
   const [v, setV] = useState<V>(start ? { k: 'sec', ...start } : { k: 'map' })
   const L: LState = jr.L ?? { lv: 1, sec: {} }
   const go = (x: V) => { S.key(); resetT0(); window.scrollTo({ top: 0 }); setV(x) }
@@ -54,7 +54,7 @@ export function Levels({ jr, writings, aloud = [], aiAloud = false, unlocks = []
     onWrite={() => { const sec = secOf(v.r.n, v.r.sec); const t = sec ? secState(L, v.r.n, sec, writings, aloud).tasks.find((x) => !x.pass)?.t : null; if (t) onWrite(t) }} />
   if (v.k === 'sec') {
     const lv = LEVELS[v.n - 1], sec = secOf(v.n, v.s)!
-    return <Section lv={lv} sec={sec} unlocks={unlocks} ss={secState(L, v.n, sec, writings, aloud)} cur={v.n === L.lv} blocked={blocked} onBack={() => go({ k: 'map' })} onWrite={(t) => onWrite(t)} onAloud={(p) => go({ k: 'aloud', n: v.n, s: v.s, p })}
+    return <Section lv={lv} sec={sec} unlocks={unlocks} ss={secState(L, v.n, sec, writings, aloud)} cur={steps ? v.n >= L.lv : v.n === L.lv} blocked={blocked} onBack={() => go({ k: 'map' })} onWrite={(t) => onWrite(t)} onAloud={(p) => go({ k: 'aloud', n: v.n, s: v.s, p })}
       onPlay={(mode, set) => go({ k: 'play', mode, n: v.n, s: v.s, set, items: mode === 'test' ? sec.test : sec.s === 'c' ? sec.sets[set!] : shuffle(sec.sets[set!]) })} />
   }
 
@@ -63,23 +63,26 @@ export function Levels({ jr, writings, aloud = [], aiAloud = false, unlocks = []
     <div className="lt lv">
       <header className="sl-top">
         <button type="button" className="sl-x" onClick={onBack}>→ رجوع</button>
-        <div className="sl-brand"><b>🏆 مستويات لغتي</b><small>أربعة مستويات… تنتقل حين تتقن أقسام المستوى كلّها</small></div>
+        <div className="sl-brand"><b>🏆 مستويات لغتي</b><small>{steps ? 'ما فتحته لك معلّمتك' : 'أربعة مستويات… تنتقل حين تتقن أقسام المستوى كلّها'}</small></div>
       </header>
       {blocked && <div className="lt-lock">🔒 <b>التدريب مغلق الآن</b> أو انتهى وقتك لليوم.</div>}
-      <div className="lv-path">{[...LEVELS, ...LEVELS_PLANNED].map((l) => <i key={l.n} className={l.n <= doneLv ? 'on' : l.n === L.lv ? 'cur' : ''}><b>{N(l.n)}</b></i>)}</div>
+      {steps && !steps.length && <div className="lt-lock">🌱 <b>لم تُفتح لك خطوة بعد.</b></div>}
+      {!steps && <div className="lv-path">{[...LEVELS, ...LEVELS_PLANNED].map((l) => <i key={l.n} className={l.n <= doneLv ? 'on' : l.n === L.lv ? 'cur' : ''}><b>{N(l.n)}</b></i>)}</div>}
       {due.length > 0 && (
         <button type="button" className="jr-review" disabled={blocked} onClick={() => go({ k: 'play', mode: 'review', n: 0, s: '', items: shuffle(due).slice(0, 10) })}>
           <span>🔁</span><div><b>أخطائي للمراجعة</b><small>{due.length === 1 ? 'سؤال واحد عاد' : due.length === 2 ? 'سؤالان عادا' : `${N(due.length)} ${due.length < 11 ? 'أسئلة عادت' : 'سؤالًا عادت'}`} إليك اليوم لتثبّتها</small></div><i>←</i>
         </button>
       )}
       {LEVELS.map((lv) => {
-        const state = lv.n < L.lv ? 'done' : lv.n === L.lv ? 'cur' : 'lock'
-        const sts = lv.sections.map((sec) => secState(L, lv.n, sec, writings, aloud))
+        const secs = lv.sections.filter((x) => !steps || steps.includes(`${x.s}${lv.n}`))
+        if (!secs.length) return null
+        const sts = secs.map((sec) => secState(L, lv.n, sec, writings, aloud))
+        const state = steps ? (sts.every((x) => x.done) ? 'done' : 'cur') : lv.n < L.lv ? 'done' : lv.n === L.lv ? 'cur' : 'lock'
         return (
           <section key={lv.n} className={'lv-card ' + state}>
             <div className="lv-head"><span className="lv-n">{state === 'done' ? '✓' : N(lv.n)}</span><div><b>{lv.name}</b><small>{lv.desc} · النصوص {lv.words}</small></div>
-              <span className="lv-prog">{N(sts.filter((x) => x.done).length)}/{N(lv.sections.length)}</span></div>
-            <div className="lv-secs">{lv.sections.map((sec, k) => (
+              <span className="lv-prog">{N(sts.filter((x) => x.done).length)}/{N(secs.length)}</span></div>
+            <div className="lv-secs">{secs.map((sec, k) => (
               <button type="button" key={sec.s} className={'lv-sec s-' + sec.s + (sts[k].done ? ' ok' : '')} disabled={state === 'lock' || blocked} onClick={() => go({ k: 'sec', n: lv.n, s: sec.s })}>
                 <span className="ic">{sts[k].done ? '🏅' : sec.icon}</span><b>{sec.title}</b><small>{sts[k].label}</small>
               </button>
@@ -87,7 +90,7 @@ export function Levels({ jr, writings, aloud = [], aiAloud = false, unlocks = []
           </section>
         )
       })}
-      {LEVELS_PLANNED.map((l) => (
+      {!steps && LEVELS_PLANNED.map((l) => (
         <section key={l.n} className="lv-card lock"><div className="lv-head"><span className="lv-n">🔒</span><div><b>{l.name}</b><small>{l.desc}</small></div></div></section>
       ))}
       {onMore && <button type="button" className="lv-more" onClick={onMore}>🧩 تدريبات إضافيّة (سرعة القراءة، الإملاء، نصوص أخرى…)</button>}

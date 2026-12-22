@@ -61,19 +61,21 @@ Deno.serve(async (req) => {
         return json({ ok: true })
       }
     }
-    type PT = { id: number; day: string; kind: string; station_id: number | null; level: string | null; feel: string | null; done_at: string | null; title: string | null }
+    type PT = { id: number; day: string; kind: string; station_id: number | null; level: string | null; feel: string | null; done_at: string | null; title: string | null; step?: string | null }
     let mineT: PT[] = []
     if (pilot && ['list', 'start'].includes(b.action)) {
       const now = new Date(), t0 = day(now), from = day(new Date(now.getTime() - 14 * 86400_000))
       if (b.action === 'list') { const { error } = await db.rpc('pilot_fill', { p_student: sid }); if (error) console.error('pilot_fill', error.message) }
       const { data } = await db.rpc('pilot_state', { p_students: [sid], p_from: from, p_to: t0 }); mineT = (data ?? []) as PT[]
+      const gen = mineT.filter((t) => t.kind === 'mental' || t.kind === 'lit' || t.kind === 'write').map((t) => t.id)
+      if (gen.length) { const { data: sp } = await db.from('pilot_tasks').select('id, step').in('id', gen); for (const t of mineT) t.step = sp?.find((x) => x.id === t.id)?.step ?? null }
     }
 
     // ما فُتح لصف الطالب، وفيه محتوى معتمد يكفي
     const { data: pc } = st.class_id ? await db.from('path_class').select('station_id, levels, aloud_secs, aloud_extra, free').eq('class_id', st.class_id) : { data: [] }
     const openIds = (pc ?? []).filter((x) => x.levels.length).map((x) => x.station_id as number)
     const pilotOut = (ok: (t: PT) => number | null) => pilot ? {
-      tasks: mineT.filter((t) => !t.done_at).map((t) => ({ id: t.id, kind: t.kind, title: t.title, station: t.station_id, unit: ok(t), level: t.level, due: t.day, late: t.day < day(new Date()) })).filter((t) => t.kind !== 'path' || t.unit),
+      tasks: mineT.filter((t) => !t.done_at).map((t) => ({ id: t.id, kind: t.kind, title: t.title, step: t.step ?? null, station: t.station_id, unit: ok(t), level: t.level, due: t.day, late: t.day < day(new Date()) })).filter((t) => t.kind !== 'path' || t.unit),
       ask: mineT.filter((t) => t.done_at && !t.feel && t.level !== 'learn' && t.kind !== 'homework' && t.day >= day(new Date(Date.now() - 3 * 86400_000))).slice(-1).map((t) => ({ id: t.id, kind: t.kind, station: t.station_id, unit: ok(t), level: t.level })),
       done: mineT.filter((t) => t.done_at && (t.day === day(new Date()) || day(t.done_at) === day(new Date()))).map((t) => ({ id: t.id, kind: t.kind, title: t.title, station: t.station_id, unit: ok(t), level: t.level })),
     } : null

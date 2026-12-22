@@ -26,9 +26,11 @@ export function MentalReport() {
   const [newTask, setNewTask] = useState<null | { stage: number; rounds: number; minStars: number; who: number[] | null; due: string; note: string }>(null)
   const [who, setWho] = useState<number | null>(null)
   const [ver, setVer] = useState(0)
+  const [seq, setSeq] = useState(false) // الفتح من «الخطة» لهذا الصف
   useEffect(() => {
     if (classId == null || !d || !supabase) return
-    setRows(null); setOpen(null)
+    setRows(null); setOpen(null); setSeq(false)
+    supabase.from('track_seq').select('class_id').eq('class_id', classId).eq('track', 'mental').then(({ data }) => setSeq(!!data?.length))
     supabase.from('mm_class').select('open, round_size, pass_pct').eq('class_id', classId).maybeSingle().then(({ data }) => {
       const o = ((data?.open ?? [1]) as number[]); setOpen(o); setSaved(o)
       const c = { size: Number(data?.round_size ?? 20), pass: Number(data?.pass_pct ?? 90) }; setCfg(c); setSavedCfg(c)
@@ -117,6 +119,7 @@ export function MentalReport() {
             )}
             <section className="mms-open">
               <div className="mms-open-h"><b>🔓 الدرجات المفتوحة لهذا الصف</b><small>اختر ما تريد أن يتدرّب عليه الطلاب، وافتح الدرجات تدريجيًا</small></div>
+              {seq && <Notice tone="info">فتح الدرجات لهذا الصف من قسم «الخطة ومسارات بنان» ← الخطة ← الحساب الذهني، والاختيار هنا لا يؤثّر ما دام التحكم مشغّلًا.</Notice>}
               {!open ? <LoadingState rows={1} /> : LEVELS.map((lv) => (
                 <div key={lv.n} className="mms-open-row">
                   <span className="mms-lv" style={{ background: lv.color }}>{lv.icon} {lv.title}</span>

@@ -9,6 +9,10 @@ import logoMark from '../assets/logo-mark.webp'
 import { DEVICE, N, SND, api, emailOf, sb, setDevice } from './core'
 import { Lit } from './Lit'
 import { MentalMath } from './Mental'
+import { Writing } from './Writing'
+import { stageOf } from '../features/mental/stages'
+import { LSEC_INFO } from '../features/lit/levels'
+import type { LSec } from '../features/lit/levels'
 import { Paths, levelName, pathsCall, setPilot, stepName, stepOf } from './Paths'
 import type { PList, PilotTask } from './Paths'
 import { Spelling } from './Spelling'
@@ -67,9 +71,10 @@ function Home() {
   const [err, setErr] = useState('')
   const [open, setOpen] = useState<Item | null>(null)
   const [ask, setAsk] = useState<Item | null>(null)
-  const [mm, setMm] = useState(false)
+  const [mm, setMm] = useState<boolean | string>(false)
   const [sp, setSp] = useState(false)
-  const [lit, setLit] = useState(false)
+  const [lit, setLit] = useState<boolean | string>(false)
+  const [wr, setWr] = useState<boolean | string>(false)
   const [paths, setPaths] = useState<PList>({ units: [], tasks: [] })
   const [pathU, setPathU] = useState<{ unit: number; station?: number; level?: string } | null>(null)
   const loadPaths = useCallback(() => { pathsCall<PList>({ action: 'list' }).then((x) => { setPilot(!!x.pilot); setPaths(x) }).catch(() => {}) }, [])
@@ -101,9 +106,10 @@ function Home() {
     return () => clearInterval(t)
   }, [load, loadExtras, loadPaths, loadHw])
   if (recOpen) return <Recorder t={recOpen} onExit={() => { setRecOpen(null); loadExtras() }} />
-  if (mm) return <MentalMath onExit={() => { setMm(false); loadPaths() }} />
+  if (mm) return <MentalMath start={typeof mm === 'string' ? Number(mm) : undefined} onExit={() => { setMm(false); loadPaths() }} />
   if (sp) return <Spelling onExit={() => { setSp(false); loadPaths() }} />
-  if (lit) return <Lit onExit={() => { setLit(false); loadPaths() }} />
+  if (wr) return <Writing start={typeof wr === 'string' ? Number(wr) : undefined} onExit={() => { setWr(false); loadPaths() }} />
+  if (lit) return <Lit start={typeof lit === 'string' ? lit : undefined} onExit={() => { setLit(false); loadPaths() }} />
   if (pathU) return <Paths units={paths.units} unit={pathU.unit} station={pathU.station} level={pathU.level} onExit={() => { setPathU(null); loadPaths() }} />
   if (open) return <Player item={open} young={/التأسيس|الأول|الثاني|الثالث/.test(me?.className ?? '')} onExit={() => { setOpen(null); load() }} />
   if (ask) return (
@@ -147,8 +153,8 @@ function Home() {
               {paths.pilot && <PilotDay left={paths.pilot.tasks.length + paths.tasks.length + todo.filter((i) => i.state === 'open').length + (hw?.list.filter((h) => !h.done).length ?? 0) + recs.filter((r) => !r.reviewed && !r.sent).length} done={paths.pilot.done.length + (hw?.list.filter((h) => h.done).length ?? 0)} />}
               {paths.pilot?.ask.map((t) => <PilotAsk key={t.id} t={t} name={pilotName(t, paths)} onDone={loadPaths} />)}
               {paths.pilot?.tasks.map((t, n) => t.kind === 'homework' ? <TickRow key={`t${t.id}`} title={t.title!} sub={`واجب · ${t.late ? 'فات موعده، أنجزه الآن' : 'للإنجاز اليوم'}`} on={false} go={() => pathsCall({ action: 'pilot_tick', id: t.id }).then(loadPaths)} /> : (
-                <button key={`t${t.id}`} type="button" className={'sp-task' + (n === 0 ? ' sp-now' : '')} onClick={() => { SND.tap(); if (t.kind === 'mental') setMm(true); else if (t.kind === 'lit') setLit(true); else if (t.kind === 'spelling') setSp(true); else setPathU({ unit: t.unit!, station: t.station!, level: t.level! }) }}>
-                  <span className="sp-ic">{t.level === 'champ' ? '🏆' : t.kind === 'mental' ? '🧠' : t.kind === 'path' ? '🧭' : '📖'}</span>
+                <button key={`t${t.id}`} type="button" className={'sp-task' + (n === 0 ? ' sp-now' : '')} onClick={() => { SND.tap(); if (t.kind === 'mental') setMm(t.step || true); else if (t.kind === 'lit') setLit(t.step || true); else if (t.kind === 'write') setWr(t.step || true); else if (t.kind === 'spelling') setSp(true); else setPathU({ unit: t.unit!, station: t.station!, level: t.level! }) }}>
+                  <span className="sp-ic">{t.level === 'champ' ? '🏆' : t.kind === 'mental' ? '🧠' : t.kind === 'path' ? '🧭' : t.kind === 'write' ? '✍️' : '📖'}</span>
                   <span className="sp-tx">{n === 0 && <em>المطلوب منك الآن</em>}<b>{pilotName(t, paths)}</b><small>{t.kind === 'path' ? paths.units.find((x) => x.id === t.unit)?.subject : 'جولة واحدة'} · {t.late ? 'فات موعدها، أنجزها الآن' : 'للإنجاز اليوم'}</small>{n === 0 && t.kind === 'path' && t.level !== 'champ' && <Steps at={stepOf(t.level!)} />}</span>
                   <span className="sp-go">ابدأ</span>
                 </button>
@@ -205,6 +211,9 @@ function Home() {
                   {tr.includes('spelling') && (
                     <button type="button" className="sp-mm sp-sl" onClick={() => { SND.tap(); setSp(true) }}><span className="ic">✍️</span><span><b>القراءة والإملاء</b><small>اقرأ صح… اكتب صح</small></span><span className="go">تدرّب</span></button>
                   )}
+                  {tr.includes('write') && (
+                    <button type="button" className="sp-mm sp-sl" onClick={() => { SND.tap(); setWr(true) }}><span className="ic">✍️</span><span><b>التعبير المتدرّج</b><small>من الجملة إلى فقرة مرتبة</small></span><span className="go">اكتب</span></button>
+                  )}
                   {tr.includes('lit') && (
                     <button type="button" className="sp-mm sp-lit" onClick={() => { SND.tap(); setLit(true) }}><span className="ic">🏆</span><span><b>لغتي المتقدّمة</b><small>فهم المقروء · سرعة القراءة · الإملاء · طريق الكاتب</small></span><span className="go">ابدأ</span></button>
                   )}
@@ -222,7 +231,7 @@ function Home() {
   )
 }
 /** طلاب التجربة: رأيهم في المهمة، وزر «عندي مشكلة» يصل إلى الإدارة */
-const pilotName = (t: PilotTask, p: PList) => t.kind === 'homework' ? t.title ?? '' : t.kind === 'mental' ? 'الحساب الذهني' : t.kind === 'lit' ? 'لغتي المتقدّمة' : t.kind === 'spelling' ? 'القراءة والإملاء' : `${stepName(t.level!)}: ${p.units.find((u) => u.id === t.unit)?.stations.find((s) => s.id === t.station)?.title ?? ''}`
+const pilotName = (t: PilotTask, p: PList) => t.kind === 'homework' ? t.title ?? '' : t.kind === 'mental' ? `الحساب الذهني${t.step ? `: ${t.step === '10' ? 'رحلة الضرب والقسمة' : stageOf(+t.step).title}` : ''}` : t.kind === 'write' ? `التعبير المتدرّج${t.step ? `: المحطة ${N(+t.step)}` : ''}` : t.kind === 'lit' ? `لغتي المتقدّمة${t.step ? `: ${LSEC_INFO[t.step[0] as LSec].title}` : ''}` : t.kind === 'spelling' ? 'القراءة والإملاء' : `${stepName(t.level!)}: ${p.units.find((u) => u.id === t.unit)?.stations.find((s) => s.id === t.station)?.title ?? ''}`
 /** خطوات الدرس الثلاث، والحالية مميّزة */
 const Steps = ({ at }: { at: number }) => <span className="sp-steps">{['افهم', 'تدرّب', 'أثبت'].map((n, i) => <i key={n} className={i < at ? 'd' : i === at ? 'n' : ''}>{n}{i < at ? ' ✓' : ''}</i>)}</span>
 const PilotDay = ({ left, done }: { left: number; done: number }) => <div className="sp-day"><b>{!left ? (done ? 'أنهيت كل مهام اليوم' : 'لا مهام عليك الآن') : `بقي عليك ${N(left)} اليوم`}</b><span>أنجزت {N(done)} من {N(left + done)}</span><i><u style={{ width: `${left + done ? (done / (left + done)) * 100 : 0}%` }} /></i></div>
@@ -244,7 +253,7 @@ function PilotProblem() {
 /** مسارات الطالب مرتّبة حسب المادة */
 const SUBJ: { name: string; icon: string; cls: string; tracks: string[]; is: (s: string) => boolean }[] = [
   { name: 'الرياضيات', icon: '📐', cls: 'math', tracks: ['mental'], is: (s) => /رياض/.test(s) },
-  { name: 'اللغة العربية', icon: '📖', cls: 'ar', tracks: ['spelling', 'lit'], is: (s) => /عربي/.test(s) },
+  { name: 'اللغة العربية', icon: '📖', cls: 'ar', tracks: ['write', 'spelling', 'lit'], is: (s) => /عربي/.test(s) },
   { name: 'اللغة الإنجليزية', icon: '🔤', cls: 'en', tracks: [], is: (s) => /نجليز/.test(s) },
   { name: 'مواد أخرى', icon: '🧭', cls: 'math', tracks: [], is: (s) => !/رياض|عربي|نجليز/.test(s) },
 ]

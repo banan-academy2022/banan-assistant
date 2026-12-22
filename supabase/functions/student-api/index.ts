@@ -33,6 +33,11 @@ Deno.serve(async (req) => {
     // المسارات: المفعّلة لصف الطالب + المفتوحة له شخصيًا
     // deno-lint-ignore no-explicit-any
     const TRACKS: string[] = [...new Set([...(((st as any).classes?.student_tracks ?? []) as string[]), ...(((st as any).extra_tracks ?? []) as string[])])]
+    // وضع التسلسل: ما فتحته الإدارة من المسار يُظهره للطالب
+    if (b.action === 'me') for (const t of ['mental', 'lit', 'write']) if (!TRACKS.includes(t)) {
+      const { data: q } = await db.rpc('track_steps', { p_student: sid, p_track: t }).maybeSingle() as { data: { seq: boolean; steps: string[] } | null }
+      if (q?.seq && q.steps.length) TRACKS.push(t)
+    }
 
     if (b.action === 'me') {
       await db.from('student_accounts').update({ last_login: new Date().toISOString() }).eq('student_id', sid)

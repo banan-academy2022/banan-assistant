@@ -21,7 +21,7 @@ interface Cfg { junior?: boolean; device: string; grades: number[]; grade: numbe
 interface Writing { id: number; prompt_id: string; blocks: string[]; status: 'new' | 'reviewed' | 'redo'; pass?: boolean; scores: Record<string, number> | null; mark: number | null; feedback: string | null; words: number; created_at: string; reviewed_at: string | null }
 interface Aloud { id: number; passage_id: string; secs: number; status: string; wcpm: number | null; acc: number | null; note: string | null; created_at: string }
 interface Prog { journey?: JState; read: Record<string, number>; skills: Record<string, [number, number]>; spell: Record<string, number>; ex: Record<string, number>; steps: Record<string, { sent?: boolean }>; speed: { id: string; wpm: number; acc: number; at: string }[]; best: number }
-interface Data { cfg: Cfg; ms?: number; mm?: number; time?: { open: boolean; dailyLeft: number | null; used: number }; prog: Prog; writings: Writing[]; aloud: Aloud[] }
+interface Data { cfg: Cfg; steps?: string[] | null; ms?: number; mm?: number; time?: { open: boolean; dailyLeft: number | null; used: number }; prog: Prog; writings: Writing[]; aloud: Aloud[] }
 interface Fin { hidden?: boolean; passed?: boolean; correct: number; total: number; stars: number; res: { id: string; ok: boolean; right: string }[]; wpm: number | null; secs: number | null; counted: boolean; best: number }
 
 export async function call<T>(body: Record<string, unknown>): Promise<T> {
@@ -84,7 +84,7 @@ type View =
   | { k: 'spellList' } | { k: 'vocabList' } | { k: 'spell'; s: SpStage } | { k: 'path' } | { k: 'step'; s: WStep } | { k: 'ex'; x: XSet; back: View }
   | { k: 'journey'; skill: 'c' | 'w'; n?: number } | { k: 'write'; s: WStep; fromJ?: boolean; fromL?: boolean } | { k: 'freeList' } | { k: 'free'; p: Prompt } | { k: 'mine' }
 
-export function Lit({ onExit }: { onExit: () => void }) {
+export function Lit({ onExit, start }: { onExit: () => void; start?: string }) {
   const [d, setD] = useState<Data | null>(null)
   const [err, setErr] = useState('')
   const [v, setV] = useState<View>({ k: 'hub' })
@@ -98,8 +98,8 @@ export function Lit({ onExit }: { onExit: () => void }) {
   const mine = <T extends { g: Grade }>(xs: T[]) => xs.filter((x) => g.includes(x.g))
   const back = (to: View = { k: 'hub' }) => () => { load(); setV(to) }
 
-  const isLv = [5, 6].includes(Number(d.cfg.grade)) && !d.cfg.junior
-  if (isLv && v.k === 'hub') return <Levels jr={(d.prog.journey ?? {}) as never} writings={d.writings} aloud={(d.aloud ?? []) as never} aiAloud={!!d.cfg.aiAloud} unlocks={(d as { unlocks?: string[] }).unlocks ?? []} blocked={!!d.time && (!d.time.open || d.time.dailyLeft === 0)} reload={load} onBack={onExit} onMore={() => go({ k: 'more' })} onWrite={(t) => go({ k: 'write', s: t, fromL: true })} />
+  const isLv = !!d.steps || [5, 6].includes(Number(d.cfg.grade)) && !d.cfg.junior
+  if (isLv && v.k === 'hub') return <Levels steps={d.steps ?? null} start={start && d.steps?.includes(start) ? { s: start[0], n: +start[1] } : undefined} jr={(d.prog.journey ?? {}) as never} writings={d.writings} aloud={(d.aloud ?? []) as never} aiAloud={!!d.cfg.aiAloud} unlocks={(d as { unlocks?: string[] }).unlocks ?? []} blocked={!!d.time && (!d.time.open || d.time.dailyLeft === 0)} reload={load} onBack={onExit} onMore={d.steps ? undefined : () => go({ k: 'more' })} onWrite={(t) => go({ k: 'write', s: t, fromL: true })} />
   if (v.k === 'journey' && v.skill === 'w') return <Journey key="w" skill="w" jr={d.prog.journey ?? {}} writings={d.writings} start={v.n} blocked={!!d.time && (!d.time.open || d.time.dailyLeft === 0)} reload={load} onBack={back()} onChallenge={() => go({ k: 'freeList' })} onWrite={(n) => go({ k: 'write', s: STEPS[n - 1], fromJ: true })} />
   if (v.k === 'journey' || (d.cfg.junior && v.k === 'hub')) return <Journey key="c" skill="c" jr={d.prog.journey ?? {}} blocked={!!d.time && (!d.time.open || d.time.dailyLeft === 0)} reload={load} onBack={d.cfg.junior ? onExit : back()} onChallenge={d.cfg.junior ? undefined : () => go({ k: 'readList' })} />
   if (v.k === 'read') return <ReadPlay p={v.p} onBack={back({ k: 'readList' })} />

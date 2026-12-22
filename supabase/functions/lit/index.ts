@@ -84,6 +84,12 @@ Deno.serve(async (req) => {
       const grades = ((data?.grades as number[] | null)?.length ? data!.grades : g ? [g] : [5, 6, 7]) as number[]
       return { device: data?.device ?? 'tablet', grades, grade: g ?? grades[grades.length - 1], target: Number(data?.speed_target ?? 100), tracks: (data?.tracks ?? ['read', 'speed', 'vocab', 'spell', 'write']) as string[], aiAloud: !!data?.ai_aloud, timing: (data?.timing ?? {}) as Timing, junior: /ثالث|رابع/.test(className), reveal: { instant: data?.reveal?.instant !== false, score: data?.reveal?.score !== false, marks: data?.reveal?.marks !== false } }
     }
+    // وضع التسلسل: أقسام المستويات التي فتحتها الإدارة لهذا الطالب (null: السلوك المعتاد)
+    const stepsOf = async () => {
+      const { data } = await db.rpc('track_steps', { p_student: sid, p_track: 'lit' }).maybeSingle() as { data: { seq: boolean; steps: string[] } | null }
+      return data?.seq ? data.steps : null
+    }
+    if ((b.action === 'finish' || b.action === 'journey') && await stepsOf()) throw new UserError('هذا التدريب غير مفتوح لك الآن.')
     const load = async () => {
       const { data } = await db.from('lit_progress').select('*').eq('student_id', sid).maybeSingle()
       return data ?? { read: {}, skills: {}, spell: {}, ex: {}, steps: {}, speed: [], best_wpm: 0, day: {}, journey: {} }
@@ -139,7 +145,7 @@ Deno.serve(async (req) => {
         }
       }
       const wsOut = (ws ?? []).map((w) => ({ ...w, pass: w.status === 'reviewed' && Number(w.mark ?? 0) >= MM, ...(cfg.reveal.marks ? {} : { mark: null, scores: null }) }))
-      return json({ cfg, time, mm: MM, ms: MS, prog: { read: p.read, skills: p.skills, spell: p.spell, ex: p.ex, steps: p.steps, speed: p.speed, best: p.best_wpm, journey: p.journey ?? {} }, writings: wsOut, aloud: al ?? [], unlocks: (un ?? []).map((x) => x.item) })
+      return json({ cfg, steps: await stepsOf(), time, mm: MM, ms: MS, prog: { read: p.read, skills: p.skills, spell: p.spell, ex: p.ex, steps: p.steps, speed: p.speed, best: p.best_wpm, journey: p.journey ?? {} }, writings: wsOut, aloud: al ?? [], unlocks: (un ?? []).map((x) => x.item) })
     }
 
     /** قبل أيّ نشاط: أوقات الفتح والحدّ اليوميّ (مع سماح ١٥ دقيقة لإكمال ما بدأه)، ثمّ نضيف مدّته إلى رصيد اليوم */
@@ -302,7 +308,9 @@ Deno.serve(async (req) => {
       const key = `${sec}${n}`, S = LV.S[key], st: { b?: Record<string, number>; t?: boolean; lk?: Record<string, string> } = S ? (L.sec[key] = { b: {}, ...(L.sec[key] ?? {}) }) : { b: {} }
       if (kind === 'practice' || kind === 'test') {
         if (!S) throw new UserError('قسم غير معروف.')
-        if (n > L.lv) throw new UserError('هذا المستوى لم يُفتح بعد. أتقن أقسام مستواك أوّلًا.')
+        const open = await stepsOf()
+        if (open && !open.includes(key)) throw new UserError('لم تُفتح لك هذه الخطوة بعد.')
+        if (!open && n > L.lv) throw new UserError('هذا المستوى لم يُفتح بعد. أتقن أقسام مستواك أوّلًا.')
         if (kind === 'practice') {
           const k = Number(b.set); if (!S.p[k] || !sameSet(S.p[k])) throw new UserError('التدريب غير مكتمل.')
           // 🔒 من رسب في تدريب لا يعيده في اليوم نفسه (حتّى لا يصل إلى الإجابات بالاستبعاد) إلّا بإذن المعلّمة
@@ -314,7 +322,7 @@ Deno.serve(async (req) => {
           passed = pct >= LV.pp; st.b = { ...st.b, [k]: Math.max(st.b?.[k] ?? 0, pct) }
           const lk = { ...(st.lk ?? {}) }; if (passed) delete lk[k]; else lk[k] = today; st.lk = lk
         } else {
-          if (n !== L.lv) throw new UserError('اختبار الإتقان لمستواك الحاليّ فقط.')
+          if (open ? n < L.lv || st.t : n !== L.lv) throw new UserError('اختبار الإتقان لمستواك الحاليّ فقط.')
           const good = Object.values(st.b ?? {}).filter((x) => x >= LV.pp).length
           if (good < Math.min(LV.ps, S.p.length)) throw new UserError(`انجح في ${Math.min(LV.ps, S.p.length)} تدريبات بنسبة ${LV.pp}٪ فأكثر أوّلًا.`)
           if (!sameSet(S.t)) throw new UserError('الاختبار غير مكتمل.')

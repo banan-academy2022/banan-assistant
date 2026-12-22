@@ -23,7 +23,8 @@ const stagesOf = (lv: number) => LEVEL_OF.map((l, i) => (l === lv ? i + 1 : 0)).
 const starOf = (st: Record<string, number>, n: number) => Number(st[String(n)] ?? 0)
 const gateReady = (st: Record<string, number>, lv: number) => stagesOf(lv).every((n) => starOf(st, n) >= 3)
 // مطابق لـ openFor في stages.ts: ⭐⭐⭐ تفتح الدرجة التالية في المستوى، والعبور يفتح أول درجة في المستوى التالي
-function openFor(classOpen: number[], st: Record<string, number>) {
+function openFor(classOpen: number[], st: Record<string, number>, seq = false) {
+  if (seq) return classOpen // وضع التسلسل: لا يفتح إلا ما فتحته الإدارة
   const s = new Set([1, ...classOpen])
   for (let lv = 1; lv <= LEVELS; lv++) {
     const ns = stagesOf(lv)
@@ -83,9 +84,11 @@ Deno.serve(async (req) => {
     const classCfg = async () => {
       const { data } = st.class_id ? await db.from('mm_class').select('open, round_size, pass_pct').eq('class_id', st.class_id).maybeSingle() : { data: null }
       // الدرجات المفتوحة للصف + المفتوحة للطالب شخصيًا
+      const { data: q } = await db.rpc('track_steps', { p_student: sid, p_track: 'mental' }).maybeSingle() as { data: { seq: boolean; steps: string[] } | null }
+      if (q?.seq) return { seq: true, open: q.steps.map(Number).sort((a, b) => a - b), size: Number(data?.round_size ?? 20), pass: Number(data?.pass_pct ?? 90) }
       const { data: me } = await db.from('mm_progress').select('open_extra').eq('student_id', sid).maybeSingle()
       const o = [...new Set([...((data?.open ?? [1]) as number[]), ...((me?.open_extra ?? []) as number[])])].filter((n) => n >= 1 && n <= MAX)
-      return { open: o.length ? o : [1], size: Number(data?.round_size ?? 20), pass: Number(data?.pass_pct ?? 90) }
+      return { seq: false, open: o.length ? o : [1], size: Number(data?.round_size ?? 20), pass: Number(data?.pass_pct ?? 90) }
     }
     // مهام المعلمة النشطة لهذا الطالب، مع عدد الجولات المنجزة لكل مهمة منذ إنشائها
     const tasksOf = async () => {
@@ -142,7 +145,7 @@ Deno.serve(async (req) => {
       const ttc = await ttCfg()
       const tt0 = ((await db.from('mm_progress').select('tt').eq('student_id', sid).maybeSingle()).data?.tt ?? {}) as TT
       const op = tt0.op ?? 'x', stN = tt0.st ?? 0
-      return json({ stage: p.stage, stars: p.stars, open: openFor(cfg.open, p.stars as Record<string, number>), size: cfg.size, pass: cfg.pass, tasks: await tasksOf(), recent: recent ?? [], today: await today(), maxFails: MAX_FAILS, maxGate: MAX_GATE,
+      return json({ stage: p.stage, stars: p.stars, open: openFor(cfg.open, p.stars as Record<string, number>, cfg.seq), seq: cfg.seq, size: cfg.size, pass: cfg.pass, tasks: await tasksOf(), recent: recent ?? [], today: await today(), maxFails: MAX_FAILS, maxGate: MAX_GATE,
         tt: tt0, ttSecs: ttc.secs, ttSkip: ttc.skip && !(tt0.skip ?? []).includes(op + TT_ORDER[stN]) && !tt0.done, ttFails: await ttFailsToday(ttCode(op, false, 3, TT_ORDER[stN])) })
     }
 
@@ -168,7 +171,7 @@ Deno.serve(async (req) => {
       const stage = Math.round(Number(b.stage)), tier = Math.round(Number(b.tier) || 1)
       if (!(stage >= 1 && stage <= MAX) || !(tier >= 1 && tier <= 3)) throw new UserError('درجة غير معروفة.')
       const cfg = await classCfg()
-      if (!openFor(cfg.open, st0).includes(stage) && !(await tasksOf()).some((t) => t.stage === stage)) throw new UserError('هذه الدرجة مقفلة.')
+      if (!openFor(cfg.open, st0, cfg.seq).includes(stage) && !(await tasksOf()).some((t) => t.stage === stage)) throw new UserError('هذه الدرجة مقفلة.')
       if (tier > starOf(st0, stage) + 1) throw new UserError('خذ النجمة السابقة أولًا.')
       const t0 = await today()
       const used = t0.fails[String(stage)] ?? 0
@@ -193,7 +196,7 @@ Deno.serve(async (req) => {
       if (!(stage >= 1 && stage <= MAX)) throw new UserError('درجة غير معروفة.')
       if (!(tier >= 1 && tier <= 3)) throw new UserError('مستوى وقت غير معروف.')
       const cfg = await classCfg()
-      if (!openFor(cfg.open, st0).includes(stage) && !(await tasksOf()).some((t) => t.stage === stage)) throw new UserError('هذه الدرجة مقفلة.')
+      if (!openFor(cfg.open, st0, cfg.seq).includes(stage) && !(await tasksOf()).some((t) => t.stage === stage)) throw new UserError('هذه الدرجة مقفلة.')
       if (tier > starOf(st0, stage) + 1) throw new UserError('خذ النجمة السابقة أولًا.')
       const sess = b.session ? Math.round(Number(b.session)) : 0
       const t0 = await today(sess || undefined)
@@ -224,7 +227,7 @@ Deno.serve(async (req) => {
       const p = await load()
       const stars0 = { ...(p.stars as Record<string, number>) }
       const cfg = await classCfg()
-      if (!openFor(cfg.open, stars0).includes(10)) throw new UserError('تُفتح رحلة الضرب بعد اختبار عبور المستوى الثاني.')
+      if (!openFor(cfg.open, stars0, cfg.seq).includes(10)) throw new UserError(cfg.seq ? 'لم تُفتح لك رحلة الضرب بعد.' : 'تُفتح رحلة الضرب بعد اختبار عبور المستوى الثاني.')
       const { data: row } = await db.from('mm_progress').select('tt').eq('student_id', sid).maybeSingle()
       const tt: TT = { ...((row?.tt ?? {}) as TT) }
       if (tt.done) throw new UserError('أنهيت الرحلة 🏆')
