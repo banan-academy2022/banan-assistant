@@ -63,3 +63,10 @@ cd ../banan-academy && git pull && cp ../banan-academy-/dist/index.html index.ht
 - الخطط: `src/pages/plans/PlansPages.tsx` — الجدول: `src/pages/timetable/TimetablePages.tsx` و`src/features/timetable/solver.ts`.
 - الواجبات: `src/pages/homework/HomeworkPages.tsx` (مرفقات متعددة، فيديو يُحذف بعد التسليم).
 - الأدوار والصلاحيات: `src/config/roles.ts`، الأقسام: `src/config/modules.ts`.
+
+## مسارات بنان
+- لكل وحدة محطات (الرياضيات حسب الدرس، والعربي والإنجليزي حسب المهارة)، ولكل محطة: فهم الفكرة ← (قراءة جهرية بوقت) ← سهل ← متوسط ← تحدي ← كويز. الطالب يرى نجومًا فقط.
+- الجداول `path_*` (الهجرة `20261222_paths.sql`)، ودالة الطالب `paths` (التصحيح على الخادم). `paths-ai` أداة داخلية لاقتطاع صفحات الكتب.
+- المشترك في المستودعين: `src/features/paths` (شاشة الطاقم `PathsStaff.tsx`، وعرض الأسئلة `item.tsx`). شاشة الطالب: `banan-assistant/src/student/Paths.tsx`.
+- لا يظهر للطالب إلا ما اعتمدته الإدارة (`status='approved'`، `learn_ok`) وفتحته المعلمة (`path_class`). الأسئلة وإجاباتها في قاعدة البيانات فقط؛ لا تُرفع إلى GitHub (المستودع عام).
+- امتحان الوحدة: `path_publish_exam` تحوّله إلى مادة «امتحان» عادية، وعلاماته تنزل مسودة في دفتر العلامات. كتاب الرياضيات ٦٩ يبدأ ترقيمه بعد ٤ صفحات (`page_offset` المسجّل ٠).

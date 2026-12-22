@@ -9,6 +9,8 @@ import logoMark from '../assets/logo-mark.webp'
 import { DEVICE, N, SND, api, emailOf, sb, setDevice } from './core'
 import { Lit } from './Lit'
 import { MentalMath } from './Mental'
+import { Paths, levelName, pathsCall } from './Paths'
+import type { PList } from './Paths'
 import { Spelling } from './Spelling'
 import { Badges, NotesList, RecRow, Recorder } from './Extras'
 import type { Badge, RecTask, TNote } from './Extras'
@@ -68,6 +70,9 @@ function Home() {
   const [mm, setMm] = useState(false)
   const [sp, setSp] = useState(false)
   const [lit, setLit] = useState(false)
+  const [paths, setPaths] = useState<PList>({ units: [], tasks: [] })
+  const [pathU, setPathU] = useState<{ unit: number; station?: number } | null>(null)
+  const loadPaths = useCallback(() => { pathsCall<PList>({ action: 'list' }).then(setPaths).catch(() => {}) }, [])
   const [hw, setHw] = useState<{ on: boolean; list: Hw[] } | null>(null)
   const [recs, setRecs] = useState<RecTask[]>([])
   const [recOpen, setRecOpen] = useState<RecTask | null>(null)
@@ -90,13 +95,15 @@ function Home() {
     load()
     api<{ on: boolean; list: Hw[] }>({ action: 'homework' }).then(setHw).catch(() => {})
     loadExtras()
+    loadPaths()
     const t = setInterval(() => { if (!document.hidden) load() }, 12000) // تظهر أنشطة الحصة الجديدة تلقائيًا
     return () => clearInterval(t)
-  }, [load, loadExtras])
+  }, [load, loadExtras, loadPaths])
   if (recOpen) return <Recorder t={recOpen} onExit={() => { setRecOpen(null); loadExtras() }} />
   if (mm) return <MentalMath onExit={() => setMm(false)} />
   if (sp) return <Spelling onExit={() => setSp(false)} />
   if (lit) return <Lit onExit={() => setLit(false)} />
+  if (pathU) return <Paths units={paths.units} unit={pathU.unit} station={pathU.station} onExit={() => { setPathU(null); loadPaths() }} />
   if (open) return <Player item={open} young={/التأسيس|الأول|الثاني|الثالث/.test(me?.className ?? '')} onExit={() => { setOpen(null); load() }} />
   if (ask) return (
     <div className="sp-app sp-result"><main className="sp-main"><div className="sp-card center">
@@ -134,6 +141,27 @@ function Home() {
                 ))}
               </section>
             )}
+            <section>
+              <h2>📋 مهام اليوم</h2>
+              {paths.tasks.map((t) => {
+                const u = paths.units.find((x) => x.id === t.unit), st = u?.stations.find((x) => x.id === t.station)
+                return u && st && (
+                  <button key={`p${t.id}`} type="button" className="sp-task" onClick={() => { SND.tap(); setPathU({ unit: u.id, station: st.id }) }}>
+                    <span className="sp-ic">🧭</span>
+                    <span className="sp-tx"><b>{levelName(t.level)}: {st.title}</b><small>{u.subject} · {t.late ? 'فات موعدها، أنجزها الآن' : `للإنجاز ${dayName(t.due)}`}</small></span>
+                    <span className="sp-go">ابدأ</span>
+                  </button>
+                )
+              })}
+              {recs.filter((r) => !r.reviewed).map((r) => <RecRow key={`r${r.id}`} t={r} onOpen={() => setRecOpen(r)} />)}
+              {!todo.length && !paths.tasks.length && !(hw?.on && hw.list.length) && !recs.some((r) => !r.reviewed) ? <p className="sp-empty">لا توجد مهام الآن. أحسنت! 🌟</p> : todo.map((i) => (
+                <button key={i.id} type="button" className="sp-task" disabled={i.state === 'upcoming'} onClick={() => go(i)}>
+                  <span className="sp-ic">{i.kind === 'html' ? '✨' : i.kind === 'game' ? '🎮' : i.kind === 'exam' ? '📝' : i.kind === 'quiz' ? '⚡' : '📄'}</span>
+                  <span className="sp-tx"><b>{i.title}</b><small>{i.subject}{i.state === 'upcoming' ? ` · تبدأ ${when(i.opensAt)}` : i.closesAt ? ` · آخر موعد ${when(i.closesAt)}` : ''}{i.timeLimit ? ` · ⏱ ${N(i.timeLimit)} دقيقة من لحظة الفتح` : ''}</small></span>
+                  <span className="sp-go">{i.state === 'upcoming' ? '⏳' : i.started ? 'أكمل' : 'ابدأ'}</span>
+                </button>
+              ))}
+            </section>
             {hw?.on && (
               <section>
                 <h2>📒 واجباتي الورقية</h2>
@@ -147,39 +175,29 @@ function Home() {
                 ))}
               </section>
             )}
-            <section>
-              <h2>📚 مهامي</h2>
-              {recs.filter((r) => !r.reviewed).map((r) => <RecRow key={`r${r.id}`} t={r} onOpen={() => setRecOpen(r)} />)}
-              {!todo.length && !recs.some((r) => !r.reviewed) ? <p className="sp-empty">لا توجد مهام الآن. أحسنت! 🌟</p> : todo.map((i) => (
-                <button key={i.id} type="button" className="sp-task" disabled={i.state === 'upcoming'} onClick={() => go(i)}>
-                  <span className="sp-ic">{i.kind === 'html' ? '✨' : i.kind === 'game' ? '🎮' : i.kind === 'exam' ? '📝' : i.kind === 'quiz' ? '⚡' : '📄'}</span>
-                  <span className="sp-tx"><b>{i.title}</b><small>{i.subject}{i.state === 'upcoming' ? ` · تبدأ ${when(i.opensAt)}` : i.closesAt ? ` · آخر موعد ${when(i.closesAt)}` : ''}{i.timeLimit ? ` · ⏱ ${N(i.timeLimit)} دقيقة من لحظة الفتح` : ''}</small></span>
-                  <span className="sp-go">{i.state === 'upcoming' ? '⏳' : i.started ? 'أكمل' : 'ابدأ'}</span>
-                </button>
-              ))}
-            </section>
-            {(has('mental') || has('spelling') || has('lit')) && <h2 className="sp-h2">🎯 تدرّب</h2>}
-            {has('mental') && (
-              <button type="button" className="sp-mm" onClick={() => { SND.tap(); setMm(true) }}>
-                <span className="ic">🧠</span>
-                <span><b>الحساب الذهني</b><small>درّب عقلك ٥ دقائق كل يوم</small></span>
-                <span className="go">تدرّب</span>
-              </button>
-            )}
-            {has('spelling') && (
-              <button type="button" className="sp-mm sp-sl" onClick={() => { SND.tap(); setSp(true) }}>
-                <span className="ic">✍️</span>
-                <span><b>القراءة والإملاء</b><small>اقرأ صح… اكتب صح</small></span>
-                <span className="go">تدرّب</span>
-              </button>
-            )}
-            {has('lit') && (
-              <button type="button" className="sp-mm sp-lit" onClick={() => { SND.tap(); setLit(true) }}>
-                <span className="ic">🏆</span>
-                <span><b>لغتي المتقدّمة</b><small>فهم المقروء · سرعة القراءة · الإملاء · طريق الكاتب</small></span>
-                <span className="go">ابدأ</span>
-              </button>
-            )}
+            {SUBJ.some((g) => paths.units.some((u) => g.is(u.subject)) || g.tracks.some(has)) && <h2 className="sp-h2">🧭 مساراتي</h2>}
+            {SUBJ.map((g) => {
+              const units = paths.units.filter((u) => g.is(u.subject)), tr = g.tracks.filter(has)
+              return (units.length > 0 || tr.length > 0) && (
+                <section key={g.name} className="sp-subj">
+                  <h3>{g.name}</h3>
+                  {units.map((u) => (
+                    <button key={u.id} type="button" className={`sp-mm sp-pa ${g.cls}`} onClick={() => { SND.tap(); setPathU({ unit: u.id }) }}>
+                      <span className="ic">{g.icon}</span><span><b dir={u.lang === 'en' ? 'ltr' : undefined}>{u.title}</b><small>مسار الكتاب: {N(u.stations.filter((x) => x.levels.length).length)} من {N(u.stations.length)} محطات مفتوحة</small></span><span className="go">افتح</span>
+                    </button>
+                  ))}
+                  {tr.includes('mental') && (
+                    <button type="button" className="sp-mm" onClick={() => { SND.tap(); setMm(true) }}><span className="ic">🧠</span><span><b>الحساب الذهني</b><small>درّب عقلك ٥ دقائق كل يوم</small></span><span className="go">تدرّب</span></button>
+                  )}
+                  {tr.includes('spelling') && (
+                    <button type="button" className="sp-mm sp-sl" onClick={() => { SND.tap(); setSp(true) }}><span className="ic">✍️</span><span><b>القراءة والإملاء</b><small>اقرأ صح… اكتب صح</small></span><span className="go">تدرّب</span></button>
+                  )}
+                  {tr.includes('lit') && (
+                    <button type="button" className="sp-mm sp-lit" onClick={() => { SND.tap(); setLit(true) }}><span className="ic">🏆</span><span><b>لغتي المتقدّمة</b><small>فهم المقروء · سرعة القراءة · الإملاء · طريق الكاتب</small></span><span className="go">ابدأ</span></button>
+                  )}
+                </section>
+              )
+            })}
             <NotesList list={notes} />
             <Badges list={badges} />
           </>
@@ -188,6 +206,13 @@ function Home() {
     </div>
   )
 }
+/** مسارات الطالب مرتّبة حسب المادة */
+const SUBJ: { name: string; icon: string; cls: string; tracks: string[]; is: (s: string) => boolean }[] = [
+  { name: 'الرياضيات', icon: '📐', cls: 'math', tracks: ['mental'], is: (s) => /رياض/.test(s) },
+  { name: 'اللغة العربية', icon: '📖', cls: 'ar', tracks: ['spelling', 'lit'], is: (s) => /عربي/.test(s) },
+  { name: 'اللغة الإنجليزية', icon: '🔤', cls: 'en', tracks: [], is: (s) => /نجليز/.test(s) },
+  { name: 'مواد أخرى', icon: '🧭', cls: 'math', tracks: [], is: (s) => !/رياض|عربي|نجليز/.test(s) },
+]
 type HwAtt = { type: 'file' | 'link'; name: string; url: string; mime?: string }
 interface Hw { id: number; title: string; details: string | null; kind: string; due: string; subject: string; file: string | null; fileName: string | null; atts?: HwAtt[] }
 const hwEmbed = (url: string): string | null => {

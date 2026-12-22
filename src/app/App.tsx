@@ -6,6 +6,7 @@ import { CorePage } from '../features/core/CorePage'
 import { MentalReport } from '../features/mental/MentalReport'
 import { SpellingReport } from '../features/spelling/SpellingReport'
 import { LitReport } from '../features/lit/LitReport'
+import { PathsStaff } from '../features/paths/PathsStaff'
 import { TRACKS, TrackAccessPage, useTracks } from '../features/core/tracks'
 import { RecordingsPage } from '../features/students/Recordings'
 import { AuthProvider, useAuth } from '../auth/AuthContext'
@@ -92,15 +93,15 @@ export default function App() {
 /** تقدّم الطلاب: المهارات من المهام، وسلّم الحساب الذهني، وسلّم القراءة والإملاء */
 function Progress() {
   const allowed = useTracks()
-  const [t0, setT] = useState<'skills' | 'mental' | 'spelling' | 'lit'>(/mental/.test(location.hash) ? 'mental' : /spelling/.test(location.hash) ? 'spelling' : /lit/.test(location.hash) ? 'lit' : 'skills')
+  const [t0, setT] = useState<'skills' | 'paths' | 'mental' | 'spelling' | 'lit'>(/paths/.test(location.hash) ? 'paths' : /mental/.test(location.hash) ? 'mental' : /spelling/.test(location.hash) ? 'spelling' : /lit/.test(location.hash) ? 'lit' : 'skills')
   // المسارات للإدارة وشروق، وللمعلمة اللي إلها صلاحية بس
-  const tabs = [{ id: 'skills' as const, label: 'المهارات' }, ...TRACKS.filter((x) => allowed?.has(x.id))]
-  const t = t0 !== 'skills' && !allowed?.has(t0) ? 'skills' : t0
+  const tabs = [{ id: 'skills' as const, label: 'المهارات' }, { id: 'paths' as const, label: '🧭 مسارات بنان' }, ...TRACKS.filter((x) => allowed?.has(x.id))]
+  const t = t0 !== 'skills' && t0 !== 'paths' && !allowed?.has(t0) ? 'skills' : t0
   return (
     <>
       {tabs.length > 1 && <Tabs tabs={tabs} value={t}
         onChange={(v) => { setT(v); location.hash = v === 'skills' ? 'skills' : 'skills-' + v }} />}
-      <div style={{ marginTop: 14 }}>{t === 'skills' ? <SkillsPage /> : t === 'mental' ? <MentalReport /> : t === 'spelling' ? <SpellingReport /> : <LitReport />}</div>
+      <div style={{ marginTop: 14 }}>{t === 'skills' ? <SkillsPage /> : t === 'paths' ? <PathsStaff /> : t === 'mental' ? <MentalReport /> : t === 'spelling' ? <SpellingReport /> : <LitReport />}</div>
     </>
   )
 }

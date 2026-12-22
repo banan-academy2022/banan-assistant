@@ -1,0 +1,13 @@
+/* مسارات بنان — شاشة الطاقم */
+.ps{display:grid;gap:14px}.ps h3{margin:0 0 8px;font-size:19px}.ps p{margin:0}.ps section{min-width:0}
+.ps-say{background:#0e5a3a;color:#fff;border-radius:22px;padding:20px 22px;font-size:clamp(20px,3.4vw,26px);line-height:1.5}
+.ps-scroll{overflow-x:auto}.ps-map{border-collapse:separate;border-spacing:4px;width:100%;min-width:560px}.ps-map th{font-size:14.5px;line-height:1.35;padding:4px;text-align:center}.ps-map tbody th{text-align:start}
+.ps-map td{height:44px;text-align:center;border-radius:12px;font-weight:700;font-size:14.5px;padding:0 6px}.ps-map .h{background:#1f7a52;color:#fff}.ps-map .m{background:#f3d58d;color:#3a2700}.ps-map .l{background:#eeb294;color:#4a1d08}.ps-map .z,.ps-map .n{background:#e9f1ec;color:#34473c}
+.ps-st,.ps-aloud,.ps-q{background:#fff;border:1px solid #d5e4da;border-radius:18px;padding:16px;display:grid;gap:10px;min-width:0}.ps-aloud{margin-bottom:10px}.ps-aloud>div:first-child{display:grid}
+.ps-sth{display:flex;gap:10px;justify-content:space-between;align-items:center;flex-wrap:wrap}.ps-sth h3{margin:0}
+.ps-row{display:flex;gap:10px;flex-wrap:wrap;align-items:end}.ps-row .input{flex:1 1 150px;min-width:0;width:auto}.ps-row input[type=radio]{width:22px;height:22px;align-self:center}.ps-row label,.ps-ed label{display:grid;gap:4px;font-size:15px;font-weight:700}
+.ps-time{background:#f4faf6;border-radius:14px;padding:12px;display:grid;gap:8px}.ps-ex{background:#fff;border:1px solid #d5e4da;border-radius:12px;padding:4px 12px;justify-self:start}.ps-ex button{border:0;background:none;color:#8a4b2a;font:inherit;font-weight:700;min-height:36px;cursor:pointer}
+.ps-task{display:flex;justify-content:space-between;gap:10px;align-items:center;border-top:1px solid #e4ece7;padding-top:8px}
+.ps-q>b{font-size:19px;line-height:1.6}.ps-q.approved{border-color:#1f7a52}.ps-q.rejected{opacity:.6}.ps-q .pt-ops button{min-height:48px;font-size:17px}.ps-q .pt-bd{max-width:400px}.ps-q .pt-fb{padding:10px 14px}.ps-q .pt-fb>b{display:none}.ps-q .pt-fb p{font-size:16px}.ps-q details summary{cursor:pointer;font-weight:700;min-height:32px}.ps-q ul{margin:0;padding-inline-start:20px;line-height:1.8}
+.ps-ed{display:grid;gap:10px}
+.ps audio{width:100%}
