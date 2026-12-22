@@ -177,3 +177,4 @@ body.dev-laptop .sp-main { max-width: 1180px; }
 .sp-tick{justify-self:start;min-height:44px;border:2px solid #d5e4da;background:#fff;border-radius:14px;padding:4px 16px;font:inherit;font-weight:700;color:inherit;cursor:pointer;margin:6px 0}.sp-tick.on{background:#e2f2e8;border-color:#9ccab0}
 .sp-now{border-color:var(--g2);background:#f1f9f4;padding:20px 18px}.sp-now em{display:block;font-style:normal;font-weight:700;color:var(--g2);font-size:16px}.sp-now b{font-size:22px}
 .sp-more summary{cursor:pointer;font-weight:700;font-size:18px;min-height:48px;display:flex;align-items:center;gap:8px}
+.sp-steps{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}.sp-steps i{font-style:normal;font-size:15px;font-weight:700;padding:4px 12px;border-radius:99px;background:#e9f1ec;color:#4a6155}.sp-steps .n{background:var(--g1);color:#fff}.sp-steps .d{background:#d6ecdf;color:#0e5a3a}

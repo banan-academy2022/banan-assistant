@@ -9,7 +9,7 @@ import logoMark from '../assets/logo-mark.webp'
 import { DEVICE, N, SND, api, emailOf, sb, setDevice } from './core'
 import { Lit } from './Lit'
 import { MentalMath } from './Mental'
-import { Paths, levelName, pathsCall, setPilot } from './Paths'
+import { Paths, levelName, pathsCall, setPilot, stepName, stepOf } from './Paths'
 import type { PList, PilotTask } from './Paths'
 import { Spelling } from './Spelling'
 import { Badges, NotesList, RecRow, Recorder } from './Extras'
@@ -149,7 +149,7 @@ function Home() {
               {paths.pilot?.tasks.map((t, n) => t.kind === 'homework' ? <TickRow key={`t${t.id}`} title={t.title!} sub={`واجب · ${t.late ? 'فات موعده، أنجزه الآن' : 'للإنجاز اليوم'}`} on={false} go={() => pathsCall({ action: 'pilot_tick', id: t.id }).then(loadPaths)} /> : (
                 <button key={`t${t.id}`} type="button" className={'sp-task' + (n === 0 ? ' sp-now' : '')} onClick={() => { SND.tap(); if (t.kind === 'mental') setMm(true); else if (t.kind === 'lit') setLit(true); else if (t.kind === 'spelling') setSp(true); else setPathU({ unit: t.unit!, station: t.station!, level: t.level! }) }}>
                   <span className="sp-ic">{t.level === 'champ' ? '🏆' : t.kind === 'mental' ? '🧠' : t.kind === 'path' ? '🧭' : '📖'}</span>
-                  <span className="sp-tx">{n === 0 && <em>المطلوب منك الآن</em>}<b>{pilotName(t, paths)}</b><small>{t.kind === 'path' ? paths.units.find((x) => x.id === t.unit)?.subject : 'جولة واحدة'} · {t.late ? 'فات موعدها، أنجزها الآن' : 'للإنجاز اليوم'}</small></span>
+                  <span className="sp-tx">{n === 0 && <em>المطلوب منك الآن</em>}<b>{pilotName(t, paths)}</b><small>{t.kind === 'path' ? paths.units.find((x) => x.id === t.unit)?.subject : 'جولة واحدة'} · {t.late ? 'فات موعدها، أنجزها الآن' : 'للإنجاز اليوم'}</small>{n === 0 && t.kind === 'path' && t.level !== 'champ' && <Steps at={stepOf(t.level!)} />}</span>
                   <span className="sp-go">ابدأ</span>
                 </button>
               ))}
@@ -222,7 +222,9 @@ function Home() {
   )
 }
 /** طلاب التجربة: رأيهم في المهمة، وزر «عندي مشكلة» يصل إلى الإدارة */
-const pilotName = (t: PilotTask, p: PList) => t.kind === 'homework' ? t.title ?? '' : t.kind === 'mental' ? 'الحساب الذهني' : t.kind === 'lit' ? 'لغتي المتقدّمة' : t.kind === 'spelling' ? 'القراءة والإملاء' : `${levelName(t.level!)}: ${p.units.find((u) => u.id === t.unit)?.stations.find((s) => s.id === t.station)?.title ?? ''}`
+const pilotName = (t: PilotTask, p: PList) => t.kind === 'homework' ? t.title ?? '' : t.kind === 'mental' ? 'الحساب الذهني' : t.kind === 'lit' ? 'لغتي المتقدّمة' : t.kind === 'spelling' ? 'القراءة والإملاء' : `${stepName(t.level!)}: ${p.units.find((u) => u.id === t.unit)?.stations.find((s) => s.id === t.station)?.title ?? ''}`
+/** خطوات الدرس الثلاث، والحالية مميّزة */
+const Steps = ({ at }: { at: number }) => <span className="sp-steps">{['افهم', 'تدرّب', 'أثبت'].map((n, i) => <i key={n} className={i < at ? 'd' : i === at ? 'n' : ''}>{n}{i < at ? ' ✓' : ''}</i>)}</span>
 const PilotDay = ({ left, done }: { left: number; done: number }) => <div className="sp-day"><b>{!left ? (done ? 'أنهيت كل مهام اليوم' : 'لا مهام عليك الآن') : `بقي عليك ${N(left)} اليوم`}</b><span>أنجزت {N(done)} من {N(left + done)}</span><i><u style={{ width: `${left + done ? (done / (left + done)) * 100 : 0}%` }} /></i></div>
 /** بند يشطبه الطالب بنفسه، ويمكنه التراجع */
 function TickRow({ title, sub, on, go }: { title: string; sub: string; on: boolean; go: () => Promise<unknown> }) {

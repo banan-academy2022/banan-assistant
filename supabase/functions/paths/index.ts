@@ -177,6 +177,24 @@ Deno.serve(async (req) => {
           if (ids.length) await db.from('alerts').insert(ids.map((t) => ({ target_user: t, kind: 'warn', title: '🧭 طالب متعثّر في مسارات بنان', body: `لم ينجح ${me?.full_name ?? 'طالب'} ${MAX_FAILS} مرات اليوم في المستوى ${NAMES[ss.level]} من «${s?.title}». قد يحتاج إلى شرح قصير.` })))
         }
       }
+      // فكرة تكرر فيها الخطأ رغم الإعادة: تنبيه لمعلم المادة، مرة في الأسبوع لكل فكرة
+      try {
+        const { data: er } = await db.rpc('path_errors', { p_students: [sid] })
+        // deno-lint-ignore no-explicit-any
+        const need = ((er ?? []) as any[]).filter((x) => x.state === 'teacher' && x.station_id === ss.station_id)
+        if (need.length) {
+          const { data: sx } = await db.from('path_stations').select('title, path_units(subject_id)').eq('id', ss.station_id).single()
+          const { data: me } = await db.from('students').select('full_name').eq('id', sid).single()
+          // deno-lint-ignore no-explicit-any
+          const { data: ta } = await db.from('teaching_assignments').select('teacher_id').eq('class_id', st.class_id).eq('subject_id', (sx as any)?.path_units?.subject_id).is('end_date', null)
+          const to = [...new Set((ta ?? []).map((x) => x.teacher_id))], title = '🧭 فكرة تحتاج إلى شرح'
+          for (const e of to.length ? need : []) {
+            const body = `${me?.full_name}: تكرر الخطأ في «${e.concept}» من درس «${sx?.title}». الأسئلة ونقاط الشرح في «الخطة ومسارات بنان».`
+            const { count } = await db.from('alerts').select('id', { count: 'exact', head: true }).eq('title', title).eq('body', body).gte('created_at', new Date(Date.now() - 7 * 86400_000).toISOString())
+            if (!count) await db.from('alerts').insert(to.map((t) => ({ target_user: t, kind: 'warn', title, body })))
+          }
+        }
+      } catch (e) { console.error('path alert', (e as Error).message) }
       return json({ stars, best, fixed: ss.twin_ids.filter((i: number) => answers[i]?.ok).length })
     }
 
@@ -286,12 +304,19 @@ Deno.serve(async (req) => {
           // deno-lint-ignore no-explicit-any
           const due = ((er ?? []) as any[]).filter((x) => ['retry', 'check'].includes(x.state) && here.has(x.station_id))
           if (due.length) {
-            const { data: c } = await db.from('path_items').select(cols).in('station_id', [...new Set(due.map((x) => x.station_id))]).in('level', ['easy', 'twin', 'medium']).eq('status', 'approved')
+            const { data: c } = await db.from('path_items').select(cols).in('station_id', [...new Set(due.map((x) => x.station_id))]).in('level', lv === 'easy' ? ['easy', 'twin'] : ['easy', 'twin', 'medium']).eq('status', 'approved')
             const used = new Set(chosen.slice(0, ROUND).map((x) => x.id)), byIdea = new Map<string, NonNullable<typeof c>[number]>()
             for (const x of shuffle(c ?? [])) { const k = `${x.station_id}|${x.concept}`; if (!used.has(x.id) && !seen.has(x.id) && !byIdea.has(k) && due.some((e) => e.station_id === x.station_id && e.concept === x.concept)) byIdea.set(k, x) }
             const back2 = shuffle([...byIdea.values()]).slice(0, 2)
             if (back2.length) r = back2
           }
+        }
+        // جولة مرتبة: اختيار وصح/خطأ، ونوع تفاعلي واحد فقط
+        if (pilot) {
+          const plain = (x: { kind: string }) => ['choice', 'tf'].includes(x.kind), one = shuffle(chosen.filter((x) => !plain(x)))[0]?.kind
+          const fit = (x: { kind: string }) => plain(x) || x.kind === one
+          const ok = chosen.filter(fit)
+          chosen = ok.length >= ROUND - r.length ? ok : [...ok, ...chosen.filter((x) => !fit(x)).slice(0, Math.max(0, 6 - r.length - ok.length))]
         }
         chosen = [...chosen.slice(0, ROUND - r.length), ...r]
         // نوزّع التمارين التفاعلية بين أسئلة الاختيار

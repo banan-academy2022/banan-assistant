@@ -100,7 +100,10 @@ const ClassGoal = ({ have, goal }: { have: number; goal: number }) => (
   <section className="pa-goal"><div><b>هدف الصف</b><span>{N(have)} من {N(goal)} نجمة</span></div><i><u style={{ width: `${Math.min(100, (have / goal) * 100)}%` }} /></i><p>نجومك ونجوم زملائك تتجمّع هنا للوصول إلى الهدف معًا.</p></section>
 )
 
-export const levelName = (k: string) => ({ support: 'جولة دعم', champ: 'تحدي الأبطال' } as Record<string, string>)[k] ?? LVS.find((l) => l.k === k)?.n ?? ''
+/** الدرس عند الطالب ثلاث خطوات، ولا يرى اسم مستواه: افهم، تدرّب، أثبت */
+export const stepOf = (k: string) => (k === 'learn' ? 0 : k === 'quiz' ? 2 : 1)
+export const stepName = (k: string) => (k === 'learn' ? 'افهم' : k === 'quiz' ? 'أثبت' : k === 'aloud' ? 'اقرأ بصوتك' : k === 'champ' ? 'أسئلة أعمق' : 'تدرّب')
+export const levelName = (k: string) => ({ support: 'تدريب قصير', champ: 'أسئلة أعمق' } as Record<string, string>)[k] ?? LVS.find((l) => l.k === k)?.n ?? ''
 export function Paths({ units: u0, unit, station, level, onExit }: { units: PUnit[]; unit: number; station?: number; level?: string; onExit: () => void }) {
   const [units, setUnits] = useState(u0)
   const [view, setView] = useState<{ k: 'unit' } | { k: 'map' | 'learn' | 'aloud'; s: number } | { k: 'play'; s: number; lv: Lv; n: number }>(!station ? { k: 'unit' } : !level ? { k: 'map', s: station } : level === 'learn' || level === 'aloud' ? { k: level, s: station } : { k: 'play', s: station, lv: level as Lv, n: 0 })
@@ -117,7 +120,7 @@ export function Paths({ units: u0, unit, station, level, onExit }: { units: PUni
   if (s && view.k === 'aloud') return <Aloud direct={!!level} s={s} en={en} th={th} onMap={map} />
   if (s && view.k === 'play') return <Play key={view.n} onHome={level ? onExit : undefined} s={s} lv={view.lv} en={en} th={th} onMap={map} onGo={(k) => { load(); go(k) }} />
   if (s) {
-    const lvs = LVS.filter((l) => l.k !== 'aloud' || s.hasAloud)
+    const lvs = LVS.filter((l) => (l.k !== 'aloud' || s.hasAloud) && (!pilotOn || s.levels.includes(l.k)))
     const cur = lvs.findIndex((l) => l.k !== 'quiz' && unlocked(s, l.k) && !isDone(s, l.k))
     const no = u.stations.indexOf(s) + 1
     return (

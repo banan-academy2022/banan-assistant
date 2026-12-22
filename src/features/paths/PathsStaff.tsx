@@ -9,7 +9,7 @@ import { loadAcademic, today, useLoader, useToast } from '../../pages/admin/shar
 import { SendToStudents } from '../students/StaffStudents'
 import { CardView, Feedback, ItemView, MarkText, Passage, Tx } from './item'
 import type { Card, PItem, Region } from './item'
-import { ErrorRow, loadErrors, PilotBoard, ReadyPlan } from './Pilot'
+import { ErrorRow, loadErrors, PilotBoard, ReadyPlan, TeacherInbox } from './Pilot'
 import type { ErrRow } from './Pilot'
 import './paths-staff.css'
 
@@ -36,11 +36,11 @@ const sb = () => supabase!
 export function PathsStaff() {
   const { user } = useAuth()
   const manager = user?.role === 'admin' || user?.role === 'assistant'
-  const [t, setT] = useState<'board' | 'plan' | 'stations' | null>(null), v = t ?? (manager ? 'board' : 'stations')
+  const [t, setT] = useState<'board' | 'inbox' | 'plan' | 'stations' | null>(null), v = t ?? (manager ? 'board' : 'inbox')
   return (
     <>
-      <Tabs tabs={[...(manager ? [{ id: 'board' as const, label: 'لوحة التجربة' }] : []), ...(manager ? [{ id: 'plan' as const, label: 'الخطة الجاهزة' }] : []), { id: 'stations' as const, label: 'المحطات والمواد' }, ...(manager ? [] : [{ id: 'plan' as const, label: 'الخطة الجاهزة' }])]} value={v} onChange={setT} />
-      <div style={{ marginTop: 14 }}>{v === 'board' ? <PilotBoard onAloud={() => setT('stations')} /> : v === 'plan' ? <ReadyPlan manager={manager} /> : <StationsView />}</div>
+      <Tabs tabs={[...(manager ? [{ id: 'board' as const, label: 'لوحة التجربة' }] : []), { id: 'inbox' as const, label: manager ? 'ما يصل إلى المعلمة' : 'يحتاجون إلى شرح' }, ...(manager ? [{ id: 'plan' as const, label: 'الخطة الجاهزة' }] : []), { id: 'stations' as const, label: 'المحطات والمواد' }, ...(manager ? [] : [{ id: 'plan' as const, label: 'الخطة الجاهزة' }])]} value={v} onChange={setT} />
+      <div style={{ marginTop: 14 }}>{v === 'board' ? <PilotBoard onAloud={() => setT('stations')} /> : v === 'inbox' ? <TeacherInbox onAloud={() => setT('stations')} /> : v === 'plan' ? <ReadyPlan manager={manager} /> : <StationsView />}</div>
     </>
   )
 }

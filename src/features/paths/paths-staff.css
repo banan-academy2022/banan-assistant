@@ -31,3 +31,6 @@
 .ps-st details .ps-task:first-of-type{border-top:0}
 .ps-row .ps-free{display:flex;font-weight:400}
 .pi-err{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:16px;align-items:start}.pi-err>div{display:grid;gap:8px;align-content:start;min-width:0}.pi-err h4{margin:0;font-size:17px}.pi-line{border-top:1px solid #e4ece7;padding-top:8px;display:grid;gap:2px}
+.pi-sum{background:#0e5a3a;color:#fff;border-radius:20px;padding:18px 20px;display:grid;gap:12px}.pi-sum h3{margin:0;color:inherit}.pi-sum ul{list-style:none;margin:0;padding:0;display:grid;gap:8px}.pi-sum li{background:rgba(255,255,255,.1);border-radius:12px;padding:8px 14px;border-inline-start:5px solid #8fbfa5}.pi-sum .good{border-color:#a9e0bf}.pi-sum .wait{border-color:#f3d58d}.pi-sum .act{background:#f3d58d;color:#3a2700;border-color:#c98a1b;font-weight:700}.pi-sum p{margin:0}
+.pi-tiers{display:flex;gap:8px;flex-wrap:wrap}.pi-how{background:#fffdf6;border-radius:12px;padding:10px 14px;width:100%}.pi-how ul{margin:4px 0 0}
+.pi-set summary,.pi-more>summary{cursor:pointer;font-weight:700;min-height:40px;display:flex;align-items:center}.pi-more[open]{gap:14px}.pi-more .ps-st{border:0;padding:0;background:none;box-shadow:none}
