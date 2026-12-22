@@ -1,7 +1,8 @@
 /** 🎯 لوحة التجربة (للإدارة): مهمة كل يوم لكل طالب، ومتابعة الإنجاز والأخطاء والمشكلات. والخطة الجاهزة لكل صف.
  *  المهمة التالية يقررها المحرّك في قاعدة البيانات (pilot_fill) حسب أداء الطالب، والإدارة تضيف أو تلغي أو تثبّت المستوى. */
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { EmptyState, LoadingState, Notice } from '../../components/ui'
+import { useAuth } from '../../auth/AuthContext'
+import { ConfirmDialog, EmptyState, LoadingState, Notice } from '../../components/ui'
 import { addDays, num, parseLocal } from '../../lib/dates'
 import { supabase } from '../../lib/supabase'
 import { loadAcademic, today, useLoader, useToast } from '../../pages/admin/shared'
@@ -27,7 +28,7 @@ const LV: Record<string, string> = { learn: 'فهم الفكرة', aloud: 'قر�
 const TRACK: Record<string, string> = { mental: 'الحساب الذهني', lit: 'لغتي المتقدّمة', spelling: 'القراءة والإملاء' }
 const TIER: Record<string, string> = { support: 'يحتاج دعمًا', core: 'متوسط', challenge: 'متقدّم' }
 const UP: Record<string, number> = { support: 0, core: 1, challenge: 2 }
-const GOAL: Record<string, string> = { support: 'هدفه: الحد الكافي، نجمة في السهل والمتوسط و٣ من ٥ في الكويز', core: 'هدفه: إتقان المتوسط، ثم التحدي', challenge: 'هدفه: التعمّق في المحطة نفسها بأسئلة أصعب، دون أن يسبق الصف' }
+const GOAL: Record<string, string> = { support: 'هدفه: الحد الكافي، نجمة في السهل والمتوسط و٣ من ٥ في الكويز', core: 'هدفه: إتقان المتوسط، ثم التحدي', challenge: 'هدفه: التعمّق في المحطة نفسها بأسئلة أصعب، ولا ينفتح له درس قبل أن تشرحه المعلمة' }
 const FEEL: Record<string, string> = { easy: 'قال: سهلة', ok: 'قال: مناسبة', hard: 'قال: صعبة' }
 const SRC: Record<string, string> = { student: 'كتبها الطالب', auto: 'عطل سجّله النظام', help: 'يحتاج شرحًا', admin: 'ملاحظة الإدارة' }
 const dateAr = (d: string, long = true) => parseLocal(d).toLocaleDateString('ar-EG', long ? { weekday: 'long', day: 'numeric', month: 'long' } : { weekday: 'short', day: 'numeric' })
@@ -285,52 +286,58 @@ function Members({ x, d, busy, set }: { x: { ps: PStudent[] }; d: Any; busy: boo
     <div className="ps-row"><select className="input" aria-label="طالب" value={v} onChange={(e) => setV(+e.target.value)}><option value={0}>اختر طالبًا</option>{d.students.filter((s: Any) => s.status === 'active' && !inn.has(s.id)).map((s: Any) => <option key={s.id} value={s.id}>{s.fullName}، {cls(s.classId)}</option>)}</select><button type="button" className="btn btn-primary btn-sm" disabled={busy || !v} onClick={() => { set(v, true); setV(0) }}>أضفه إلى التجربة</button></div></section>
 }
 
-/* ================= الخطة الجاهزة ================= */
-interface PlanRow { class_id: number; station_id: number; day_from: string; day_to: string }
-const nextSchool = (d: string) => { while (isOff(d)) d = addDays(d, 1); return d }
-/** الإدارة توزّع محطات الوحدة على الأيام لكل صف، والمعلمة تراها. وتظهر حالة كل طالب مقارنة بالموعد. */
-export function ReadyPlan({ manager }: { manager: boolean }) {
+/* ================= الخطة: تسلسل الدروس ================= */
+interface SeqRow { station_id: number; title: string; sort: number; has_aloud: boolean; taught_at: string | null; aloud_at: string | null; quiz_at: string | null; students: number; started: number; ready: number; aloud_done: number; quiz_done: number; waiting: string[] }
+const daysOpen = (t: string) => Math.round((parseLocal(today()).getTime() - parseLocal(localDay(t)).getTime()) / 86400_000)
+/** الدروس متسلسلة، وصحّ المعلمة هو الذي يفتحها للطلاب. لا مواعيد: كل صف يمشي بسرعته، والإدارة ترى أين وصل. */
+export function ReadyPlan({ manager, onExam }: { manager: boolean; onExam: () => void }) {
   const toast = useToast()
   const { data: d } = useLoader(loadAcademic)
+  const { user } = useAuth()
   const [units, setUnits] = useState<Unit[] | null>(null), [err, setErr] = useState(''), [uid, setUid] = useState(0), [cid, setCid] = useState(0)
-  const [x, setX] = useState<{ st: Station[]; rows: Record<number, { a: string; b: string }>; saved: string; fin: Record<string, boolean> } | null>(null)
-  const [start, setStart] = useState(nextSchool(today())), [per, setPer] = useState('3'), [busy, setBusy] = useState(false)
+  const [rows, setRows] = useState<SeqRow[] | null>(null), [busy, setBusy] = useState(false), [order, setOrder] = useState(false), [undo, setUndo] = useState<{ s: SeqRow; step: Step } | null>(null)
+  const [prog, setProg] = useState<Record<number, string>>({}) // أين وصل الصف في كل مادة
   useEffect(() => { q<Unit[]>(sb().from('path_units').select('id, title, subject_id, grade_level, sort').order('sort')).then((u) => { setUnits(u); setUid(u[0]?.id ?? 0) }).catch((e) => setErr(e.message)) }, [])
   const u = units?.find((y) => y.id === uid)
-  const classes = useMemo(() => (d && u ? d.classes.filter((c) => c.gradeLevel === u.grade_level && (c.status === 'active' || (manager && /تجريبي/.test(c.name)))) : []), [d, u, manager])
-  const cls = classes.some((c) => c.id === cid) ? cid : classes[0]?.id ?? 0
-  const studs = useMemo(() => d?.students.filter((s) => s.classId === cls && s.status === 'active') ?? [], [d, cls])
-  const load = useCallback(async () => {
-    if (!uid || !cls) return
-    try {
-      const st = await q<Station[]>(sb().from('path_stations').select('id, unit_id, title, sort, aloud').eq('unit_id', uid).order('sort')), ids = st.map((s) => s.id), si = studs.map((s) => s.id)
-      const [pl, qz] = await Promise.all([q<PlanRow[]>(sb().from('path_plan').select('*').eq('class_id', cls).in('station_id', ids)), si.length ? q<Any[]>(sb().from('path_sessions').select('student_id, station_id').in('student_id', si).in('station_id', ids).eq('level', 'quiz').eq('status', 'done')) : []])
-      const rows = Object.fromEntries(pl.map((r) => [r.station_id, { a: r.day_from, b: r.day_to }]))
-      setX({ st, rows, saved: JSON.stringify(rows), fin: Object.fromEntries(qz.map((z) => [`${z.student_id}-${z.station_id}`, true])) })
-    } catch (e) { setErr((e as Error).message) }
-  }, [uid, cls, studs])
-  useEffect(() => { setX(null); load() }, [load])
+  const classes = useMemo(() => (d && u ? d.classes.filter((c) => c.gradeLevel === u.grade_level && (c.status === 'active' || (manager && isDemo(c.name))) && (manager || d.teaching.some((t) => t.teacherId === user?.id && t.classId === c.id && t.subjectId === u.subject_id && !t.endDate))) : []), [d, u, manager, user?.id])
+  const cls = classes.some((c) => c.id === cid) ? cid : (classes.find((c) => isDemo(c.name)) ?? classes[0])?.id ?? 0
+  const load = useCallback(async () => { if (uid && cls) try {
+    setRows(await q<SeqRow[]>(sb().rpc('path_sequence', { p_class: cls, p_unit: uid })))
+    const [st, pc] = await Promise.all([q<{ id: number; unit_id: number }[]>(sb().from('path_stations').select('id, unit_id')), q<{ station_id: number; taught_at: string | null }[]>(sb().from('path_class').select('station_id, taught_at').eq('class_id', cls))])
+    const by: Record<number, [number, number]> = {}
+    for (const z of st) { const b = (by[z.unit_id] ??= [0, 0]); b[1]++; if (pc.some((p) => p.station_id === z.id && p.taught_at)) b[0]++ }
+    setProg(Object.fromEntries(Object.entries(by).map(([k, [a, b]]) => [k, `${num(a)} من ${num(b)}`])))
+  } catch (e) { setErr((e as Error).message) } }, [uid, cls])
+  useEffect(() => { setRows(null); load() }, [load])
   if (err) return <Notice tone="warn">{err}</Notice>
   if (!units || !d) return <LoadingState rows={4} />
   if (!u) return <EmptyState title="لا توجد وحدات جاهزة لموادك بعد" />
-  const spread = () => { let a = nextSchool(start); const n = Math.max(1, Math.min(15, Math.round(+per) || 1)), rows: Record<number, { a: string; b: string }> = {}; for (const s of x!.st) { let b = a; for (let i = 1; i < n; i++) b = nextSchool(addDays(b, 1)); rows[s.id] = { a, b }; a = nextSchool(addDays(b, 1)) } setX({ ...x!, rows }) }
-  const bad = !!x && Object.values(x.rows).some((r) => !r.a || !r.b || r.b < r.a), dirty = !!x && JSON.stringify(x.rows) !== x.saved
-  const save = async () => { setBusy(true); try { await q(sb().from('path_plan').upsert(Object.entries(x!.rows).map(([s, r]) => ({ class_id: cls, station_id: +s, day_from: r.a, day_to: r.b, updated_at: new Date().toISOString() })))); toast.ok('حُفظت الخطة، وتراها معلمة المادة'); await load() } catch (e) { toast.fail(e) } finally { setBusy(false) } }
-  const set = (s: number, k: 'a' | 'b', v: string) => setX({ ...x!, rows: { ...x!.rows, [s]: { ...(x!.rows[s] ?? { a: v, b: v }), [k]: v } } })
+  const act = async (f: () => PromiseLike<{ data: unknown; error: { message: string } | null }>, ok: string) => { setBusy(true); try { await q(f()); toast.ok(ok); await load() } catch (e) { toast.fail(e) } finally { setBusy(false) } }
+  const step = (s: SeqRow, k: Step, on: boolean) => act(() => sb().rpc('path_step', { p_class: cls, p_station: s.station_id, p_step: k, p_on: on }), on ? (k === 'taught' ? 'فُتح الدرس للطلاب، ويصل إليهم ضمن مهامهم' : k === 'quiz' ? 'فُتح الكويز، ويصل إلى من أنهى التدريب' : 'فُتح التسجيل الصوتي') : 'تم التراجع')
+  const cur = rows?.reduce((a, r, i) => (r.taught_at ? i : a), -1) ?? -1, last = rows?.[cur], all = !!rows?.length && rows.every((r) => r.taught_at && r.quiz_at)
   return (
     <div className="ps">
-      <div className="chips">{units.map((y) => <button key={y.id} type="button" className="mg-cat" aria-selected={y.id === uid} onClick={() => setUid(y.id)}>{d.subjects.find((s) => s.id === y.subject_id)?.name}: {y.title}</button>)}</div>
+      <div className="chips">{units.map((y) => <button key={y.id} type="button" className="mg-cat" aria-selected={y.id === uid} onClick={() => setUid(y.id)}>{d.subjects.find((s) => s.id === y.subject_id)?.name}: {y.title}{prog[y.id] && y.grade_level === u.grade_level ? ` (${prog[y.id]})` : ''}</button>)}</div>
       {classes.length > 1 && <div className="chips">{classes.map((c) => <button key={c.id} type="button" className="mg-pick mg-chip" aria-pressed={c.id === cls} onClick={() => setCid(c.id)}>{c.name}</button>)}</div>}
-      {!x ? <LoadingState rows={4} /> : <>
-        {manager && <section className="ps-st"><h3>وزّع الوحدة على الأيام</h3><p className="muted">اختر البداية وعدد الأيام لكل محطة، فتُحسب المواعيد وحدها مع تجاوز الجمعة والأحد. لا تُفتح محطة جديدة لطالب التجربة قبل موعدها، وإن لم تضع خطة فبين كل محطة والتي تليها أسبوع. عدّل ما تريد ثم احفظ.</p><div className="ps-row"><label>بداية الوحدة<input className="input" type="date" value={start} onChange={(e) => e.target.value && setStart(e.target.value)} /></label><label>أيام كل محطة<input className="input" type="number" min={1} max={15} value={per} onChange={(e) => setPer(e.target.value)} /></label><button type="button" className="btn btn-ghost" onClick={spread}>وزّع المواعيد</button></div></section>}
-        {!manager && !Object.keys(x.rows).length && <EmptyState title="لم تضع الإدارة مواعيد هذه الوحدة بعد" />}
-        <ol className="pi-plan">{x.st.map((s, i) => { const r = x.rows[s.id], n = studs.filter((z) => x.fin[`${z.id}-${s.id}`]).length, t = today(), st = !r ? '' : n === studs.length && n > 0 ? 'done' : t > r.b ? 'late' : t >= r.a ? 'now' : ''; return (
-          <li key={s.id} className={'ps-st ' + st}><div className="ps-sth"><b dir="auto">{num(i + 1)}. {s.title}</b><span className="pi-state">{!r ? 'بلا موعد' : st === 'done' ? 'أنهاها الصف' : st === 'late' ? 'فات موعدها' : st === 'now' ? 'هذه أيامها' : 'قادمة'}</span></div>
-            {manager ? <div className="ps-row"><label>من<input className="input" type="date" value={r?.a ?? ''} onChange={(e) => set(s.id, 'a', e.target.value)} /></label><label>إلى<input className="input" type="date" min={r?.a} value={r?.b ?? ''} onChange={(e) => set(s.id, 'b', e.target.value)} /></label></div> : r && <span>من {dateAr(r.a)} إلى {dateAr(r.b)}</span>}
-            <small className="muted">أنهى المحطة {num(n)} من {num(studs.length)}{st === 'late' && n < studs.length ? `، والمتأخرون: ${studs.filter((z) => !x.fin[`${z.id}-${s.id}`]).map((z) => z.fullName).join('، ')}` : ''}</small></li>) })}</ol>
-        {manager && <div className="ps-row pi-save"><button type="button" className="btn btn-primary" disabled={busy || !dirty || bad} onClick={save}>احفظ الخطة</button>{bad && <span>تأكد أن تاريخ النهاية بعد البداية.</span>}</div>}
+      {!classes.length ? <EmptyState title="لا تعلّم هذه المادة لصف له مسارات" /> : !rows ? <LoadingState rows={4} /> : <>
+        <section className="ps-say"><b>{cur < 0 ? 'لم يبدأ أي درس بعد' : all ? 'اكتملت دروس الوحدة' : `الدرس الحالي: ${last!.title}`}</b>
+          <p>{cur < 0 ? 'عندما تشرح الدرس الأول، ضع صحًّا بجانبه فينفتح للطلاب.' : all ? 'الخطوة التالية: امتحان الوحدة.' : !last!.quiz_at && last!.students > 0 && last!.ready === last!.students ? 'كل الطلاب جاهزون للكويز.' : `شُرح ${num(rows.filter((r) => r.taught_at).length)} من ${num(rows.length)} دروس${last && daysOpen(last.taught_at!) >= 7 ? `، والدرس الحالي مفتوح منذ ${num(daysOpen(last.taught_at!))} أيام` : ''}`}</p></section>
+        <ol className="sq">{rows.map((r, i) => { const on = !!r.taught_at, next = i === cur + 1, state = on && r.quiz_at ? 'done' : on ? 'now' : next ? 'next' : 'lock'; return (
+          <li key={r.station_id} className={state}><span className="sq-n" aria-hidden="true">{state === 'done' ? '✓' : num(i + 1)}</span>
+            <div className="sq-b"><div className="ps-sth"><b dir="auto">{r.title}</b>{order && <span className="ps-row"><button type="button" className="btn btn-ghost btn-sm" disabled={busy || !i || on || !!rows[i - 1]?.taught_at} onClick={() => act(() => sb().rpc('path_move', { p_station: r.station_id, p_up: true }), 'تغيّر الترتيب')}>قدّمه</button><button type="button" className="btn btn-ghost btn-sm" disabled={busy || on || i === rows.length - 1} onClick={() => act(() => sb().rpc('path_move', { p_station: r.station_id, p_up: false }), 'تغيّر الترتيب')}>أخّره</button></span>}</div>
+              {(on || next) && !order && <div className="sq-steps">
+                <Tick on={on} busy={busy} label="شرحت الدرس" note={on ? `بدأ به ${num(r.started)} من ${num(r.students)}` : 'ينفتح الفهم والتدريب للطلاب'} go={() => (on ? setUndo({ s: r, step: 'taught' }) : step(r, 'taught', true))} />
+                {r.has_aloud && on && <Tick on={!!r.aloud_at} busy={busy} label="التسجيل الصوتي" note={r.aloud_at ? `سجّل ${num(r.aloud_done)} من ${num(r.students)}` : 'يقرأ الطالب النص بصوته'} go={() => (r.aloud_at ? setUndo({ s: r, step: 'aloud' }) : step(r, 'aloud', true))} />}
+                {on && <Tick on={!!r.quiz_at} busy={busy} hint={!r.quiz_at && r.students > 0 && r.ready === r.students} label="الكويز" note={r.quiz_at ? `أنهاه ${num(r.quiz_done)} من ${num(r.students)}` : `جاهزون له: ${num(r.ready)} من ${num(r.students)}`} go={() => (r.quiz_at ? setUndo({ s: r, step: 'quiz' }) : step(r, 'quiz', true))} />}
+              </div>}
+              {on && !order && r.waiting.length > 0 && r.waiting.length < r.students && <small className="muted">{r.quiz_at ? 'لم ينهوا الكويز' : 'ليسوا جاهزين بعد'}: {r.waiting.join('، ')}</small>}</div></li>) })}
+          <li className={all ? 'next' : 'lock'}><span className="sq-n" aria-hidden="true">★</span><div className="sq-b"><b>امتحان الوحدة</b>{all && <button type="button" className="btn btn-primary btn-sm" onClick={onExam}>إلى الامتحان في «المحطات والمواد»</button>}</div></li></ol>
+        {manager && <div className="ps-row"><button type="button" className="btn btn-ghost btn-sm" onClick={() => setOrder(!order)}>{order ? 'تم الترتيب' : 'غيّر ترتيب الدروس'}</button>{order && <small className="muted">يتغيّر الترتيب لكل صفوف المرحلة، ولا يتحرك درس بدأ به صف.</small>}</div>}
       </>}
+      <ConfirmDialog open={!!undo} title="تراجع" confirmLabel="تراجع" message={undo ? `سيُغلق «${undo.step === 'quiz' ? 'الكويز' : undo.step === 'aloud' ? 'التسجيل الصوتي' : 'الدرس'}» في «${undo.s.title}» عن الطلاب، ويبقى ما أنجزوه محفوظًا.` : ''} onClose={() => setUndo(null)} onConfirm={() => { const z = undo!; setUndo(null); step(z.s, z.step, false) }} />
       {toast.node}
     </div>
   )
 }
+type Step = 'taught' | 'aloud' | 'quiz'
+const Tick = ({ on, label, note, busy, hint, go }: { on: boolean; label: string; note: string; busy: boolean; hint?: boolean; go: () => void }) => <button type="button" role="checkbox" aria-checked={on} className={'sq-t' + (hint ? ' hint' : '')} disabled={busy} onClick={go}><i aria-hidden="true">{on ? '✓' : ''}</i><span><b>{label}</b><small>{hint ? 'الكل جاهز، افتحه الآن' : note}</small></span></button>

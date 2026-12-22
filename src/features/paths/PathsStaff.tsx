@@ -32,15 +32,15 @@ async function q<T>(p: PromiseLike<{ data: T | null; error: { message: string } 
 }
 const sb = () => supabase!
 
-/** مسارات بنان: لوحة التجربة والخطة الجاهزة (من الإدارة)، ثم المحطات. المعلمة ترى المحطات والخطة. */
+/** مسارات بنان: لوحة التجربة (للإدارة)، والخطة (تسلسل الدروس)، وما يحتاج إلى شرح، ثم المحطات. */
 export function PathsStaff() {
   const { user } = useAuth()
   const manager = user?.role === 'admin' || user?.role === 'assistant'
-  const [t, setT] = useState<'board' | 'inbox' | 'plan' | 'stations' | null>(null), v = t ?? (manager ? 'board' : 'inbox')
+  const [t, setT] = useState<'board' | 'inbox' | 'plan' | 'stations' | null>(null), v = t ?? (manager ? 'board' : 'plan')
   return (
     <>
-      <Tabs tabs={[...(manager ? [{ id: 'board' as const, label: 'لوحة التجربة' }] : []), { id: 'inbox' as const, label: manager ? 'ما يصل إلى المعلمة' : 'يحتاجون إلى شرح' }, ...(manager ? [{ id: 'plan' as const, label: 'الخطة الجاهزة' }] : []), { id: 'stations' as const, label: 'المحطات والمواد' }, ...(manager ? [] : [{ id: 'plan' as const, label: 'الخطة الجاهزة' }])]} value={v} onChange={setT} />
-      <div style={{ marginTop: 14 }}>{v === 'board' ? <PilotBoard onAloud={() => setT('stations')} /> : v === 'inbox' ? <TeacherInbox onAloud={() => setT('stations')} /> : v === 'plan' ? <ReadyPlan manager={manager} /> : <StationsView />}</div>
+      <Tabs tabs={[...(manager ? [{ id: 'board' as const, label: 'لوحة التجربة' }] : []), { id: 'plan' as const, label: 'الخطة' }, { id: 'inbox' as const, label: manager ? 'ما يصل إلى المعلمة' : 'يحتاجون إلى شرح' }, { id: 'stations' as const, label: 'المحطات والمواد' }]} value={v} onChange={setT} />
+      <div style={{ marginTop: 14 }}>{v === 'board' ? <PilotBoard onAloud={() => setT('stations')} /> : v === 'inbox' ? <TeacherInbox onAloud={() => setT('stations')} /> : v === 'plan' ? <ReadyPlan manager={manager} onExam={() => setT('stations')} /> : <StationsView />}</div>
     </>
   )
 }
