@@ -64,11 +64,10 @@ Deno.serve(async (req) => {
     // الواجبات الورقية: تظهر للطالب فقط إذا الإدارة فعّلتها لصفّه (وإلا للمشرف فقط)
     if (b.action === 'homework') {
       const { data: c } = await db.from('classes').select('hw_to_students, status, grade_level').eq('id', st.class_id).maybeSingle()
-      // طلاب التجربة يرون واجبات صفّهم دائمًا، والحساب التجريبي يرى واجبات الصف الحقيقي نفسه
+      // طلاب التجربة يرون واجبات صفّهم دائمًا، والحساب التجريبي يرى واجبات معلمته التجريبية
       const { data: pilot } = await db.from('pilot_students').select('student_id').eq('student_id', sid).eq('active', true).maybeSingle()
       if (!c?.hw_to_students && !pilot) return json({ on: false, list: [] })
-      let classIds = [st.class_id]
-      if (pilot && c?.status !== 'active') { const { data: same } = await db.from('classes').select('id').eq('status', 'active').eq('grade_level', c?.grade_level ?? -1); classIds = (same ?? []).map((x) => x.id) }
+      const classIds = [st.class_id]
       const today = new Date(Date.now() + 2 * 3600_000).toISOString().slice(0, 10)
       const { data: hw } = await db.from('homework').select('id, title, details, kind, due_date, assigned_date, attachment_path, attachment_name, attachment_type, attachments, subjects(name)')
         .in('class_id', classIds).eq('status', 'active').gte('due_date', today).lte('assigned_date', today).order('due_date').limit(40)

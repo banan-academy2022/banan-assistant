@@ -1,3 +1,4 @@
+import { supabase } from '../../lib/supabase'
 import { CloudOff } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
@@ -22,12 +23,18 @@ export interface AcademicData {
   years: AcademicYear[]
 }
 
+/** الصف التجريبي مؤرشف ومخفي عن الجميع، ويظهر نشطًا لمعلمته التجريبية وحدها */
+export async function withDemo<C extends { id: number; name: string; status: string }>(classes: C[], teaching: { teacherId: string; classId: number; endDate?: string | null }[]): Promise<C[]> {
+  if (!supabase || !classes.some((c) => c.status !== 'active' && c.name.includes('(تجريبي)'))) return classes
+  const { data } = await supabase.auth.getSession(), me = data.session?.user.id
+  return classes.map((c) => (c.status !== 'active' && c.name.includes('(تجريبي)') && teaching.some((t) => t.teacherId === me && t.classId === c.id && !t.endDate) ? { ...c, status: 'active' } : c))
+}
 export async function loadAcademic(): Promise<AcademicData> {
   const [classes, subjects, students, links, teaching, supervision, staff, years] = await Promise.all([
     classesApi.list(), subjectsApi.list(), studentsApi.list(), classesApi.links(), teachingApi.list(),
     supervisionApi.list(), accounts.staffNames(), academic.years(),
   ])
-  return { classes, subjects, students, links, teaching, supervision, staff, years }
+  return { classes: await withDemo(classes, teaching), subjects, students, links, teaching, supervision, staff, years }
 }
 
 /** تحميل مع إعادة تحميل يدوية بعد كل تعديل */
