@@ -29,7 +29,7 @@ async function q<T>(p: PromiseLike<{ data: T | null; error: { message: string } 
   if (error) throw new Error(/row-level|permission/i.test(error.message) ? 'لا تملك صلاحية تنفيذ هذا الإجراء.' : /pilot_tasks_one/.test(error.message) ? 'هذه المهمة موجودة في اليوم نفسه.' : error.message)
   return data as T
 }
-const LV: Record<string, string> = { learn: 'فهم الفكرة', aloud: 'قراءة جهرية', easy: 'تدريب سهل', medium: 'تدريب متوسط', hard: 'تدريب تحدٍّ', quiz: 'كويز الدرس', support: 'تدريب دعم', champ: 'أسئلة أعمق' }
+const LV: Record<string, string> = { review: 'مراجعة للامتحان', learn: 'فهم الفكرة', aloud: 'قراءة جهرية', easy: 'تدريب سهل', medium: 'تدريب متوسط', hard: 'تدريب تحدٍّ', quiz: 'كويز الدرس', support: 'تدريب دعم', champ: 'أسئلة أعمق' }
 const TRACK: Record<string, string> = { talk: 'محادثة الإنجليزية', write: 'التعبير المتدرّج', mental: 'الحساب الذهني', lit: 'لغتي المتقدّمة', spelling: 'القراءة والإملاء' }
 const TIER: Record<string, string> = { support: 'يحتاج دعمًا', core: 'متوسط', challenge: 'متقدّم' }
 const UP: Record<string, number> = { support: 0, core: 1, challenge: 2 }

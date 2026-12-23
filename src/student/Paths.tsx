@@ -7,12 +7,12 @@ import { Listen } from './Listen'
 import type { Gloss } from '../features/paths/speech'
 import './paths.css'
 
-type Lv = 'learn' | 'aloud' | 'easy' | 'medium' | 'hard' | 'quiz' | 'support' | 'champ'
+type Lv = 'learn' | 'aloud' | 'easy' | 'medium' | 'hard' | 'quiz' | 'support' | 'champ' | 'review'
 interface Station { id: number; title: string; levels: Lv[]; stars: Record<string, number>; learned: boolean; quiz: string | null; hasAloud: boolean; free?: boolean; aloud: string | null }
 export interface PUnit { id: number; title: string; lang: 'ar' | 'en'; subject: string; classStars: number; goal: number; stations: Station[] }
 export interface PTask { id: number; station: number; unit: number; level: string; due: string; late: boolean; redo?: boolean }
 /** مهام اليوم لطلاب التجربة (تنزل من الإدارة أو حسب الأداء) */
-export interface PilotTask { id: number; kind: 'path' | 'mental' | 'lit' | 'spelling' | 'homework' | 'write' | 'talk'; title?: string | null; step?: string | null; mins?: number | null; station: number | null; unit: number | null; level: string | null; due?: string; late?: boolean }
+export interface PilotTask { id: number; kind: 'path' | 'mental' | 'lit' | 'spelling' | 'homework' | 'write' | 'talk'; title?: string | null; step?: string | null; mins?: number | null; exam?: boolean; station: number | null; unit: number | null; level: string | null; due?: string; late?: boolean }
 export interface Prog { week: { day: string; n: number; done: number }[]; skills: { k: string; done: number; total: number }[] }
 export interface PList { units: PUnit[]; tasks: PTask[]; pilot?: { prog?: Prog | null; tasks: PilotTask[]; ask: PilotTask[]; done: PilotTask[] } | null }
 interface Pass { title: string; text: string }
@@ -266,7 +266,7 @@ function Play({ s, lv, en, th, onMap, onGo, onHome }: { onHome?: () => void; s: 
       {end.quiz ? <><h1>تم التسليم</h1><p>أحسنت، أنهيت هذه المحطة. وصلت إجاباتك إلى معلمتك، وستراجعان معًا ما يحتاج إلى تقوية.</p></> : <>
         <div className="pa-big" role="img" aria-label={`${st} من ٣ نجوم`}>{[1, 2, 3].map((j) => <svg key={j} viewBox="0 0 24 24" className={j <= st ? 'on' : ''}><path d="M12 1.8l3.1 6.7 7.3.9-5.4 5 1.4 7.2L12 18l-6.4 3.6L7 14.4l-5.4-5 7.3-.9z" /></svg>)}</div>
         <h1>{lv === 'champ' && st > 1 ? 'بطل التحدي' : ['اقتربت كثيرًا', 'بداية قوية', 'رائع جدًّا', 'إتقان كامل'][st]}</h1>
-        <p>{fixes ? 'أخطأت ثم فهمت وأصلحت بنفسك، وهذا هو التعلّم الحقيقي. ' : ''}{onlyOnce && !(onHome && lv === 'support') ? (lv === 'champ' ? 'هذه أسئلة أعمق من المعتاد، ومجرد محاولتها تقوّيك.' : 'هذه جولة قصيرة تقوّيك في الأفكار التي تحتاج إلى تدريب.') : onHome ? (st === 0 ? 'أنهيت المطلوب اليوم. سيعود إليك تدريب أقصر على ما أخطأت فيه.' : 'أنهيت المطلوب من هذا الدرس اليوم.') : st === 0 ? 'راجع بطاقات الفكرة ثم عد، فالأسئلة تتبدّل في كل جولة.' : st < 3 ? 'أعد الجولة لتجمع باقي النجوم، فالأسئلة تتبدّل في كل جولة.' : 'جمعت النجوم الثلاث في هذا المستوى.'}</p></>}
+        <p>{fixes ? 'أخطأت ثم فهمت وأصلحت بنفسك، وهذا هو التعلّم الحقيقي. ' : ''}{onlyOnce && !(onHome && lv === 'support') ? (lv === 'champ' ? 'هذه أسئلة أعمق من المعتاد، ومجرد محاولتها تقوّيك.' : 'هذه جولة قصيرة تقوّيك في الأفكار التي تحتاج إلى تدريب.') : onHome ? (st === 0 ? 'أنهيت المطلوب اليوم. سيعود إليك تدريب أقصر على ما أخطأت فيه.' : lv === 'review' ? 'أنهيت مراجعة اليوم للامتحان.' : 'أنهيت المطلوب من هذا الدرس اليوم.') : st === 0 ? 'راجع بطاقات الفكرة ثم عد، فالأسئلة تتبدّل في كل جولة.' : st < 3 ? 'أعد الجولة لتجمع باقي النجوم، فالأسئلة تتبدّل في كل جولة.' : 'جمعت النجوم الثلاث في هذا المستوى.'}</p></>}
       <div className="pa-row">{onHome && <button type="button" className="pa-btn" onClick={onHome}>إلى واجباتي</button>}{!onHome && !end.quiz && st === 0 && s.levels.includes('learn') && <button type="button" className="pa-btn" onClick={() => onGo('learn')}>راجع الفكرة</button>}{!onHome && can && <button type="button" className="pa-btn" onClick={() => onGo(nx.k)}>إلى مستوى {nx.n}</button>}{!onHome && !end.quiz && !onlyOnce && <button type="button" className="pa-btn g" onClick={() => onGo(lv)}>أعد الجولة</button>}{!onHome && <button type="button" className="pa-btn g" onClick={onMap}>المحطة</button>}</div>
     </main></div>
   }

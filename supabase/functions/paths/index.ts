@@ -61,7 +61,7 @@ Deno.serve(async (req) => {
         return json({ ok: true })
       }
     }
-    type PT = { id: number; day: string; kind: string; station_id: number | null; level: string | null; feel: string | null; done_at: string | null; title: string | null; step?: string | null; mins?: number; shown?: boolean }
+    type PT = { id: number; day: string; kind: string; station_id: number | null; level: string | null; feel: string | null; done_at: string | null; title: string | null; auto?: boolean; step?: string | null; mins?: number; shown?: boolean }
     let mineT: PT[] = []
     if (pilot && ['list', 'start'].includes(b.action)) {
       const now = new Date(), t0 = day(now), from = day(new Date(now.getTime() - 14 * 86400_000))
@@ -91,7 +91,7 @@ Deno.serve(async (req) => {
     const pilotOut = (ok: (t: PT) => number | null) => pilot ? {
       prog,
       // ما يتسع له سقف اليوم فقط، والباقي ينتظر
-      tasks: mineT.filter((t) => !t.done_at && t.shown !== false).map((t) => ({ id: t.id, kind: t.kind, title: t.title, step: t.step ?? null, mins: t.mins ?? null, station: t.station_id, unit: ok(t), level: t.level, due: t.day, late: t.day < day(new Date()) })).filter((t) => t.kind !== 'path' || t.unit),
+      tasks: mineT.filter((t) => !t.done_at && t.shown !== false).map((t) => ({ id: t.id, kind: t.kind, title: t.title, step: t.step ?? null, mins: t.mins ?? null, station: t.station_id, unit: ok(t), level: t.level, exam: t.level === 'review' || (t.kind === 'homework' && !!t.auto), due: t.day, late: t.day < day(new Date()) })).filter((t) => t.kind !== 'path' || t.unit),
       ask: mineT.filter((t) => t.done_at && !t.feel && t.level !== 'learn' && t.kind !== 'homework' && t.day >= day(new Date(Date.now() - 3 * 86400_000))).slice(-1).map((t) => ({ id: t.id, kind: t.kind, step: t.step ?? null, station: t.station_id, unit: ok(t), level: t.level })),
       done: mineT.filter((t) => t.done_at && (t.day === day(new Date()) || day(t.done_at) === day(new Date()))).map((t) => ({ id: t.id, kind: t.kind, step: t.step ?? null, title: t.title, station: t.station_id, unit: ok(t), level: t.level })),
     } : null
@@ -287,7 +287,7 @@ Deno.serve(async (req) => {
     if (b.action === 'start') {
       const lv = String(b.level)
       // جولة الدعم وتحدي الأبطال: لمن نزلت له فقط
-      const extra = ['support', 'champ'].includes(lv)
+      const extra = ['support', 'champ', 'review'].includes(lv)
       if (extra ? !mineT.some((t) => t.station_id === s.id && t.level === lv && !t.done_at) : !open.includes(lv) || (!PLAY.includes(lv) && lv !== 'quiz')) throw new UserError(extra ? 'أنهيت هذه الجولة. ارجع إلى الرئيسية لترى مهمتك التالية.' : 'هذا المستوى لم يُفتح بعد.')
       const i = PLAY.indexOf(lv)
       if (!free && i === 0 && open.includes('learn') && !pr?.learned) throw new UserError('ابدأ ببطاقات «فهم الفكرة».')
@@ -325,6 +325,18 @@ Deno.serve(async (req) => {
         const { data: hp } = await db.from('path_items').select(cols).in('station_id', [s.id, ...(before ?? []).map((x) => x.id)]).in('level', ['hard', 'champ']).eq('status', 'approved')
         const rank = (x: { id: number; level: string; station_id: number }) => (old.has(x.id) ? 4 : 0) + (x.level === 'champ' ? 0 : 1) + (x.station_id === s.id ? 0 : 1)
         chosen = shuffle(hp ?? []).sort((x, y) => rank(x) - rank(y)).slice(0, 5)
+      } else if (lv === 'review') {
+        // مراجعة للامتحان: ٨ أسئلة من دروس الوحدة التي أخذها، تبدأ بالأفكار التي أخطأ فيها ثم ما لم يره
+        const { data: us } = ps?.passage ? { data: [{ id: s.id }] } : await db.from('path_stations').select('id').eq('unit_id', s.unit_id).is('passage', null)
+        const { data: hs } = await db.from('path_sessions').select('station_id, item_ids').eq('student_id', sid).eq('status', 'done').in('station_id', (us ?? []).map((x) => x.id)).limit(200)
+        const { data: ln } = await db.from('path_progress').select('station_id').eq('student_id', sid).eq('learned', true).in('station_id', (us ?? []).map((x) => x.id))
+        const from = [...new Set([s.id, ...(hs ?? []).map((x) => x.station_id), ...(ln ?? []).map((x) => x.station_id)])], old = new Set((hs ?? []).flatMap((x) => x.item_ids as number[]))
+        const { data: er } = await db.rpc('path_errors', { p_students: [sid] })
+        // deno-lint-ignore no-explicit-any
+        const weak = new Set(((er ?? []) as any[]).filter((x) => x.state !== 'fixed').map((x) => `${x.station_id}|${x.concept}`))
+        const { data: rp } = await db.from('path_items').select(cols).in('station_id', from).in('level', ['easy', 'medium', 'twin']).eq('status', 'approved').in('kind', ['choice', 'tf'])
+        const rank = (x: { id: number; station_id: number; concept: string | null }) => (weak.has(`${x.station_id}|${x.concept}`) ? 0 : 2) + (old.has(x.id) ? 1 : 0)
+        chosen = shuffle(rp ?? []).sort((x, y) => rank(x) - rank(y)).slice(0, ROUND)
       } else if (lv !== 'quiz') {
         // الأسئلة التي لم تظهر في الجولة السابقة أولًا
         chosen = [...chosen.filter((x) => !seen.has(x.id)), ...chosen.filter((x) => seen.has(x.id))]

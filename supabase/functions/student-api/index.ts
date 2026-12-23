@@ -76,10 +76,16 @@ Deno.serve(async (req) => {
       const today = new Date(Date.now() + 2 * 3600_000).toISOString().slice(0, 10)
       const { data: hw } = await db.from('homework').select('id, title, details, kind, minutes, due_date, assigned_date, attachment_path, attachment_name, attachment_type, attachments, subjects(name)')
         .in('class_id', classIds).eq('status', 'active').gte('due_date', today).lte('assigned_date', today).order('due_date').limit(40)
-      const { data: dn } = pilot && hw?.length ? await db.from('homework_done').select('homework_id').eq('student_id', sid).in('homework_id', hw.map((h) => h.id)) : { data: [] }
-      const ticked = new Set((dn ?? []).map((x) => x.homework_id))
+      // واجب دفتر قالت المعلمة إنه لم يكتمل: يعود إلى قائمته حتى يكمله (آخر أسبوع)
+      const { data: ck } = pilot ? await db.from('homework_checks').select('homework_id, checked_at').eq('student_id', sid).in('status', ['not_done', 'partial']).gte('checked_at', new Date(Date.now() - 7 * 86400_000).toISOString()) : { data: [] }
+      const miss = (ck ?? []).map((x) => x.homework_id).filter((i) => !hw?.some((h) => h.id === i))
+      const { data: back0 } = miss.length ? await db.from('homework').select('id, title, details, kind, minutes, due_date, assigned_date, attachment_path, attachment_name, attachment_type, attachments, subjects(name)').in('id', miss).eq('status', 'active') : { data: [] }
+      const every = [...(hw ?? []), ...(back0 ?? [])]
+      const { data: dn } = pilot && every.length ? await db.from('homework_done').select('homework_id, done_at').eq('student_id', sid).in('homework_id', every.map((h) => h.id)) : { data: [] }
+      const doneAt = (i: number) => (dn ?? []).find((x) => x.homework_id === i)?.done_at as string | undefined
+      const redo = (i: number) => { const c = (ck ?? []).find((x) => x.homework_id === i); return !!c && !(doneAt(i) && Date.parse(doneAt(i)!) > Date.parse(c.checked_at)) }
       // deno-lint-ignore no-explicit-any
-      const list = await Promise.all((hw ?? []).map(async (h: any) => {
+      const list = await Promise.all(every.map(async (h: any) => {
         // كل المرفقات: الملفات بروابط مؤقتة (ساعتان)، والروابط كما هي
         // deno-lint-ignore no-explicit-any
         const raw: any[] = [...(h.attachment_path ? [{ type: 'file', path: h.attachment_path, name: h.attachment_name ?? 'مرفق', mime: h.attachment_type ?? '' }] : []), ...(Array.isArray(h.attachments) ? h.attachments : [])]
@@ -91,7 +97,7 @@ Deno.serve(async (req) => {
         const f0 = atts.find((a) => a.type === 'file')
         // يوم إنجازه: قبل التسليم بيوم (والطويل قبله بيومين)، حتى لا يظهر في قائمة اليوم ما موعده بعيد
         const back = new Date(Date.parse(h.due_date + 'T12:00:00Z') - ((h.minutes ?? 10) > 20 ? 2 : 1) * 86400_000).toISOString().slice(0, 10)
-        return { id: h.id, title: h.title, details: h.details, kind: h.kind, due: h.due_date, on: back > h.assigned_date ? back : h.assigned_date, subject: h.subjects?.name ?? '', ...(pilot ? { done: ticked.has(h.id) } : {}), atts: atts.filter((a) => a.url), file: f0?.url ?? null, fileName: f0?.name ?? null, fileType: f0 && 'mime' in f0 ? f0.mime : null }
+        return { id: h.id, title: h.title, details: h.details, kind: h.kind, due: h.due_date, on: back > h.assigned_date ? back : h.assigned_date, subject: h.subjects?.name ?? '', ...(pilot ? { done: !!doneAt(h.id) && !redo(h.id), redo: redo(h.id), doneOn: doneAt(h.id) ? new Date(Date.parse(doneAt(h.id)!) + 2 * 3600_000).toISOString().slice(0, 10) : null } : {}), atts: atts.filter((a) => a.url), file: f0?.url ?? null, fileName: f0?.name ?? null, fileType: f0 && 'mime' in f0 ? f0.mime : null }
       }))
       return json({ on: true, list })
     }

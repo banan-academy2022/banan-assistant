@@ -153,23 +153,25 @@ function Home() {
     const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Hebron' })
     const open = P.tasks.filter((t) => !(t.kind === 'path' && t.level !== 'learn' && P.tasks.some((x) => x.kind === 'path' && x.level === 'learn' && x.station === t.station)))
       .map((t) => ({ ...t, then: t.kind === 'path' && t.level === 'learn' ? P.tasks.find((x) => x.kind === 'path' && x.station === t.station && x.level !== 'learn')?.level ?? undefined : undefined }))
-    const later = hw?.on ? hw.list.filter((h) => !h.done && (h.on ?? '') > today) : []
-    // الترتيب: واجبات المعلمات، ثم الدرس، ثم المهارة
-    const list: Todo[] = [
+    const later = hw?.on ? hw.list.filter((h) => !h.done && !h.redo && (h.on ?? '') > today) : []
+    // الترتيب: تحضير الامتحان، ثم واجبات المعلمات، ثم الدرس، ثم المهارة
+    const examIds = new Set(open.filter((t) => t.exam).map((t) => `t${t.id}`))
+    const list0: Todo[] = [
       ...paths.tasks.flatMap((t): Todo[] => { const u = paths.units.find((x) => x.id === t.unit), st = u?.stations.find((x) => x.id === t.station); return u && st ? [{ id: `p${t.id}`, subj: u.subject, title: `${levelName(t.level)}: ${st.title}`, kind: pathKind(t.level, t.unit), note: t.redo ? 'معلمتك تنتظر تسجيلًا أفضل' : late(t.late) ?? `للإنجاز ${dayName(t.due)}`, run: () => setPathU({ unit: u.id, station: st.id }) }] : [] }),
       ...todo.filter((i) => i.state === 'open').map((i): Todo => ({ id: `i${i.id}`, subj: i.subject, title: i.title, kind: 'sheet', note: i.closesAt ? `آخر موعد ${when(i.closesAt)}` : undefined, label: i.started ? 'أكمل' : 'ابدأ', run: () => go(i) })),
-      ...(hw?.on ? hw.list.filter((h) => !h.done && (h.on ?? '') <= today).map((h): Todo => ({ id: `h${h.id}`, subj: h.subject, title: h.title, kind: 'paper', note: `للتسليم ${dayName(h.due)}`,
+      ...(hw?.on ? hw.list.filter((h) => !h.done && (h.redo || (h.on ?? '') <= today)).map((h): Todo => ({ id: `h${h.id}`, subj: h.subject, title: h.title, kind: 'paper', note: h.redo ? 'راجعته معلمتك ولم يكتمل. أكمله في دفترك' : `للتسليم ${dayName(h.due)}`,
         more: <>{h.details && <p>{h.details}</p>}{h.atts ? h.atts.map((a, k) => <HwAttView key={k} a={a} />) : h.file && <a className="sp-hwfile" href={h.file} target="_blank" rel="noreferrer">افتح المرفق: {h.fileName || 'ملف'}</a>}</>,
         run: () => pathsCall({ action: 'pilot_tick', hw: true, id: h.id, off: false }).then(loadHw) })) : []),
       ...recs.filter((r) => !r.reviewed && !r.sent).map((r): Todo => ({ id: `r${r.id}`, subj: r.subject, title: r.title, kind: 'rec', note: r.due ? `للتسليم ${dayName(r.due)}` : undefined, run: () => setRecOpen(r) })),
       ...open.map((t): Todo => t.kind === 'homework'
-        ? { id: `t${t.id}`, subj: 'واجب', title: t.title ?? '', kind: 'paper', note: late(t.late), run: () => pathsCall({ action: 'pilot_tick', id: t.id }).then(loadPaths) }
+        ? { id: `t${t.id}`, subj: t.exam ? 'تحضير لامتحان' : 'واجب', title: t.title ?? '', kind: 'paper', note: late(t.late), run: () => pathsCall({ action: 'pilot_tick', id: t.id }).then(loadPaths) }
         : { id: `t${t.id}`, subj: t.kind === 'path' ? paths.units.find((x) => x.id === t.unit)?.subject ?? '' : t.kind === 'mental' ? 'الرياضيات' : t.kind === 'talk' ? 'اللغة الإنجليزية' : 'اللغة العربية', title: pilotName(t, paths, !!t.then), kind: t.kind === 'path' ? (t.then ? 'lesson' : pathKind(t.level, t.unit)) : t.kind, note: t.late ? 'باقٍ من يوم سابق' : undefined,
           run: () => { if (t.kind === 'mental') setMm(t.step || 'day'); else if (t.kind === 'lit') setLit(t.step || true); else if (t.kind === 'write') setWr(t.step || true); else if (t.kind === 'talk') setTalk(Number(t.step)); else if (t.kind === 'spelling') setSp(true); else setPathU({ unit: t.unit!, station: t.station!, level: t.level!, then: t.then }) } }),
     ]
+    const list = [...list0.filter((t) => examIds.has(t.id)), ...list0.filter((t) => !examIds.has(t.id))]
     const fin: Done[] = [
       ...P.done.filter((t) => t.kind !== 'path' || (!P.tasks.some((x) => x.station === t.station) && !(t.level === 'learn' && P.done.some((x) => x.station === t.station && x.level !== 'learn')))).map((t) => ({ id: `t${t.id}`, title: pilotName(t, paths, t.kind === 'path' && P.done.some((x) => x.station === t.station && x.level === 'learn')), undo: t.kind === 'homework' ? () => pathsCall({ action: 'pilot_tick', id: t.id, off: true }).then(loadPaths) : undefined })),
-      ...(hw?.on ? hw.list.filter((h) => h.done).map((h) => ({ id: `h${h.id}`, title: `${h.subject}: ${h.title}`, undo: () => pathsCall({ action: 'pilot_tick', hw: true, id: h.id, off: true }).then(loadHw) })) : []),
+      ...(hw?.on ? hw.list.filter((h) => h.done && (!h.doneOn || h.doneOn === today)).map((h) => ({ id: `h${h.id}`, title: `${h.subject}: ${h.title}`, undo: () => pathsCall({ action: 'pilot_tick', hw: true, id: h.id, off: true }).then(loadHw) })) : []),
     ]
     return <Day name={me.name.split(' ').slice(0, 2).join(' ')} cls={me.className} todo={list} done={fin} later={later.map((h) => `${h.subject}: ${h.title}، للتسليم ${dayName(h.due)}`)} err={err} onWelcome={() => setHello(true)}
       live={live.map((i) => <button key={i.id} type="button" className="sp-live" onClick={() => go(i)}><span className="sp-pulse" /><b>{i.title}</b><small>الآن في الحصة، اضغط لتبدأ</small></button>)}
@@ -272,7 +274,7 @@ function Tracks({ paths, has, open }: { paths: PList; has: (t: string) => boolea
             })}</>
 }
 /** طلاب التجربة: رأيهم في المهمة، وزر «عندي مشكلة» يصل إلى الإدارة */
-const pilotName = (t: PilotTask, p: PList, lesson = false) => t.kind === 'homework' ? t.title ?? '' : t.kind === 'talk' ? `محادثة اليوم ${N(+(t.step ?? 1))}` : t.kind === 'mental' ? `الحساب الذهني${t.step ? `: ${t.step === '10' ? 'رحلة الضرب والقسمة' : stageOf(+t.step).title}` : ''}` : t.kind === 'write' ? `التعبير المتدرّج${t.step ? `: المحطة ${N(+t.step)}` : ''}` : t.kind === 'lit' ? `لغتي المتقدّمة${t.step ? `: ${LSEC_INFO[t.step[0] as LSec].title}` : ''}` : t.kind === 'spelling' ? 'القراءة والإملاء' : `${lesson ? 'ورقة عمل' : { learn: 'ورقة عمل', quiz: 'كويز', aloud: 'اقرأ بصوتك', support: 'ورقة عمل قصيرة', champ: 'تحدٍّ' }[t.level!] ?? 'ورقة عمل'}: ${p.units.find((u) => u.id === t.unit)?.stations.find((s) => s.id === t.station)?.title ?? ''}`
+const pilotName = (t: PilotTask, p: PList, lesson = false) => t.kind === 'homework' ? t.title ?? '' : t.kind === 'talk' ? `محادثة اليوم ${N(+(t.step ?? 1))}` : t.kind === 'mental' ? `الحساب الذهني${t.step ? `: ${t.step === '10' ? 'رحلة الضرب والقسمة' : stageOf(+t.step).title}` : ''}` : t.kind === 'write' ? `التعبير المتدرّج${t.step ? `: المحطة ${N(+t.step)}` : ''}` : t.kind === 'lit' ? `لغتي المتقدّمة${t.step ? `: ${LSEC_INFO[t.step[0] as LSec].title}` : ''}` : t.kind === 'spelling' ? 'القراءة والإملاء' : `${lesson ? 'ورقة عمل' : { learn: 'ورقة عمل', quiz: 'كويز', aloud: 'اقرأ بصوتك', support: 'ورقة عمل قصيرة', champ: 'تحدٍّ', review: 'مراجعة للامتحان' }[t.level!] ?? 'ورقة عمل'}: ${p.units.find((u) => u.id === t.unit)?.stations.find((s) => s.id === t.station)?.title ?? ''}`
 function PilotAsk({ t, name, onDone }: { t: PilotTask; name: string; onDone: () => void }) {
   const [busy, setBusy] = useState(false)
   const send = async (feel: string) => { SND.tap(); setBusy(true); try { await pathsCall({ action: 'pilot_feel', task: t.id, feel }); onDone() } catch { setBusy(false) } }
@@ -286,7 +288,7 @@ const SUBJ: { name: string; icon: string; cls: string; tracks: string[]; is: (s:
   { name: 'مواد أخرى', icon: '🧭', cls: 'math', tracks: [], is: (s) => !/رياض|عربي|نجليز/.test(s) },
 ]
 type HwAtt = { type: 'file' | 'link'; name: string; url: string; mime?: string }
-interface Hw { id: number; title: string; details: string | null; kind: string; due: string; subject: string; on?: string; file: string | null; fileName: string | null; atts?: HwAtt[]; done?: boolean }
+interface Hw { id: number; title: string; details: string | null; kind: string; due: string; subject: string; on?: string; file: string | null; fileName: string | null; atts?: HwAtt[]; done?: boolean; redo?: boolean; doneOn?: string | null }
 const hwEmbed = (url: string): string | null => {
   const y = url.match(/(?:youtu\.be\/|v=|shorts\/|embed\/)([\w-]{11})/)
   if (y) return `https://www.youtube-nocookie.com/embed/${y[1]}`
