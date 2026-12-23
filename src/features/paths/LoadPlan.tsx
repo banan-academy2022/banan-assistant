@@ -32,7 +32,7 @@ export function LoadPlan({ classes, d }: { classes: { id: number; name: string }
   const act = async (fn: string, args: object, ok: string) => { setBusy(true); try { const { error } = await sb().rpc(fn, args); if (error) throw new Error(error.message); toast.ok(ok); await load() } catch (e) { toast.fail(e) } finally { setBusy(false) } }
   if (!classes.length) return null
   if (!x) return <LoadingState rows={2} />
-  const subj = (i: number | null) => d.subjects.find((s) => s.id === i)?.name ?? '', nameI = (i: Item) => i.kind === 'mental' ? 'الحساب الذهني' : i.kind === 'write' ? 'التعبير المتدرّج' : `${subj(i.subject_id)}: ${i.title}`
+  const subj = (i: number | null) => d.subjects.find((s) => s.id === i)?.name ?? '', nameI = (i: Item) => i.kind === 'mental' ? 'الحساب الذهني' : i.kind === 'write' ? 'التعبير المتدرّج' : i.kind === 'talk' ? 'محادثة الإنجليزية' : `${subj(i.subject_id)}: ${i.title}`
   return (
     <section className="ps-st ld"><h3>وقت الواجبات اليومي</h3>
       {x.reqs.map((r) => <div key={r.id} className="ld-req"><b>{d.staff.find((s) => s.id === r.teacher_id)?.fullName ?? 'معلمة'} تطلب تجاوز وقت اليوم</b>

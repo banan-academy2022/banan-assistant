@@ -1,4 +1,4 @@
-/** صفحة الطالب: المطلوب الآن في بطاقة واحدة، وبعده الباقي بالترتيب، ثم ما أنجزه. */
+/** صفحة الطالب: «مهام اليوم» كلها بالترتيب وحالتها (أنجزها، المطلوبة الآن في بطاقة كبيرة، ثم الباقي)، وتحتها «تقدّمي». */
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import logoMark from '../assets/logo-mark.webp'
@@ -9,9 +9,9 @@ import { pathsCall } from './Paths'
 
 export interface Todo { id: string; subj: string; title: string; kind: GKind | 'paper'; note?: string; more?: ReactNode; label?: string; run: () => unknown }
 export interface Done { id: string; title: string; undo?: () => Promise<unknown> }
-const count = (n: number) => n === 1 ? 'واجب واحد' : n === 2 ? 'واجبان' : `${N(n)} ${n <= 10 ? 'واجبات' : 'واجبًا'}`
+const count = (n: number) => n === 1 ? 'مهمة واحدة' : n === 2 ? 'مهمتان' : `${N(n)} ${n <= 10 ? 'مهام' : 'مهمة'}`
 
-export function Day({ name, cls, todo, done, live, feel, extra, onWelcome, err }: { name: string; cls?: string; todo: Todo[]; done: Done[]; live?: ReactNode; feel?: ReactNode; extra?: ReactNode; onWelcome: () => void; err?: string }) {
+export function Day({ name, cls, todo, done, live, feel, prog, extra, onWelcome, err }: { name: string; cls?: string; todo: Todo[]; done: Done[]; live?: ReactNode; feel?: ReactNode; prog?: ReactNode; extra?: ReactNode; onWelcome: () => void; err?: string }) {
   const [help, setHelp] = useState(false), [bye, setBye] = useState(false), [pick, setPick] = useState<string | null>(null)
   const was = useRef(done.length), [won, setWon] = useState(false)
   useEffect(() => { if (done.length > was.current) { setWon(true); setPick(null); window.scrollTo({ top: 0, behavior: 'smooth' }) } was.current = done.length }, [done.length])
@@ -25,16 +25,28 @@ export function Day({ name, cls, todo, done, live, feel, extra, onWelcome, err }
       <main>
         {err && <p className="dy-err">{err}</p>}
         {live}
-        <div className="dy-h"><h1>{now ? won ? 'أحسنت! وهذا التالي' : done.length ? 'أكمل واجباتك' : 'ابدأ من هنا' : all ? 'انتهت واجباتك اليوم' : 'لا واجبات عليك الآن'}</h1>
-          {all > 0 && <><p>{done.length ? `أنجزت ${N(done.length)} من ${N(all)}` : `عليك ${count(all)} اليوم`}</p><div className="dy-seg" aria-hidden="true">{Array.from({ length: all }, (_, i) => <i key={i} className={i < done.length ? 'on' : ''} />)}</div></>}</div>
-        {now ? <Next key={now.id} t={now} /> : <div className="dy-end"><p>{all ? 'أحسنت. يمكنك الآن أن تغلق الصفحة.' : 'يمكنك أن تغلق الصفحة.'} وعندما يصلك واجب جديد تجده هنا.</p></div>}
+        <div className="dy-h"><h1>مهام اليوم</h1>
+          <p>{!all ? 'لا مهام عليك اليوم.' : !now ? 'أنجزت مهام اليوم كلها. أحسنت!' : done.length ? `${won ? 'أحسنت! ' : ''}أنجزت ${N(done.length)} من ${N(all)}` : `عليك ${count(all)}. ابدأ بالأولى.`}</p>
+          {all > 0 && <div className="dy-seg" aria-hidden="true">{Array.from({ length: all }, (_, i) => <i key={i} className={i < done.length ? 'on' : i === done.length ? 'at' : ''} />)}</div>}</div>
+        <ol className="dy-day">
+          {done.map((d) => <li key={d.id} className="d"><i aria-label="أنجزتها">✓</i><div className="dy-l"><b dir="auto">{d.title}</b>{d.undo && <Undo go={d.undo} />}</div></li>)}
+          {now && <li className="n"><i>{N(done.length + 1)}</i><Next key={now.id} t={now} /></li>}
+          {rest.map((t, i) => <li key={t.id}><i>{N(done.length + i + 2)}</i><button type="button" className="dy-l" onClick={() => { SND.tap(); setWon(false); setPick(t.id); window.scrollTo({ top: 0, behavior: 'smooth' }) }}><b dir="auto">{t.title}</b><small>{t.subj}{t.note ? `، ${t.note}` : ''}</small></button></li>)}
+        </ol>
+        {!now && <div className="dy-end"><p>يمكنك أن تغلق الصفحة. وعندما يصلك واجب جديد تجده هنا.</p></div>}
         {feel}
-        {rest.length > 0 && <section><h2>بعد ذلك</h2><ol className="dy-list">{rest.map((t, i) => <li key={t.id}><button type="button" onClick={() => { SND.tap(); setWon(false); setPick(t.id); window.scrollTo({ top: 0, behavior: 'smooth' }) }}><i>{N(i + 2)}</i><span><b dir="auto">{t.title}</b><small>{t.subj}{t.note ? `، ${t.note}` : ''}</small></span></button></li>)}</ol></section>}
-        {done.length > 0 && <section><h2>أنجزتها</h2><ul className="dy-done">{done.map((d) => <li key={d.id}><span dir="auto">{d.title}</span>{d.undo && <Undo go={d.undo} />}</li>)}</ul></section>}
+        {prog}
         {extra}
       </main>
     </div>
   )
+}
+/** تقدّمي: أيام الأسبوع، ثم كم خطوة قطع في كل مهارة. لا علامات. */
+export function Progress({ week, skills }: { week: { day: string; n: number; done: number }[]; skills: { name: string; what: string; done: number; total: number }[] }) {
+  const t = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Hebron' }), wd = (d: string) => new Date(d + 'T12:00:00').toLocaleDateString('ar', { weekday: 'long' }), L = skills.filter((s) => s.total > 0)
+  return <section className="dy-prog"><h2>تقدّمي</h2>
+    <div className="dy-week">{week.map((d) => { const full = d.n > 0 && d.done >= d.n; return <div key={d.day} className={(full ? 'd' : '') + (d.day === t ? ' t' : d.day > t ? ' f' : '')}><i aria-label={full ? 'أنجز مهامه كلها' : d.n ? `أنجز ${N(d.done)} من ${N(d.n)}` : 'لا مهام'}>{full ? '✓' : d.n > 0 && d.day <= t ? `${N(d.done)}/${N(d.n)}` : ''}</i><span>{d.day === t ? 'اليوم' : wd(d.day)}</span></div> })}</div>
+    <ul>{L.map((s) => <li key={s.name}><div><b>{s.name}</b><span>{s.done >= s.total ? 'أكملتها' : s.done ? `${N(s.done)} من ${N(s.total)} ${s.what}` : 'لم تبدأ بعد'}</span></div><div className="dy-bar"><i style={{ width: `${Math.min(100, (s.done / s.total) * 100)}%` }} /></div></li>)}</ul></section>
 }
 function Undo({ go }: { go: () => Promise<unknown> }) {
   const [busy, setBusy] = useState(false)
@@ -60,7 +72,7 @@ function Help({ onClose, onWelcome }: { onClose: () => void; onWelcome: () => vo
     <div className="gd"><main className="gd-box gd-help">
       <h1>مساعدة</h1>
       <div><h2>ماذا أفعل الآن؟</h2><p>ارجع إلى واجباتي، واضغط الزر الذي في البطاقة الكبيرة.</p></div>
-      <div><h2>كيف أعرف أني انتهيت؟</h2><p>يظهر لك «انتهت واجباتك اليوم».</p></div>
+      <div><h2>كيف أعرف أني انتهيت؟</h2><p>تظهر علامة ✓ بجانب كل مهمة، ويُكتب لك «أنجزت مهام اليوم كلها».</p></div>
       <div><h2>لم أعرف الحل</h2><p>حاول مرة أخرى. وإن تكرر الخطأ يصل الخبر إلى معلمتك لتشرح لك.</p></div>
       <div><h2>خرجت قبل أن أكمل</h2><p>لا بأس. ادخل مرة أخرى وستجد واجبك مكانه.</p></div>
       <button type="button" className="gd-go" onClick={onClose}>رجوع إلى واجباتي</button>

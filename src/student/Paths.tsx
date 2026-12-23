@@ -12,8 +12,9 @@ interface Station { id: number; title: string; levels: Lv[]; stars: Record<strin
 export interface PUnit { id: number; title: string; lang: 'ar' | 'en'; subject: string; classStars: number; goal: number; stations: Station[] }
 export interface PTask { id: number; station: number; unit: number; level: string; due: string; late: boolean; redo?: boolean }
 /** مهام اليوم لطلاب التجربة (تنزل من الإدارة أو حسب الأداء) */
-export interface PilotTask { id: number; kind: 'path' | 'mental' | 'lit' | 'spelling' | 'homework' | 'write'; title?: string | null; step?: string | null; mins?: number | null; station: number | null; unit: number | null; level: string | null; due?: string; late?: boolean }
-export interface PList { units: PUnit[]; tasks: PTask[]; pilot?: { tasks: PilotTask[]; ask: PilotTask[]; done: PilotTask[] } | null }
+export interface PilotTask { id: number; kind: 'path' | 'mental' | 'lit' | 'spelling' | 'homework' | 'write' | 'talk'; title?: string | null; step?: string | null; mins?: number | null; station: number | null; unit: number | null; level: string | null; due?: string; late?: boolean }
+export interface Prog { week: { day: string; n: number; done: number }[]; skills: { k: string; done: number; total: number }[] }
+export interface PList { units: PUnit[]; tasks: PTask[]; pilot?: { prog?: Prog | null; tasks: PilotTask[]; ask: PilotTask[]; done: PilotTask[] } | null }
 interface Pass { title: string; text: string }
 
 // أعطال طلاب التجربة تُسجَّل وحدها عند الإدارة

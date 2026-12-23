@@ -11,6 +11,7 @@ import { accountsApi } from '../students/api'
 import type { Credential } from '../students/api'
 import { useTracks } from '../core/tracks'
 import { Tx } from './item'
+import { TalkPlan, talkClasses } from './TalkPlan'
 import { CoursePlan } from './CoursePlan'
 import { TrackPlan, trackClasses } from './TrackPlan'
 import type { PlanTrack } from './TrackPlan'
@@ -29,7 +30,7 @@ async function q<T>(p: PromiseLike<{ data: T | null; error: { message: string } 
   return data as T
 }
 const LV: Record<string, string> = { learn: 'فهم الفكرة', aloud: 'قراءة جهرية', easy: 'تدريب سهل', medium: 'تدريب متوسط', hard: 'تدريب تحدٍّ', quiz: 'كويز الدرس', support: 'تدريب دعم', champ: 'أسئلة أعمق' }
-const TRACK: Record<string, string> = { write: 'التعبير المتدرّج', mental: 'الحساب الذهني', lit: 'لغتي المتقدّمة', spelling: 'القراءة والإملاء' }
+const TRACK: Record<string, string> = { talk: 'محادثة الإنجليزية', write: 'التعبير المتدرّج', mental: 'الحساب الذهني', lit: 'لغتي المتقدّمة', spelling: 'القراءة والإملاء' }
 const TIER: Record<string, string> = { support: 'يحتاج دعمًا', core: 'متوسط', challenge: 'متقدّم' }
 const UP: Record<string, number> = { support: 0, core: 1, challenge: 2 }
 const GOAL: Record<string, string> = { support: 'هدفه: الحد الكافي، نجمة في السهل والمتوسط و٣ من ٥ في الكويز', core: 'هدفه: إتقان المتوسط، ثم التحدي', challenge: 'هدفه: التعمّق في المحطة نفسها بأسئلة أصعب، ولا ينفتح له درس قبل أن تشرحه المعلمة' }
@@ -303,7 +304,7 @@ export function ReadyPlan({ manager, onExam }: { manager: boolean; onExam: () =>
   const { user } = useAuth()
   const [units, setUnits] = useState<Unit[] | null>(null), [err, setErr] = useState(''), [uid, setUid] = useState(0), [cid, setCid] = useState(0)
   const [rows, setRows] = useState<SeqRow[] | null>(null), [busy, setBusy] = useState(false), [order, setOrder] = useState(false), [undo, setUndo] = useState<{ s: SeqRow; step: Step } | null>(null)
-  const tracks = useTracks(), [tr, setTr] = useState<PlanTrack | 'course' | null>(null)
+  const tracks = useTracks(), [tr, setTr] = useState<PlanTrack | 'course' | 'talk' | null>(null)
   const [prog, setProg] = useState<Record<number, string>>({}) // أين وصل الصف في كل مادة
   useEffect(() => { q<Unit[]>(sb().from('path_units').select('id, title, subject_id, grade_level, sort').order('sort')).then((u) => { setUnits(u); setUid(u[0]?.id ?? 0) }).catch((e) => setErr(e.message)) }, [])
   const u = units?.find((y) => y.id === uid)
@@ -321,8 +322,9 @@ export function ReadyPlan({ manager, onExam }: { manager: boolean; onExam: () =>
   if (!units || !d) return <LoadingState rows={4} />
   const general = ([['mental', '🧠 الحساب الذهني'], ['write', '✍️ التعبير المتدرّج'], ['lit', '🏆 لغتي المتقدّمة']] as const).filter(([k]) => manager || trackClasses(k, d, false, user?.id, k !== 'write' && !!tracks?.has(k)).length > 0)
   const g7 = manager || (general.some(([k]) => k === 'write' || k === 'mental') && d.classes.some((c) => c.gradeLevel === 7 && d.teaching.some((t) => t.teacherId === user?.id && t.classId === c.id && !t.endDate)))
-  const at = tr ?? (!u ? general[0]?.[0] : null)
-  const heads = <div className="chips">{units.map((y) => <button key={y.id} type="button" className="mg-cat" aria-selected={!at && y.id === uid} onClick={() => { setTr(null); setUid(y.id) }}>{d.subjects.find((s) => s.id === y.subject_id)?.name}: {y.title}{u && prog[y.id] && y.grade_level === u.grade_level ? ` (${prog[y.id]})` : ''}</button>)}{g7 && <button type="button" className="mg-cat" aria-selected={at === 'course'} onClick={() => setTr('course')}>📅 جدول المهارات</button>}{general.map(([k, n]) => <button key={k} type="button" className="mg-cat" aria-selected={at === k} onClick={() => setTr(k)}>{n}</button>)}</div>
+  const talk = talkClasses(d, manager, user?.id).length > 0, at = tr ?? (!u ? general[0]?.[0] : null)
+  const heads = <div className="chips">{units.map((y) => <button key={y.id} type="button" className="mg-cat" aria-selected={!at && y.id === uid} onClick={() => { setTr(null); setUid(y.id) }}>{d.subjects.find((s) => s.id === y.subject_id)?.name}: {y.title}{u && prog[y.id] && y.grade_level === u.grade_level ? ` (${prog[y.id]})` : ''}</button>)}{g7 && <button type="button" className="mg-cat" aria-selected={at === 'course'} onClick={() => setTr('course')}>📅 جدول المهارات</button>}{general.map(([k, n]) => <button key={k} type="button" className="mg-cat" aria-selected={at === k} onClick={() => setTr(k)}>{n}</button>)}{talk && <button type="button" className="mg-cat" aria-selected={at === 'talk'} onClick={() => setTr('talk')}>🗣️ محادثة الإنجليزية</button>}</div>
+  if (at === 'talk') return <div className="ps">{heads}<TalkPlan d={d} manager={manager} /></div>
   if (at === 'course') return <div className="ps">{heads}<CoursePlan d={d} manager={manager} me={user?.id} /></div>
   if (at) return <div className="ps">{heads}<TrackPlan key={at} track={at} d={d} manager={manager} access={at !== 'write' && !!tracks?.has(at)} /></div>
   if (!u) return <EmptyState title="لا توجد وحدات جاهزة لموادك بعد" />

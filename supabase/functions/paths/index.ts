@@ -68,18 +68,32 @@ Deno.serve(async (req) => {
       if (b.action === 'list') { const { error } = await db.rpc('pilot_fill', { p_student: sid }); if (error) console.error('pilot_fill', error.message) }
       const { data } = await db.rpc('pilot_state', { p_students: [sid], p_from: from, p_to: t0 }); mineT = (data ?? []) as PT[]
       if (b.action === 'list') { const { data: dv } = await db.rpc('day_view', { p_student: sid, p_day: t0 }); for (const t of mineT) { const v = (dv ?? []).find((x: { id: number }) => x.id === t.id); if (v) { t.mins = v.mins; t.shown = v.shown } } }
-      const gen = mineT.filter((t) => t.kind === 'mental' || t.kind === 'lit' || t.kind === 'write').map((t) => t.id)
+      const gen = mineT.filter((t) => t.kind === 'mental' || t.kind === 'lit' || t.kind === 'write' || t.kind === 'talk').map((t) => t.id)
       if (gen.length) { const { data: sp } = await db.from('pilot_tasks').select('id, step').in('id', gen); for (const t of mineT) t.step = sp?.find((x) => x.id === t.id)?.step ?? null }
     }
 
     // ما فُتح لصف الطالب، وفيه محتوى معتمد يكفي
     const { data: pc } = st.class_id ? await db.from('path_class').select('station_id, levels, aloud_secs, aloud_extra, free').eq('class_id', st.class_id) : { data: [] }
     const openIds = (pc ?? []).filter((x) => x.levels.length).map((x) => x.station_id as number)
+    // تقدّم الطالب: أيام أسبوعه، وكم خطوة أنجز في كل مهارة (خطوات لا علامات)
+    let prog: { week: { day: string; n: number; done: number }[]; skills: { k: string; done: number; total: number }[] } | null = null
+    if (pilot && b.action === 'list') {
+      const t0 = new Date(day(new Date()) + 'T12:00:00Z'), sat = new Date(t0.getTime() - ((t0.getUTCDay() + 1) % 7) * 86400_000)
+      const week = [0, 2, 3, 4, 5].map((i) => new Date(sat.getTime() + i * 86400_000).toISOString().slice(0, 10)).map((d) => { const l = mineT.filter((t) => t.day === d && t.shown !== false); return { day: d, n: l.length, done: l.filter((t) => t.done_at).length } })
+      const [mm, ws, wa, tc, ta, tw] = await Promise.all([
+        db.from('mm_progress').select('stars').eq('student_id', sid).maybeSingle(), db.from('write_stations').select('id').order('id'), db.from('write_work').select('station, status').eq('student_id', sid),
+        db.from('talk_class').select('active').eq('class_id', st.class_id).maybeSingle(), db.from('talk_steps').select('id').eq('ok', true), db.from('talk_work').select('step, done_at').eq('student_id', sid)])
+      const stars = (mm.data?.stars ?? {}) as Record<string, number>, M = [1, 2, 3, 4, 5, 6, 7, 8, 9, 14, 15, 16, 17, 18], { data: wq } = await db.rpc('track_steps', { p_student: sid, p_track: 'write' }).maybeSingle() as { data: { seq: boolean } | null }
+      prog = { week, skills: [{ k: 'mental', done: M.filter((x) => Number(stars[x] ?? 0) > 0).length, total: M.length },
+        ...(wq?.seq ? [{ k: 'write', done: (wa.data ?? []).filter((x) => x.status === 'sent' || x.status === 'ok').length, total: (ws.data ?? []).length }] : []),
+        ...(tc.data?.active ? [{ k: 'talk', done: (tw.data ?? []).filter((x) => x.done_at).length, total: (ta.data ?? []).length }] : [])] }
+    }
     const pilotOut = (ok: (t: PT) => number | null) => pilot ? {
+      prog,
       // ما يتسع له سقف اليوم فقط، والباقي ينتظر
       tasks: mineT.filter((t) => !t.done_at && t.shown !== false).map((t) => ({ id: t.id, kind: t.kind, title: t.title, step: t.step ?? null, mins: t.mins ?? null, station: t.station_id, unit: ok(t), level: t.level, due: t.day, late: t.day < day(new Date()) })).filter((t) => t.kind !== 'path' || t.unit),
-      ask: mineT.filter((t) => t.done_at && !t.feel && t.level !== 'learn' && t.kind !== 'homework' && t.day >= day(new Date(Date.now() - 3 * 86400_000))).slice(-1).map((t) => ({ id: t.id, kind: t.kind, station: t.station_id, unit: ok(t), level: t.level })),
-      done: mineT.filter((t) => t.done_at && (t.day === day(new Date()) || day(t.done_at) === day(new Date()))).map((t) => ({ id: t.id, kind: t.kind, title: t.title, station: t.station_id, unit: ok(t), level: t.level })),
+      ask: mineT.filter((t) => t.done_at && !t.feel && t.level !== 'learn' && t.kind !== 'homework' && t.day >= day(new Date(Date.now() - 3 * 86400_000))).slice(-1).map((t) => ({ id: t.id, kind: t.kind, step: t.step ?? null, station: t.station_id, unit: ok(t), level: t.level })),
+      done: mineT.filter((t) => t.done_at && (t.day === day(new Date()) || day(t.done_at) === day(new Date()))).map((t) => ({ id: t.id, kind: t.kind, step: t.step ?? null, title: t.title, station: t.station_id, unit: ok(t), level: t.level })),
     } : null
     if (!openIds.length) { if (b.action === 'list') return json({ units: [], tasks: [], pilot: pilotOut(() => null) }); throw new UserError('هذا القسم لم يُفتح بعد.') }
     const [{ data: sts }, { data: ready }] = await Promise.all([

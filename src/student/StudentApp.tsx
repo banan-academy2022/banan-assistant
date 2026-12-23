@@ -17,8 +17,9 @@ import type { LSec } from '../features/lit/levels'
 import { Paths, levelName, pathsCall, setPilot, stepName } from './Paths'
 import type { PList, PilotTask } from './Paths'
 import { Spelling } from './Spelling'
-import { Day } from './Day'
+import { Day, Progress } from './Day'
 import type { Done, Todo } from './Day'
+import { Talk } from './Talk'
 import { Act, Welcome, hasSeen, loadSeen } from './Guide'
 import type { GKind } from './Guide'
 import { Badges, NotesList, RecRow, Recorder } from './Extras'
@@ -85,6 +86,7 @@ function Home() {
   const [sp, setSp] = useState(false)
   const [lit, setLit] = useState<boolean | string>(false)
   const [wr, setWr] = useState<boolean | string>(false)
+  const [talk, setTalk] = useState(0)
   const [paths, setPaths] = useState<PList>({ units: [], tasks: [] })
   const [pathU, setPathU] = useState<{ unit: number; station?: number; level?: string } | null>(null)
   const [ready, setReady] = useState(false), [hello, setHello] = useState(!hasSeen('welcome'))
@@ -119,11 +121,12 @@ function Home() {
   const pathKind = (l: string | null | undefined, unit: number | null): GKind => l === 'aloud' ? (paths.units.find((x) => x.id === unit)?.lang === 'en' ? 'aloudEn' : 'aloud') : l === 'learn' || l === 'quiz' ? l : 'round'
   const demo = !!paths.pilot // صفحة «المطلوب الآن» والدليل: للصف التجريبي أولًا
   const act = (kind: GKind, exit: () => void, el: JSX.Element) => demo ? <Act kind={kind} onExit={exit}>{el}</Act> : el
-  const shut = { rec: () => { setRecOpen(null); loadExtras() }, mm: () => { setMm(false); loadPaths() }, sp: () => { setSp(false); loadPaths() }, wr: () => { setWr(false); loadPaths() }, lit: () => { setLit(false); loadPaths() }, path: () => { setPathU(null); loadPaths() }, open: () => { setOpen(null); load() } }
+  const shut = { rec: () => { setRecOpen(null); loadExtras() }, mm: () => { setMm(false); loadPaths() }, sp: () => { setSp(false); loadPaths() }, wr: () => { setWr(false); loadPaths() }, talk: () => { setTalk(0); loadPaths() }, lit: () => { setLit(false); loadPaths() }, path: () => { setPathU(null); loadPaths() }, open: () => { setOpen(null); load() } }
   if (recOpen) return act('rec', shut.rec, <Recorder t={recOpen} onExit={shut.rec} />)
   if (mm) return act('mental', shut.mm, <MentalMath daily={typeof mm === 'string'} start={typeof mm === 'string' && mm !== 'day' ? Number(mm) : undefined} onExit={shut.mm} />)
   if (sp) return act('spelling', shut.sp, <Spelling onExit={shut.sp} />)
   if (wr) return act('write', shut.wr, <Writing start={typeof wr === 'string' ? Number(wr) : undefined} onExit={shut.wr} />)
+  if (talk) return act('talk', shut.talk, <Talk step={talk} onExit={shut.talk} />)
   if (lit) return act('lit', shut.lit, <Lit start={typeof lit === 'string' ? lit : undefined} onExit={shut.lit} />)
   if (pathU) return act(pathKind(pathU.level, pathU.unit), shut.path, <Paths units={paths.units} unit={pathU.unit} station={pathU.station} level={pathU.level} onExit={shut.path} />)
   if (open) return act('sheet', shut.open, <Player item={open} young={/التأسيس|الأول|الثاني|الثالث/.test(me?.className ?? '')} onExit={shut.open} />)
@@ -149,8 +152,8 @@ function Home() {
     const list: Todo[] = [
       ...P.tasks.map((t): Todo => t.kind === 'homework'
         ? { id: `t${t.id}`, subj: 'واجب', title: t.title ?? '', kind: 'paper', note: late(t.late), run: () => pathsCall({ action: 'pilot_tick', id: t.id }).then(loadPaths) }
-        : { id: `t${t.id}`, subj: t.kind === 'path' ? paths.units.find((x) => x.id === t.unit)?.subject ?? '' : t.kind === 'mental' ? 'الرياضيات' : 'اللغة العربية', title: pilotName(t, paths), kind: t.kind === 'path' ? (pathKind(t.level, t.unit)) : t.kind, note: late(t.late),
-          run: () => { if (t.kind === 'mental') setMm(t.step || 'day'); else if (t.kind === 'lit') setLit(t.step || true); else if (t.kind === 'write') setWr(t.step || true); else if (t.kind === 'spelling') setSp(true); else setPathU({ unit: t.unit!, station: t.station!, level: t.level! }) } }),
+        : { id: `t${t.id}`, subj: t.kind === 'path' ? paths.units.find((x) => x.id === t.unit)?.subject ?? '' : t.kind === 'mental' ? 'الرياضيات' : t.kind === 'talk' ? 'اللغة الإنجليزية' : 'اللغة العربية', title: pilotName(t, paths), kind: t.kind === 'path' ? (pathKind(t.level, t.unit)) : t.kind, note: late(t.late),
+          run: () => { if (t.kind === 'mental') setMm(t.step || 'day'); else if (t.kind === 'lit') setLit(t.step || true); else if (t.kind === 'write') setWr(t.step || true); else if (t.kind === 'talk') setTalk(Number(t.step)); else if (t.kind === 'spelling') setSp(true); else setPathU({ unit: t.unit!, station: t.station!, level: t.level! }) } }),
       ...paths.tasks.flatMap((t): Todo[] => { const u = paths.units.find((x) => x.id === t.unit), st = u?.stations.find((x) => x.id === t.station); return u && st ? [{ id: `p${t.id}`, subj: u.subject, title: `${levelName(t.level)}: ${st.title}`, kind: pathKind(t.level, t.unit), note: t.redo ? 'معلمتك تنتظر تسجيلًا أفضل' : late(t.late) ?? `للإنجاز ${dayName(t.due)}`, run: () => setPathU({ unit: u.id, station: st.id }) }] : [] }),
       ...todo.filter((i) => i.state === 'open').map((i): Todo => ({ id: `i${i.id}`, subj: i.subject, title: i.title, kind: 'sheet', note: i.closesAt ? `آخر موعد ${when(i.closesAt)}` : undefined, label: i.started ? 'أكمل' : 'ابدأ', run: () => go(i) })),
       ...(hw?.on ? hw.list.filter((h) => !h.done).map((h): Todo => ({ id: `h${h.id}`, subj: h.subject, title: h.title, kind: 'paper', note: `للتسليم ${dayName(h.due)}`,
@@ -165,6 +168,7 @@ function Home() {
     return <Day name={me.name.split(' ').slice(0, 2).join(' ')} cls={me.className} todo={list} done={fin} err={err} onWelcome={() => setHello(true)}
       live={live.map((i) => <button key={i.id} type="button" className="sp-live" onClick={() => go(i)}><span className="sp-pulse" /><b>{i.title}</b><small>الآن في الحصة، اضغط لتبدأ</small></button>)}
       feel={P.ask.slice(0, 1).map((t) => <PilotAsk key={t.id} t={t} name={pilotName(t, paths)} onDone={loadPaths} />)}
+      prog={P.prog && <Progress week={P.prog.week} skills={[...P.prog.skills.map((s) => ({ name: { mental: 'الحساب الذهني', write: 'التعبير المتدرّج', talk: 'محادثة الإنجليزية' }[s.k] ?? '', what: { mental: 'درجة', write: 'محطات', talk: 'أيام' }[s.k] ?? '', done: s.done, total: s.total })), ...paths.units.map((u) => ({ name: `دروس ${u.subject}`, what: 'دروس', done: u.stations.filter((x) => x.quiz === 'done').length, total: u.stations.length }))]} />}
       extra={<><NotesList list={notes} />{(paths.units.length > 0 || badges.some((b) => b.on)) && <details className="sp-more"><summary>أريد أن أتدرّب أكثر</summary><Tracks paths={paths} has={has} open={(k, v) => { SND.tap(); if (k === 'path') setPathU({ unit: v! }); else if (k === 'mental') setMm(true); else if (k === 'spelling') setSp(true); else if (k === 'write') setWr(true); else setLit(true) }} /><Badges list={badges} /></details>}</>} />
   }
   return (
@@ -262,7 +266,7 @@ function Tracks({ paths, has, open }: { paths: PList; has: (t: string) => boolea
             })}</>
 }
 /** طلاب التجربة: رأيهم في المهمة، وزر «عندي مشكلة» يصل إلى الإدارة */
-const pilotName = (t: PilotTask, p: PList) => t.kind === 'homework' ? t.title ?? '' : t.kind === 'mental' ? `الحساب الذهني${t.step ? `: ${t.step === '10' ? 'رحلة الضرب والقسمة' : stageOf(+t.step).title}` : ''}` : t.kind === 'write' ? `التعبير المتدرّج${t.step ? `: المحطة ${N(+t.step)}` : ''}` : t.kind === 'lit' ? `لغتي المتقدّمة${t.step ? `: ${LSEC_INFO[t.step[0] as LSec].title}` : ''}` : t.kind === 'spelling' ? 'القراءة والإملاء' : `${stepName(t.level!)}: ${p.units.find((u) => u.id === t.unit)?.stations.find((s) => s.id === t.station)?.title ?? ''}`
+const pilotName = (t: PilotTask, p: PList) => t.kind === 'homework' ? t.title ?? '' : t.kind === 'talk' ? `محادثة اليوم ${N(+(t.step ?? 1))}` : t.kind === 'mental' ? `الحساب الذهني${t.step ? `: ${t.step === '10' ? 'رحلة الضرب والقسمة' : stageOf(+t.step).title}` : ''}` : t.kind === 'write' ? `التعبير المتدرّج${t.step ? `: المحطة ${N(+t.step)}` : ''}` : t.kind === 'lit' ? `لغتي المتقدّمة${t.step ? `: ${LSEC_INFO[t.step[0] as LSec].title}` : ''}` : t.kind === 'spelling' ? 'القراءة والإملاء' : `${stepName(t.level!)}: ${p.units.find((u) => u.id === t.unit)?.stations.find((s) => s.id === t.station)?.title ?? ''}`
 function PilotAsk({ t, name, onDone }: { t: PilotTask; name: string; onDone: () => void }) {
   const [busy, setBusy] = useState(false)
   const send = async (feel: string) => { SND.tap(); setBusy(true); try { await pathsCall({ action: 'pilot_feel', task: t.id, feel }); onDone() } catch { setBusy(false) } }
