@@ -79,7 +79,7 @@ Deno.serve(async (req) => {
     let prog: { week: { day: string; n: number; done: number }[]; skills: { k: string; done: number; total: number }[] } | null = null
     if (pilot && b.action === 'list') {
       const t0 = new Date(day(new Date()) + 'T12:00:00Z'), sat = new Date(t0.getTime() - ((t0.getUTCDay() + 1) % 7) * 86400_000)
-      const week = [0, 2, 3, 4, 5].map((i) => new Date(sat.getTime() + i * 86400_000).toISOString().slice(0, 10)).map((d) => { const l = mineT.filter((t) => t.day === d && t.shown !== false); return { day: d, n: l.length, done: l.filter((t) => t.done_at).length } })
+      const week = [0, 2, 3, 4, 5].map((i) => new Date(sat.getTime() + i * 86400_000).toISOString().slice(0, 10)).map((d) => { const l = mineT.filter((t) => t.day === d && t.shown !== false), g = new Map<string, boolean>(); for (const t of l) { const k = t.kind === 'path' ? `p${t.station_id}` : `t${t.id}`; g.set(k, (g.get(k) ?? true) && !!t.done_at) } return { day: d, n: g.size, done: [...g.values()].filter(Boolean).length } })
       const [mm, ws, wa, tc, ta, tw] = await Promise.all([
         db.from('mm_progress').select('stars').eq('student_id', sid).maybeSingle(), db.from('write_stations').select('id').order('id'), db.from('write_work').select('station, status').eq('student_id', sid),
         db.from('talk_class').select('active').eq('class_id', st.class_id).maybeSingle(), db.from('talk_steps').select('id').eq('ok', true), db.from('talk_work').select('step, done_at').eq('student_id', sid)])
@@ -170,9 +170,21 @@ Deno.serve(async (req) => {
           const pick = shuffle((c ?? []).filter((x) => !ss.twin_ids.includes(x.id) && !ss.item_ids.includes(x.id)))[0]
           if (pick) { patch.twin_ids = [...ss.twin_ids, pick.id]; tw = { ...publicItem(pick as Item), twin: true } }
         }
+        // ورقة العمل تتكيّف مرة واحدة بعد السؤال الرابع: كلها صحيحة فباقي الأسئلة أصعب درجة، وصحيح واحد أو أقل فباقيها أسهل. بالصواب لا بالسرعة
+        let swap = null
+        const seenQ = (ss.item_ids as number[]).filter((x) => answers[x]), rest = (ss.item_ids as number[]).filter((x) => !answers[x])
+        if (pilot && first && main && ['easy', 'medium'].includes(ss.level) && seenQ.length === 4 && rest.length >= 2) {
+          const { data: cl } = await db.from('class_load').select('simple').eq('class_id', st.class_id).maybeSingle()
+          const good = seenQ.filter((x) => answers[x].ok).length, to = good === 4 ? (ss.level === 'easy' ? 'medium' : 'hard') : good <= 1 && ss.level === 'medium' ? 'easy' : null
+          if (cl?.simple && to) {
+            const { data: hp } = await db.from('path_items').select('id, station_id, level, kind, concept, body').eq('station_id', ss.station_id).eq('level', to).eq('status', 'approved').in('kind', ['choice', 'tf'])
+            const got = shuffle(hp ?? []).slice(0, rest.length)
+            if (got.length === rest.length) { patch.item_ids = [...seenQ, ...got.map((x) => x.id)]; swap = got.map((x) => publicItem(x as Item)) }
+          }
+        }
         await db.from('path_sessions').update(patch).eq('id', ss.id)
         if (ss.level === 'quiz') return json({ saved: true }) // الكويز: لا نكشف الصواب والخطأ
-        return json({ ok: r.ok, why: r.ok ? '' : r.why, explain: it!.body.explain ?? '', solution: solution(it as Item), twin: tw })
+        return json({ ok: r.ok, why: r.ok ? '' : r.why, explain: it!.body.explain ?? '', solution: solution(it as Item), twin: tw, swap })
       }
 
       if (ss.item_ids.some((i: number) => !answers[i])) throw new UserError('بقيت أسئلة لم تجب عنها.')

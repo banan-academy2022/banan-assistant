@@ -107,7 +107,7 @@ const ClassGoal = ({ have, goal }: { have: number; goal: number }) => (
 export const stepOf = (k: string) => (k === 'learn' ? 0 : k === 'quiz' ? 2 : 1)
 export const stepName = (k: string) => (k === 'learn' ? 'افهم' : k === 'quiz' ? 'أثبت' : k === 'aloud' ? 'اقرأ بصوتك' : k === 'champ' ? 'أسئلة أعمق' : 'تدرّب')
 export const levelName = (k: string) => ({ support: 'تدريب قصير', champ: 'أسئلة أعمق' } as Record<string, string>)[k] ?? LVS.find((l) => l.k === k)?.n ?? ''
-export function Paths({ units: u0, unit, station, level, onExit }: { units: PUnit[]; unit: number; station?: number; level?: string; onExit: () => void }) {
+export function Paths({ units: u0, unit, station, level, then, onExit }: { units: PUnit[]; unit: number; station?: number; level?: string; /** جولة التدريب التي تلي الشرح في الجلسة نفسها */ then?: string; onExit: () => void }) {
   const [units, setUnits] = useState(u0)
   const [view, setView] = useState<{ k: 'unit' } | { k: 'map' | 'learn' | 'aloud'; s: number } | { k: 'play'; s: number; lv: Lv; n: number }>(!station ? { k: 'unit' } : !level ? { k: 'map', s: station } : level === 'learn' || level === 'aloud' ? { k: level, s: station } : { k: 'play', s: station, lv: level as Lv, n: 0 })
   const load = useCallback(() => pathsCall<PList>({ action: 'list' }).then((x) => setUnits(x.units)).catch(() => {}), [])
@@ -119,7 +119,7 @@ export function Paths({ units: u0, unit, station, level, onExit }: { units: PUni
   lastPlace = `${s?.title ?? u.title}${view.k === 'play' ? ' · ' + levelName(view.lv) : view.k === 'aloud' ? ' · قراءة جهرية' : view.k === 'learn' ? ' · فهم الفكرة' : ''}`
   const map = () => { if (level) { onExit(); return } load(); if (s) setView({ k: 'map', s: s.id }) }
   const go = (k: Lv) => { S.tap(); setView(k === 'learn' || k === 'aloud' ? { k, s: s!.id } : { k: 'play', s: s!.id, lv: k, n: Date.now() }) }
-  if (s && view.k === 'learn') return <Learn direct={!!level} s={s} en={en} th={th} onMap={map} onDone={() => { S.win(); if (level === 'learn') onExit(); else map() }} />
+  if (s && view.k === 'learn') return <Learn direct={!!level} s={s} en={en} th={th} onMap={map} last={!then && !!level} onDone={() => { S.win(); if (then) setView({ k: 'play', s: s.id, lv: then as Lv, n: Date.now() }); else if (level === 'learn') onExit(); else map() }} />
   if (s && view.k === 'aloud') return <Aloud direct={!!level} s={s} en={en} th={th} onMap={map} />
   if (s && view.k === 'play') return <Play key={view.n} onHome={level ? onExit : undefined} s={s} lv={view.lv} en={en} th={th} onMap={map} onGo={(k) => { load(); go(k) }} />
   if (s) {
@@ -154,7 +154,7 @@ const Top = ({ title, back, onBack, children }: { title: string; back: string; o
 )
 const Bar = ({ n, i, tw }: { n: number; i: number; tw?: boolean[] }) => <div className="pa-bar" role="img" aria-label={`${i + 1} من ${n}`}>{Array.from({ length: n }, (_, k) => <i key={k} className={k < i ? (tw?.[k] ? 'f' : 'd') : ''} />)}</div>
 
-function Learn({ s, en, th, onMap, onDone, direct }: { direct?: boolean; s: Station; en: boolean; th: Theme; onMap: () => void; onDone: () => void }) {
+function Learn({ s, en, th, onMap, onDone, direct, last }: { direct?: boolean; last?: boolean; s: Station; en: boolean; th: Theme; onMap: () => void; onDone: () => void }) {
   const [d, setD] = useState<{ cards: Card[]; passage: Pass | null } | null>(null)
   const [i, setI] = useState(0), [err, setErr] = useState(''), [busy, setBusy] = useState(false)
   useEffect(() => { pathsCall<{ cards: Card[]; passage: Pass | null }>({ action: 'learn', station: s.id }).then(setD).catch((e) => setErr(e.message)) }, [s.id])
@@ -166,7 +166,7 @@ function Learn({ s, en, th, onMap, onDone, direct }: { direct?: boolean; s: Stat
       <main className="pa-play">{err && <p className="pa-err">{err}</p>}{!d ? !err && <div className="pa-load" /> : <>
         <h1 dir={en ? 'ltr' : 'rtl'}>{text ? d.passage!.title : c?.title}</h1>
         {text ? <article className="pa-read" dir={en ? 'ltr' : 'rtl'}>{d.passage!.text.split('\n').map((p, k) => <p key={k}>{p}</p>)}</article> : c && <CardView key={i} c={c} en={en} />}
-        <div className="pa-row">{i > 0 && <button type="button" className="pa-btn g" onClick={() => setI(i - 1)}>السابق</button>}<button type="button" className="pa-btn" disabled={busy} onClick={next}>{i < n - 1 ? 'التالي' : 'فهمت، إلى التدريب'}</button></div></>}
+        <div className="pa-row">{i > 0 && <button type="button" className="pa-btn g" onClick={() => setI(i - 1)}>السابق</button>}<button type="button" className="pa-btn" disabled={busy} onClick={next}>{i < n - 1 ? 'التالي' : last ? 'فهمت' : 'فهمت، إلى التدريب'}</button></div></>}
       </main></div>
   )
 }
@@ -245,11 +245,16 @@ function Play({ s, lv, en, th, onMap, onGo, onHome }: { onHome?: () => void; s: 
     if (!r || busy) return
     const q = r.items[i]; setBusy(true); setErr('')
     try {
-      const a = await pathsCall<Verdict & { saved?: boolean; twin?: PItem }>({ action: 'answer', session: r.session, item: q.id, value: v })
+      const a = await pathsCall<Verdict & { saved?: boolean; twin?: PItem; swap?: PItem[] | null }>({ action: 'answer', session: r.session, item: q.id, value: v })
       setBusy(false)
       if (quiz) { S.tap(); await next(); return }
       if (a.ok) { S.ok(); if (q.twin) setFixes((x) => x + 1) } else S.no()
-      if (a.twin) { const l = r.items.slice(); l.splice(Math.min(i + 3, l.length), 0, a.twin); setR({ ...r, items: l }) }
+      if (a.twin || a.swap) {
+        // swap: باقي الورقة صار أصعب أو أسهل حسب إجاباته، والأسئلة العلاجية المنتظرة تبقى
+        const l = a.swap ? [...r.items.slice(0, i + 1), ...r.items.slice(i + 1).filter((x) => x.twin), ...a.swap] : r.items.slice()
+        if (a.twin) l.splice(Math.min(i + 3, l.length), 0, a.twin)
+        setR({ ...r, items: l })
+      }
       setRes(a)
       setTimeout(() => document.querySelector('.pt-fb')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 60)
     } catch (e) { setErr((e as Error).message); setBusy(false) }
@@ -261,7 +266,7 @@ function Play({ s, lv, en, th, onMap, onGo, onHome }: { onHome?: () => void; s: 
       {end.quiz ? <><h1>تم التسليم</h1><p>أحسنت، أنهيت هذه المحطة. وصلت إجاباتك إلى معلمتك، وستراجعان معًا ما يحتاج إلى تقوية.</p></> : <>
         <div className="pa-big" role="img" aria-label={`${st} من ٣ نجوم`}>{[1, 2, 3].map((j) => <svg key={j} viewBox="0 0 24 24" className={j <= st ? 'on' : ''}><path d="M12 1.8l3.1 6.7 7.3.9-5.4 5 1.4 7.2L12 18l-6.4 3.6L7 14.4l-5.4-5 7.3-.9z" /></svg>)}</div>
         <h1>{lv === 'champ' && st > 1 ? 'بطل التحدي' : ['اقتربت كثيرًا', 'بداية قوية', 'رائع جدًّا', 'إتقان كامل'][st]}</h1>
-        <p>{fixes ? 'أخطأت ثم فهمت وأصلحت بنفسك، وهذا هو التعلّم الحقيقي. ' : ''}{onlyOnce ? (lv === 'champ' ? 'هذه أسئلة أعمق من المعتاد، ومجرد محاولتها تقوّيك.' : 'هذه جولة قصيرة تقوّيك في الأفكار التي تحتاج إلى تدريب.') : st === 0 ? 'راجع بطاقات الفكرة ثم عد، فالأسئلة تتبدّل في كل جولة.' : st < 3 ? 'أعد الجولة لتجمع باقي النجوم، فالأسئلة تتبدّل في كل جولة.' : 'جمعت النجوم الثلاث في هذا المستوى.'}</p></>}
+        <p>{fixes ? 'أخطأت ثم فهمت وأصلحت بنفسك، وهذا هو التعلّم الحقيقي. ' : ''}{onlyOnce && !(onHome && lv === 'support') ? (lv === 'champ' ? 'هذه أسئلة أعمق من المعتاد، ومجرد محاولتها تقوّيك.' : 'هذه جولة قصيرة تقوّيك في الأفكار التي تحتاج إلى تدريب.') : onHome ? (st === 0 ? 'أنهيت المطلوب اليوم. سيعود إليك تدريب أقصر على ما أخطأت فيه.' : 'أنهيت المطلوب من هذا الدرس اليوم.') : st === 0 ? 'راجع بطاقات الفكرة ثم عد، فالأسئلة تتبدّل في كل جولة.' : st < 3 ? 'أعد الجولة لتجمع باقي النجوم، فالأسئلة تتبدّل في كل جولة.' : 'جمعت النجوم الثلاث في هذا المستوى.'}</p></>}
       <div className="pa-row">{onHome && <button type="button" className="pa-btn" onClick={onHome}>إلى واجباتي</button>}{!onHome && !end.quiz && st === 0 && s.levels.includes('learn') && <button type="button" className="pa-btn" onClick={() => onGo('learn')}>راجع الفكرة</button>}{!onHome && can && <button type="button" className="pa-btn" onClick={() => onGo(nx.k)}>إلى مستوى {nx.n}</button>}{!onHome && !end.quiz && !onlyOnce && <button type="button" className="pa-btn g" onClick={() => onGo(lv)}>أعد الجولة</button>}{!onHome && <button type="button" className="pa-btn g" onClick={onMap}>المحطة</button>}</div>
     </main></div>
   }

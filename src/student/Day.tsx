@@ -11,7 +11,7 @@ export interface Todo { id: string; subj: string; title: string; kind: GKind | '
 export interface Done { id: string; title: string; undo?: () => Promise<unknown> }
 const count = (n: number) => n === 1 ? 'مهمة واحدة' : n === 2 ? 'مهمتان' : `${N(n)} ${n <= 10 ? 'مهام' : 'مهمة'}`
 
-export function Day({ name, cls, todo, done, live, feel, prog, extra, onWelcome, err }: { name: string; cls?: string; todo: Todo[]; done: Done[]; live?: ReactNode; feel?: ReactNode; prog?: ReactNode; extra?: ReactNode; onWelcome: () => void; err?: string }) {
+export function Day({ name, cls, todo, done, live, feel, prog, extra, later = [], onWelcome, err }: { later?: string[]; name: string; cls?: string; todo: Todo[]; done: Done[]; live?: ReactNode; feel?: ReactNode; prog?: ReactNode; extra?: ReactNode; onWelcome: () => void; err?: string }) {
   const [help, setHelp] = useState(false), [bye, setBye] = useState(false), [pick, setPick] = useState<string | null>(null)
   const was = useRef(done.length), [won, setWon] = useState(false)
   useEffect(() => { if (done.length > was.current) { setWon(true); setPick(null); window.scrollTo({ top: 0, behavior: 'smooth' }) } was.current = done.length }, [done.length])
@@ -26,14 +26,15 @@ export function Day({ name, cls, todo, done, live, feel, prog, extra, onWelcome,
         {err && <p className="dy-err">{err}</p>}
         {live}
         <div className="dy-h"><h1>مهام اليوم</h1>
-          <p>{!all ? 'لا مهام عليك اليوم.' : !now ? 'أنجزت مهام اليوم كلها. أحسنت!' : done.length ? `${won ? 'أحسنت! ' : ''}أنجزت ${N(done.length)} من ${N(all)}` : `عليك ${count(all)}. ابدأ بالأولى.`}</p>
+          <p>{!all ? 'لا مهام عليك اليوم.' : !now ? `أنجزت مهامك كلها، وعددها ${N(all)}.` : done.length ? `${won ? 'أحسنت! ' : ''}أنجزت ${N(done.length)} من ${N(all)}` : `عليك ${count(all)}. ابدأ بالأولى.`}</p>
           {all > 0 && <div className="dy-seg" aria-hidden="true">{Array.from({ length: all }, (_, i) => <i key={i} className={i < done.length ? 'on' : i === done.length ? 'at' : ''} />)}</div>}</div>
         <ol className="dy-day">
           {done.map((d) => <li key={d.id} className="d"><i aria-label="أنجزتها">✓</i><div className="dy-l"><b dir="auto">{d.title}</b>{d.undo && <Undo go={d.undo} />}</div></li>)}
           {now && <li className="n"><i>{N(done.length + 1)}</i><Next key={now.id} t={now} /></li>}
           {rest.map((t, i) => <li key={t.id}><i>{N(done.length + i + 2)}</i><button type="button" className="dy-l" onClick={() => { SND.tap(); setWon(false); setPick(t.id); window.scrollTo({ top: 0, behavior: 'smooth' }) }}><b dir="auto">{t.title}</b><small>{t.subj}{t.note ? `، ${t.note}` : ''}</small></button></li>)}
         </ol>
-        {!now && <div className="dy-end"><p>يمكنك أن تغلق الصفحة. وعندما يصلك واجب جديد تجده هنا.</p></div>}
+        {!now && <div className="dy-end">{all > 0 && <h2>انتهت دراستك اليوم</h2>}<p>{all > 0 ? 'لا شيء آخر عليك. أغلق الجهاز واسترح، ومهام الغد تظهر غدًا.' : 'وعندما يصلك واجب جديد تجده هنا.'}</p></div>}
+        {later.length > 0 && <details className="dy-later"><summary>واجبات أيام قادمة، ليست لليوم</summary><ul>{later.map((x) => <li key={x} dir="auto">{x}</li>)}</ul></details>}
         {feel}
         {prog}
         {extra}

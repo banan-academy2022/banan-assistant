@@ -74,7 +74,7 @@ Deno.serve(async (req) => {
       if (!c?.hw_to_students && !pilot) return json({ on: false, list: [] })
       const classIds = [st.class_id]
       const today = new Date(Date.now() + 2 * 3600_000).toISOString().slice(0, 10)
-      const { data: hw } = await db.from('homework').select('id, title, details, kind, due_date, assigned_date, attachment_path, attachment_name, attachment_type, attachments, subjects(name)')
+      const { data: hw } = await db.from('homework').select('id, title, details, kind, minutes, due_date, assigned_date, attachment_path, attachment_name, attachment_type, attachments, subjects(name)')
         .in('class_id', classIds).eq('status', 'active').gte('due_date', today).lte('assigned_date', today).order('due_date').limit(40)
       const { data: dn } = pilot && hw?.length ? await db.from('homework_done').select('homework_id').eq('student_id', sid).in('homework_id', hw.map((h) => h.id)) : { data: [] }
       const ticked = new Set((dn ?? []).map((x) => x.homework_id))
@@ -89,7 +89,9 @@ Deno.serve(async (req) => {
           return { type: 'file', name: String(a.name ?? 'مرفق'), mime: String(a.mime ?? ''), url: u?.signedUrl ?? '' }
         }))
         const f0 = atts.find((a) => a.type === 'file')
-        return { id: h.id, title: h.title, details: h.details, kind: h.kind, due: h.due_date, subject: h.subjects?.name ?? '', ...(pilot ? { done: ticked.has(h.id) } : {}), atts: atts.filter((a) => a.url), file: f0?.url ?? null, fileName: f0?.name ?? null, fileType: f0 && 'mime' in f0 ? f0.mime : null }
+        // يوم إنجازه: قبل التسليم بيوم (والطويل قبله بيومين)، حتى لا يظهر في قائمة اليوم ما موعده بعيد
+        const back = new Date(Date.parse(h.due_date + 'T12:00:00Z') - ((h.minutes ?? 10) > 20 ? 2 : 1) * 86400_000).toISOString().slice(0, 10)
+        return { id: h.id, title: h.title, details: h.details, kind: h.kind, due: h.due_date, on: back > h.assigned_date ? back : h.assigned_date, subject: h.subjects?.name ?? '', ...(pilot ? { done: ticked.has(h.id) } : {}), atts: atts.filter((a) => a.url), file: f0?.url ?? null, fileName: f0?.name ?? null, fileType: f0 && 'mime' in f0 ? f0.mime : null }
       }))
       return json({ on: true, list })
     }
