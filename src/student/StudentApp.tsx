@@ -20,6 +20,8 @@ import { Spelling } from './Spelling'
 import { Day, Progress } from './Day'
 import type { Done, Todo } from './Day'
 import { Talk } from './Talk'
+import { Skill, SkillQuiz, SkillTicks, nextGoal, skillsList } from './Skills'
+import type { SkillList } from './Skills'
 import { Act, Welcome, hasSeen, loadSeen } from './Guide'
 import type { GKind } from './Guide'
 import { Badges, NotesList, RecRow, Recorder } from './Extras'
@@ -90,7 +92,8 @@ function Home() {
   const [paths, setPaths] = useState<PList>({ units: [], tasks: [] })
   const [pathU, setPathU] = useState<{ unit: number; station?: number; level?: string; then?: string } | null>(null)
   const [ready, setReady] = useState(false), [hello, setHello] = useState(!hasSeen('welcome'))
-  const loadPaths = useCallback(() => { pathsCall<PList>({ action: 'list' }).then((x) => { setPilot(!!x.pilot); setPaths(x) }).catch(() => {}).finally(() => setReady(true)) }, [])
+  const [skills, setSkills] = useState<SkillList | null>(null), [skill, setSkill] = useState<string | null>(null), [skQuiz, setSkQuiz] = useState<{ id: number; part: string; title: string } | null>(null)
+  const loadPaths = useCallback(() => { pathsCall<PList>({ action: 'list' }).then(async (x) => { setPilot(!!x.pilot); if (x.pilot) await skillsList().then(setSkills).catch(() => {}); setPaths(x) }).catch(() => {}).finally(() => setReady(true)) }, [])
   const [hw, setHw] = useState<{ on: boolean; list: Hw[] } | null>(null)
   const loadHw = useCallback(() => { api<{ on: boolean; list: Hw[] }>({ action: 'homework' }).then(setHw).catch(() => {}) }, [])
   const [recs, setRecs] = useState<RecTask[]>([])
@@ -121,13 +124,15 @@ function Home() {
   const pathKind = (l: string | null | undefined, unit: number | null): GKind => l === 'aloud' ? (paths.units.find((x) => x.id === unit)?.lang === 'en' ? 'aloudEn' : 'aloud') : l === 'learn' || l === 'quiz' ? l : 'round'
   const demo = !!paths.pilot // صفحة «المطلوب الآن» والدليل: للصف التجريبي أولًا
   const act = (kind: GKind, exit: () => void, el: JSX.Element) => demo ? <Act kind={kind} onExit={exit}>{el}</Act> : el
-  const shut = { rec: () => { setRecOpen(null); loadExtras() }, mm: () => { setMm(false); loadPaths() }, sp: () => { setSp(false); loadPaths() }, wr: () => { setWr(false); loadPaths() }, talk: () => { setTalk(0); loadPaths() }, lit: () => { setLit(false); loadPaths() }, path: () => { setPathU(null); loadPaths() }, open: () => { setOpen(null); load() } }
+  const shut = { rec: () => { setRecOpen(null); loadExtras() }, mm: () => { setMm(false); loadPaths() }, sp: () => { setSp(false); loadPaths() }, wr: () => { setWr(false); loadPaths() }, talk: () => { setTalk(0); loadPaths() }, lit: () => { setLit(false); loadPaths() }, path: () => { setPathU(null); loadPaths() }, skill: () => { setSkill(null); setSkQuiz(null); loadPaths() }, open: () => { setOpen(null); load() } }
   if (recOpen) return act('rec', shut.rec, <Recorder t={recOpen} onExit={shut.rec} />)
   if (mm) return act('mental', shut.mm, <MentalMath daily={typeof mm === 'string'} start={typeof mm === 'string' && mm !== 'day' ? Number(mm) : undefined} onExit={shut.mm} />)
   if (sp) return act('spelling', shut.sp, <Spelling onExit={shut.sp} />)
   if (wr) return act('write', shut.wr, <Writing start={typeof wr === 'string' ? Number(wr) : undefined} onExit={shut.wr} />)
   if (talk) return act('talk', shut.talk, <Talk step={talk} onExit={shut.talk} />)
   if (lit) return act('lit', shut.lit, <Lit start={typeof lit === 'string' ? lit : undefined} onExit={shut.lit} />)
+  if (skill) return act('skills', shut.skill, <Skill goal={skill} onExit={shut.skill} />)
+  if (skQuiz) return act('quiz', shut.skill, <SkillQuiz lesson={skQuiz.id} part={skQuiz.part} title={skQuiz.title} onExit={shut.skill} />)
   if (pathU) return act(pathU.then ? 'lesson' : pathKind(pathU.level, pathU.unit), shut.path, <Paths units={paths.units} unit={pathU.unit} station={pathU.station} level={pathU.level} then={pathU.then} onExit={shut.path} />)
   if (open) return act('sheet', shut.open, <Player item={open} young={/التأسيس|الأول|الثاني|الثالث/.test(me?.className ?? '')} onExit={shut.open} />)
   if (ask) return (
@@ -163,6 +168,9 @@ function Home() {
         more: <>{h.details && <p>{h.details}</p>}{h.atts ? h.atts.map((a, k) => <HwAttView key={k} a={a} />) : h.file && <a className="sp-hwfile" href={h.file} target="_blank" rel="noreferrer">افتح المرفق: {h.fileName || 'ملف'}</a>}</>,
         run: () => pathsCall({ action: 'pilot_tick', hw: true, id: h.id, off: false }).then(loadHw) })) : []),
       ...recs.filter((r) => !r.reviewed && !r.sent).map((r): Todo => ({ id: `r${r.id}`, subj: r.subject, title: r.title, kind: 'rec', note: r.due ? `للتسليم ${dayName(r.due)}` : undefined, run: () => setRecOpen(r) })),
+      ...(skills?.lessons ?? []).flatMap((l): Todo[] => { const g = nextGoal(l), left = l.goals.filter((x) => x.status === 'new' || x.status === 'open').length
+        return [...(g ? [{ id: `g${l.id}`, subj: 'الرياضيات', title: g.star ? `مهارة مميزة: ${l.title}` : `ورقة عمل: ${l.title}`, kind: 'skills' as const, note: left === 1 ? 'مهارة واحدة' : left === 2 ? 'مهارتان' : `${N(left)} مهارات`, more: <SkillTicks l={l} />, label: g.status === 'open' ? 'أكمل' : 'ابدأ', run: () => setSkill(g.id) }] : []),
+          ...(l.quiz === 'open' ? [{ id: `gq${l.id}`, subj: 'الرياضيات', title: `كويز: ${l.title}`, kind: 'quiz' as const, run: () => setSkQuiz({ id: l.id, part: l.goals[0].id, title: l.title }) }] : [])] }),
       ...open.map((t): Todo => t.kind === 'homework'
         ? { id: `t${t.id}`, subj: t.exam ? 'تحضير لامتحان' : 'واجب', title: t.title ?? '', kind: 'paper', note: late(t.late), run: () => pathsCall({ action: 'pilot_tick', id: t.id }).then(loadPaths) }
         : { id: `t${t.id}`, subj: t.kind === 'path' ? paths.units.find((x) => x.id === t.unit)?.subject ?? '' : t.kind === 'mental' ? 'الرياضيات' : t.kind === 'talk' ? 'اللغة الإنجليزية' : 'اللغة العربية', title: pilotName(t, paths, !!t.then), kind: t.kind === 'path' ? (t.then ? 'lesson' : pathKind(t.level, t.unit)) : t.kind, note: t.late ? 'باقٍ من يوم سابق' : undefined,
@@ -170,13 +178,14 @@ function Home() {
     ]
     const list = [...list0.filter((t) => examIds.has(t.id)), ...list0.filter((t) => !examIds.has(t.id))]
     const fin: Done[] = [
+      ...(skills?.lessons ?? []).flatMap((l): Done[] => [...(!nextGoal(l) && l.goals.some((g) => g.today) ? [{ id: `g${l.id}`, title: `ورقة عمل: ${l.title}` }] : []), ...(l.quiz === 'today' ? [{ id: `gq${l.id}`, title: `كويز: ${l.title}` }] : [])]),
       ...P.done.filter((t) => t.kind !== 'path' || (!P.tasks.some((x) => x.station === t.station) && !(t.level === 'learn' && P.done.some((x) => x.station === t.station && x.level !== 'learn')))).map((t) => ({ id: `t${t.id}`, title: pilotName(t, paths, t.kind === 'path' && P.done.some((x) => x.station === t.station && x.level === 'learn')), undo: t.kind === 'homework' ? () => pathsCall({ action: 'pilot_tick', id: t.id, off: true }).then(loadPaths) : undefined })),
       ...(hw?.on ? hw.list.filter((h) => h.done && (!h.doneOn || h.doneOn === today)).map((h) => ({ id: `h${h.id}`, title: `${h.subject}: ${h.title}`, undo: () => pathsCall({ action: 'pilot_tick', hw: true, id: h.id, off: true }).then(loadHw) })) : []),
     ]
     return <Day name={me.name.split(' ').slice(0, 2).join(' ')} cls={me.className} todo={list} done={fin} later={later.map((h) => `${h.subject}: ${h.title}، للتسليم ${dayName(h.due)}`)} err={err} onWelcome={() => setHello(true)}
       live={live.map((i) => <button key={i.id} type="button" className="sp-live" onClick={() => go(i)}><span className="sp-pulse" /><b>{i.title}</b><small>الآن في الحصة، اضغط لتبدأ</small></button>)}
       feel={P.ask.slice(0, 1).map((t) => <PilotAsk key={t.id} t={t} name={pilotName(t, paths)} onDone={loadPaths} />)}
-      prog={P.prog && <Progress week={P.prog.week} skills={[...P.prog.skills.map((s) => ({ name: { mental: 'الحساب الذهني', write: 'التعبير المتدرّج', talk: 'محادثة الإنجليزية' }[s.k] ?? '', what: { mental: 'درجة', write: 'محطات', talk: 'أيام' }[s.k] ?? '', done: s.done, total: s.total })), ...paths.units.map((u) => ({ name: `دروس ${u.subject}`, what: 'دروس', done: u.stations.filter((x) => x.quiz === 'done').length, total: u.stations.length }))]} />}
+      prog={P.prog && <Progress week={P.prog.week} skills={[...P.prog.skills.map((s) => ({ name: { mental: 'الحساب الذهني', write: 'التعبير المتدرّج', talk: 'محادثة الإنجليزية' }[s.k] ?? '', what: { mental: 'درجة', write: 'محطات', talk: 'أيام' }[s.k] ?? '', done: s.done, total: s.total })), ...(skills?.on && skills.prog ? [{ name: 'مهارات الرياضيات', what: 'مهارة', done: skills.prog.done, total: skills.prog.total }] : []), ...paths.units.filter((u) => !(skills?.on && u.subject.includes('رياض'))).map((u) => ({ name: `دروس ${u.subject}`, what: 'دروس', done: u.stations.filter((x) => x.quiz === 'done').length, total: u.stations.length }))]} />}
       extra={<><NotesList list={notes} />{(paths.units.length > 0 || badges.some((b) => b.on)) && <details className="sp-more"><summary>أريد أن أتدرّب أكثر</summary><Tracks paths={paths} has={has} open={(k, v) => { SND.tap(); if (k === 'path') setPathU({ unit: v! }); else if (k === 'mental') setMm(true); else if (k === 'spelling') setSp(true); else if (k === 'write') setWr(true); else setLit(true) }} /><Badges list={badges} /></details>}</>} />
   }
   return (

@@ -14,6 +14,7 @@ import { Tx } from './item'
 import { TalkPlan, talkClasses } from './TalkPlan'
 import { CoursePlan } from './CoursePlan'
 import { TrackPlan, trackClasses } from './TrackPlan'
+import { GOAL_UNITS, GoalPlan } from './GoalPlan'
 import type { PlanTrack } from './TrackPlan'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -306,6 +307,7 @@ export function ReadyPlan({ manager, onExam }: { manager: boolean; onExam: () =>
   const [rows, setRows] = useState<SeqRow[] | null>(null), [busy, setBusy] = useState(false), [order, setOrder] = useState(false), [undo, setUndo] = useState<{ s: SeqRow; step: Step } | null>(null)
   const tracks = useTracks(), [tr, setTr] = useState<PlanTrack | 'course' | 'talk' | null>(null)
   const [prog, setProg] = useState<Record<number, string>>({}) // أين وصل الصف في كل مادة
+  const [noGoals, setNoGoals] = useState<number[]>([]), [gProg, setGProg] = useState<Record<string, string>>({}) // صفوف على الخطة السابقة، وتقدّم الأهداف
   useEffect(() => { q<Unit[]>(sb().from('path_units').select('id, title, subject_id, grade_level, sort').order('sort')).then((u) => { setUnits(u); setUid(u[0]?.id ?? 0) }).catch((e) => setErr(e.message)) }, [])
   const u = units?.find((y) => y.id === uid)
   const classes = useMemo(() => (d && u ? d.classes.filter((c) => c.gradeLevel === u.grade_level && (c.status === 'active' || (manager && isDemo(c.name))) && (manager || d.teaching.some((t) => t.teacherId === user?.id && t.classId === c.id && t.subjectId === u.subject_id && !t.endDate))) : []), [d, u, manager, user?.id])
@@ -323,7 +325,7 @@ export function ReadyPlan({ manager, onExam }: { manager: boolean; onExam: () =>
   const general = ([['mental', '🧠 الحساب الذهني'], ['write', '✍️ التعبير المتدرّج'], ['lit', '🏆 لغتي المتقدّمة']] as const).filter(([k]) => manager || trackClasses(k, d, false, user?.id, k !== 'write' && !!tracks?.has(k)).length > 0)
   const g7 = manager || (general.some(([k]) => k === 'write' || k === 'mental') && d.classes.some((c) => c.gradeLevel === 7 && d.teaching.some((t) => t.teacherId === user?.id && t.classId === c.id && !t.endDate)))
   const talk = talkClasses(d, manager, user?.id).length > 0, at = tr ?? (!u ? general[0]?.[0] : null)
-  const heads = <div className="chips">{units.map((y) => <button key={y.id} type="button" className="mg-cat" aria-selected={!at && y.id === uid} onClick={() => { setTr(null); setUid(y.id) }}>{d.subjects.find((s) => s.id === y.subject_id)?.name}: {y.title}{u && prog[y.id] && y.grade_level === u.grade_level ? ` (${prog[y.id]})` : ''}</button>)}{g7 && <button type="button" className="mg-cat" aria-selected={at === 'course'} onClick={() => setTr('course')}>📅 جدول المهارات</button>}{general.map(([k, n]) => <button key={k} type="button" className="mg-cat" aria-selected={at === k} onClick={() => setTr(k)}>{n}</button>)}{talk && <button type="button" className="mg-cat" aria-selected={at === 'talk'} onClick={() => setTr('talk')}>🗣️ محادثة الإنجليزية</button>}</div>
+  const heads = <div className="chips">{units.map((y) => <button key={y.id} type="button" className="mg-cat" aria-selected={!at && y.id === uid} onClick={() => { setTr(null); setUid(y.id) }}>{d.subjects.find((s) => s.id === y.subject_id)?.name}: {y.title}{u && prog[y.id] && y.grade_level === u.grade_level ? ` (${gProg[`${cls}-${y.id}`] ?? prog[y.id]})` : ''}</button>)}{g7 && <button type="button" className="mg-cat" aria-selected={at === 'course'} onClick={() => setTr('course')}>📅 جدول المهارات</button>}{general.map(([k, n]) => <button key={k} type="button" className="mg-cat" aria-selected={at === k} onClick={() => setTr(k)}>{n}</button>)}{talk && <button type="button" className="mg-cat" aria-selected={at === 'talk'} onClick={() => setTr('talk')}>🗣️ محادثة الإنجليزية</button>}</div>
   if (at === 'talk') return <div className="ps">{heads}<TalkPlan d={d} manager={manager} /></div>
   if (at === 'course') return <div className="ps">{heads}<CoursePlan d={d} manager={manager} me={user?.id} /></div>
   if (at) return <div className="ps">{heads}<TrackPlan key={at} track={at} d={d} manager={manager} access={at !== 'write' && !!tracks?.has(at)} /></div>
@@ -335,7 +337,7 @@ export function ReadyPlan({ manager, onExam }: { manager: boolean; onExam: () =>
     <div className="ps">
       {heads}
       {classes.length > 1 && <div className="chips">{classes.map((c) => <button key={c.id} type="button" className="mg-pick mg-chip" aria-pressed={c.id === cls} onClick={() => setCid(c.id)}>{c.name}</button>)}</div>}
-      {!classes.length ? <EmptyState title="لا تعلّم هذه المادة لصف له مسارات" /> : !rows ? <LoadingState rows={4} /> : <>
+      {!classes.length ? <EmptyState title="لا تعلّم هذه المادة لصف له مسارات" /> : GOAL_UNITS.includes(uid) && !noGoals.includes(cls) ? <GoalPlan key={`${cls}-${uid}`} cls={cls} demo={isDemo(classes.find((c) => c.id === cls)?.name)} onOff={() => setNoGoals((x) => [...x, cls])} onProg={(t) => setGProg((x) => ({ ...x, [`${cls}-${uid}`]: t }))} /> : !rows ? <LoadingState rows={4} /> : <>
         <section className="ps-say"><b>{cur < 0 ? 'لم يبدأ أي درس بعد' : all ? 'اكتملت دروس الوحدة' : `الدرس الحالي: ${last!.title}`}</b>
           <p>{cur < 0 ? 'عندما تشرح الدرس الأول، ضع صحًّا بجانبه فينفتح للطلاب.' : all ? 'الخطوة التالية: امتحان الوحدة.' : !last!.quiz_at && last!.students > 0 && last!.ready === last!.students ? 'كل الطلاب جاهزون للكويز.' : `شُرح ${num(rows.filter((r) => r.taught_at).length)} من ${num(rows.length)} دروس${last && daysOpen(last.taught_at!) >= 7 ? `، والدرس الحالي مفتوح منذ ${num(daysOpen(last.taught_at!))} أيام` : ''}`}</p></section>
         <ol className="sq">{rows.map((r, i) => { const on = !!r.taught_at, next = i === cur + 1, state = on && r.quiz_at ? 'done' : on ? 'now' : next ? 'next' : 'lock'; return (

@@ -27,7 +27,7 @@ create function public.day_groups(p_student bigint, p_day date) returns table(k 
   where s.done_at is null or z.day = p_day or (s.done_at at time zone 'Asia/Hebron')::date = p_day group by 1 $$;
 
 create or replace function public.day_slots(p_student bigint, p_day date) returns int language sql stable security definer set search_path to 'public' as $$
-  select greatest(1, coalesce(l.max_tasks, 4) - (select count(*) from class_hw(l.class_id, p_day))::int - (select count(*) from hw_redo(p_student))::int - (select count(*) from day_groups(p_student, p_day) g where not g.auto)::int)
+  select greatest(1, coalesce(l.max_tasks, 4) - (goal_busy(p_student, p_day))::int - (select count(*) from class_hw(l.class_id, p_day))::int - (select count(*) from hw_redo(p_student))::int - (select count(*) from day_groups(p_student, p_day) g where not g.auto)::int)
   from class_load l join students s on s.class_id = l.class_id where s.id = p_student $$;
 
 create or replace function public.day_exam_fill(p_student bigint, p_class bigint, p_grade int, p_day date) returns void language plpgsql security definer set search_path to 'public' as $$
@@ -67,6 +67,7 @@ declare slots int; n int; l int; begin
   for i in 1..8 loop
     select count(*), count(*) filter (where kind = 'path') into n, l from day_groups(p_student, p_day) where auto;
     exit when n >= slots;
+    if goal_busy(p_student, p_day) then n := n + 1; l := l + 1; end if;
     if l <= n - l then if day_add(p_student, p_class, p_grade, p_day, 'lesson') or day_add(p_student, p_class, p_grade, p_day, 'skill') then continue; end if;
     else if day_add(p_student, p_class, p_grade, p_day, 'skill') or day_add(p_student, p_class, p_grade, p_day, 'lesson') then continue; end if; end if;
     exit;
