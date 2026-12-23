@@ -35,7 +35,7 @@ const Steps = ({ at }: { at: number }) => <ol className="wr-steps">{['افهم',
 export function Writing({ start, onExit }: { start?: number; onExit: () => void }) {
   const [sid, setSid] = useState(start ?? 0), [rows, setRows] = useState<Row[] | null>(null), [err, setErr] = useState('')
   useEffect(() => { if (!sid) call<{ stations: Row[] }>({ action: 'list' }).then((x) => setRows(x.stations)).catch((e) => setErr(e.message)) }, [sid])
-  if (sid) return <Station key={sid} id={sid} back={start ? 'مهامي' : 'المحطات'} onExit={() => (start ? onExit() : setSid(0))} />
+  if (sid) return <Station key={sid} id={sid} back={start ? 'واجباتي' : 'المحطات'} onExit={() => (start ? onExit() : setSid(0))} />
   return (
     <Shell title="التعبير المتدرّج" back="الرئيسية" onBack={onExit}>
       <h1>من الجملة إلى الفقرة</h1>{err && <p className="pa-err">{err}</p>}
@@ -57,8 +57,8 @@ function Station({ id, back, onExit }: { id: number; back: string; onExit: () =>
   if (v === 'play') return box(1, <Play id={id} onDone={() => { setD({ ...d, passed: true }); setV('write') }} onLearn={() => setV('learn')} />)
   if (v === 'write') return box(2, <Write d={d} onSent={() => { S.win(); setV('sent') }} onLearn={() => setV('learn')} />)
   const mine = d.write.fields.filter((f) => d.parts[f.k])
-  if (v === 'ok') return box(3, <><h1>أتقنت هذه المحطة</h1>{d.note && <p className="pa-note"><b>معلمتك تقول:</b> {d.note}</p>}{mine.map((f) => <article key={f.k} className="pa-read"><p>{f.start ? f.start + ' ' : ''}{d.parts[f.k]}</p></article>)}<div className="pa-row"><button type="button" className="pa-btn" onClick={onExit}>{back === 'مهامي' ? 'إلى مهامي' : 'إلى المحطات'}</button></div></>)
-  return box(3, <><h1>وصلت كتابتك إلى معلمتك</h1><p>ستقرؤها وتخبرك بما أتقنته وما يحتاج إلى تحسين.</p><div className="pa-row"><button type="button" className="pa-btn" onClick={onExit}>{back === 'مهامي' ? 'إلى مهامي' : 'إلى المحطات'}</button></div></>)
+  if (v === 'ok') return box(3, <><h1>أتقنت هذه المحطة</h1>{d.note && <p className="pa-note"><b>معلمتك تقول:</b> {d.note}</p>}{mine.map((f) => <article key={f.k} className="pa-read"><p>{f.start ? f.start + ' ' : ''}{d.parts[f.k]}</p></article>)}<div className="pa-row"><button type="button" className="pa-btn" onClick={onExit}>{back === 'واجباتي' ? 'إلى واجباتي' : 'إلى المحطات'}</button></div></>)
+  return box(3, <><h1>وصلت كتابتك إلى معلمتك</h1><p>ستقرؤها وتخبرك بما أتقنته وما يحتاج إلى تحسين.</p><div className="pa-row"><button type="button" className="pa-btn" onClick={onExit}>{back === 'واجباتي' ? 'إلى واجباتي' : 'إلى المحطات'}</button></div></>)
 }
 
 function Learn({ d, onDone, err }: { d: St; onDone: () => Promise<void>; err: string }) {

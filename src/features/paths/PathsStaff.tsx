@@ -11,6 +11,7 @@ import { CardView, Feedback, ItemView, MarkText, Passage, Tx } from './item'
 import type { Card, PItem, Region } from './item'
 import { ErrorRow, loadErrors, PilotBoard, ReadyPlan, TeacherInbox } from './Pilot'
 import type { ErrRow } from './Pilot'
+import { LoadPlan } from './LoadPlan'
 import './paths-staff.css'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -33,16 +34,24 @@ async function q<T>(p: PromiseLike<{ data: T | null; error: { message: string } 
 const sb = () => supabase!
 
 /** مسارات بنان: لوحة التجربة (للإدارة)، والخطة (تسلسل الدروس)، وما يحتاج إلى شرح، ثم المحطات. */
-export function PathsStaff() {
+type PTab = 'board' | 'load' | 'inbox' | 'plan' | 'stations'
+/** only: «plan» بلا إعدادات التجربة والوقت (لكل منها مكانه)، أو شاشة واحدة منها. وبدونه كل التبويبات. */
+export function PathsStaff({ only }: { only?: 'plan' | 'board' | 'load' }) {
   const { user } = useAuth()
   const manager = user?.role === 'admin' || user?.role === 'assistant'
-  const [t, setT] = useState<'board' | 'inbox' | 'plan' | 'stations' | null>(null), v = t ?? (manager ? 'board' : 'plan')
+  const [t, setT] = useState<PTab | null>(() => (location.hash.match(/^#paths-(inbox|plan|stations)$/)?.[1] as PTab) ?? null), v = t ?? (only === 'load' ? 'load' : manager && only !== 'plan' ? 'board' : 'plan')
+  const extra = manager && !only
   return (
     <>
-      <Tabs tabs={[...(manager ? [{ id: 'board' as const, label: 'لوحة التجربة' }] : []), { id: 'plan' as const, label: 'الخطة' }, { id: 'inbox' as const, label: manager ? 'ما يصل إلى المعلمة' : 'يحتاجون إلى شرح' }, { id: 'stations' as const, label: 'المحطات والمواد' }]} value={v} onChange={setT} />
-      <div style={{ marginTop: 14 }}>{v === 'board' ? <PilotBoard onAloud={() => setT('stations')} /> : v === 'inbox' ? <TeacherInbox onAloud={() => setT('stations')} /> : v === 'plan' ? <ReadyPlan manager={manager} onExam={() => setT('stations')} /> : <StationsView />}</div>
+      {(only === undefined || only === 'plan') && <Tabs tabs={[...(extra ? [{ id: 'board' as const, label: 'لوحة التجربة' }] : []), { id: 'plan' as const, label: 'الخطة' }, { id: 'inbox' as const, label: 'يحتاجون إلى شرح' }, { id: 'stations' as const, label: 'المحطات والمواد' }, ...(extra ? [{ id: 'load' as const, label: 'وقت الواجبات' }] : [])]} value={v} onChange={setT} />}
+      <div style={{ marginTop: 14 }}>{v === 'board' ? <PilotBoard onAloud={() => setT('stations')} /> : v === 'load' ? <LoadHome /> : v === 'inbox' ? <TeacherInbox onAloud={() => setT('stations')} /> : v === 'plan' ? <ReadyPlan manager={manager} onExam={() => setT('stations')} /> : <StationsView />}</div>
     </>
   )
+}
+/** سقف الوقت للصفوف التجريبية الآن */
+function LoadHome() {
+  const { data: d } = useLoader(loadAcademic)
+  return !d ? <LoadingState rows={4} /> : <div className="ps pi"><LoadPlan classes={d.classes.filter((c) => /تجريبي/.test(c.name))} d={d} /></div>
 }
 function StationsView() {
   const { user } = useAuth()

@@ -159,7 +159,7 @@ function Learn({ s, en, th, onMap, onDone, direct }: { direct?: boolean; s: Stat
   const text = !!d?.passage && i === 0, c = d?.cards[i - (d.passage ? 1 : 0)]
   const next = async () => { S.tap(); if (i < n - 1) { setI(i + 1); window.scrollTo(0, 0); return } setBusy(true); try { await pathsCall({ action: 'learned', station: s.id }); onDone() } catch (e) { setErr((e as Error).message); setBusy(false) } }
   return (
-    <div className={thClass(th)}><Top title={s.title} back={direct ? 'مهامي' : 'المحطة'} onBack={onMap}>{n > 0 && <Bar n={n} i={i + 1} />}</Top>
+    <div className={thClass(th)}><Top title={s.title} back={direct ? 'واجباتي' : 'المحطة'} onBack={onMap}>{n > 0 && <Bar n={n} i={i + 1} />}</Top>
       <main className="pa-play">{err && <p className="pa-err">{err}</p>}{!d ? !err && <div className="pa-load" /> : <>
         <h1 dir={en ? 'ltr' : 'rtl'}>{text ? d.passage!.title : c?.title}</h1>
         {text ? <article className="pa-read" dir={en ? 'ltr' : 'rtl'}>{d.passage!.text.split('\n').map((p, k) => <p key={k}>{p}</p>)}</article> : c && <CardView key={i} c={c} en={en} />}
@@ -211,9 +211,9 @@ function Aloud({ s, en, th, onMap, direct }: { direct?: boolean; s: Station; en:
     } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
   }
   const left = d ? Math.max(0, d.limit - sec) : 0
-  if (phase === 'sent') return <div className={thClass(th)}><main className="pa-play pa-res"><h1>وصل تسجيلك إلى معلمتك</h1><p>أنهيت النص ضمن الوقت. ستستمع معلمتك إلى قراءتك وتخبرك برأيها.</p><button type="button" className="pa-btn" onClick={onMap}>{direct ? 'إلى مهامي' : 'المحطة'}</button></main></div>
+  if (phase === 'sent') return <div className={thClass(th)}><main className="pa-play pa-res"><h1>وصل تسجيلك إلى معلمتك</h1><p>أنهيت النص ضمن الوقت. ستستمع معلمتك إلى قراءتك وتخبرك برأيها.</p><button type="button" className="pa-btn" onClick={onMap}>{direct ? 'إلى واجباتي' : 'المحطة'}</button></main></div>
   return (
-    <div className={thClass(th)}><Top title="قراءة جهرية" back={direct ? 'مهامي' : 'المحطة'} onBack={onMap}>{phase === 'rec' ? <span className={'pa-clock' + (left < 15 ? ' low' : '')} role="timer">{mmss(Math.ceil(left), en)}</span> : <b>قراءة جهرية</b>}</Top>
+    <div className={thClass(th)}><Top title="قراءة جهرية" back={direct ? 'واجباتي' : 'المحطة'} onBack={onMap}>{phase === 'rec' ? <span className={'pa-clock' + (left < 15 ? ' low' : '')} role="timer">{mmss(Math.ceil(left), en)}</span> : <b>قراءة جهرية</b>}</Top>
       <main className="pa-play">{err && <p className="pa-err">{err}</p>}{!d ? !err && <div className="pa-load" /> : <>
         {phase === 'intro' && <><h1>اقرأ النص بصوت واضح خلال {mmss(d.limit, en)} دقيقة</h1>
           <p className="pa-note">{d.status === 'ok' ? 'اعتمدت معلمتك قراءتك لهذا النص. أحسنت.' : d.status === 'sent' ? 'وصل تسجيلك إلى معلمتك. يمكنك إرسال تسجيل أفضل بدلًا منه.' : d.status === 'redo' ? (d.many ? 'في التسجيل أخطاء كثيرة، حاول مرة ثانية.' : 'طلبت معلمتك أن تعيد القراءة.') : 'يتوقف التسجيل وحده عند انتهاء الوقت. إن لم تُنهِ النص، أعد المحاولة، فكل مرة ستكون أسرع.'}</p>
@@ -258,12 +258,12 @@ function Play({ s, lv, en, th, onMap, onGo, onHome }: { onHome?: () => void; s: 
         <div className="pa-big" role="img" aria-label={`${st} من ٣ نجوم`}>{[1, 2, 3].map((j) => <svg key={j} viewBox="0 0 24 24" className={j <= st ? 'on' : ''}><path d="M12 1.8l3.1 6.7 7.3.9-5.4 5 1.4 7.2L12 18l-6.4 3.6L7 14.4l-5.4-5 7.3-.9z" /></svg>)}</div>
         <h1>{lv === 'champ' && st > 1 ? 'بطل التحدي' : ['اقتربت كثيرًا', 'بداية قوية', 'رائع جدًّا', 'إتقان كامل'][st]}</h1>
         <p>{fixes ? 'أخطأت ثم فهمت وأصلحت بنفسك، وهذا هو التعلّم الحقيقي. ' : ''}{onlyOnce ? (lv === 'champ' ? 'هذه أسئلة أعمق من المعتاد، ومجرد محاولتها تقوّيك.' : 'هذه جولة قصيرة تقوّيك في الأفكار التي تحتاج إلى تدريب.') : st === 0 ? 'راجع بطاقات الفكرة ثم عد، فالأسئلة تتبدّل في كل جولة.' : st < 3 ? 'أعد الجولة لتجمع باقي النجوم، فالأسئلة تتبدّل في كل جولة.' : 'جمعت النجوم الثلاث في هذا المستوى.'}</p></>}
-      <div className="pa-row">{onHome && <button type="button" className="pa-btn" onClick={onHome}>إلى مهامي</button>}{!onHome && !end.quiz && st === 0 && s.levels.includes('learn') && <button type="button" className="pa-btn" onClick={() => onGo('learn')}>راجع الفكرة</button>}{!onHome && can && <button type="button" className="pa-btn" onClick={() => onGo(nx.k)}>إلى مستوى {nx.n}</button>}{!onHome && !end.quiz && !onlyOnce && <button type="button" className="pa-btn g" onClick={() => onGo(lv)}>أعد الجولة</button>}{!onHome && <button type="button" className="pa-btn g" onClick={onMap}>المحطة</button>}</div>
+      <div className="pa-row">{onHome && <button type="button" className="pa-btn" onClick={onHome}>إلى واجباتي</button>}{!onHome && !end.quiz && st === 0 && s.levels.includes('learn') && <button type="button" className="pa-btn" onClick={() => onGo('learn')}>راجع الفكرة</button>}{!onHome && can && <button type="button" className="pa-btn" onClick={() => onGo(nx.k)}>إلى مستوى {nx.n}</button>}{!onHome && !end.quiz && !onlyOnce && <button type="button" className="pa-btn g" onClick={() => onGo(lv)}>أعد الجولة</button>}{!onHome && <button type="button" className="pa-btn g" onClick={onMap}>المحطة</button>}</div>
     </main></div>
   }
   const q = r?.items[i]
   return (
-    <div className={thClass(th)}><Top title={s.title} back={onHome ? 'مهامي' : quiz ? 'خروج' : 'المحطة'} onBack={onMap}>{r && <Bar n={r.items.length} i={i} tw={r.items.map((x) => !!x.twin)} />}</Top>
+    <div className={thClass(th)}><Top title={s.title} back={onHome ? 'واجباتي' : quiz ? 'خروج' : 'المحطة'} onBack={onMap}>{r && <Bar n={r.items.length} i={i} tw={r.items.map((x) => !!x.twin)} />}</Top>
       <main className="pa-play">{err && <p className="pa-err">{err}</p>}{!q ? !err && <div className="pa-load" /> : <>
         {onlyOnce && i === 0 && !res && <p className="pa-note"><b>{levelName(lv)}.</b> {lv === 'champ' ? 'خمسة أسئلة أعمق من المعتاد. فكّر على مهل، فكل سؤال يحتاج أكثر من خطوة.' : 'خمسة أسئلة فقط على ما أخطأت فيه. خذ وقتك.'}</p>}
         {r!.passage && <Passage p={r!.passage} en={en} />}

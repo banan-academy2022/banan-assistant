@@ -3,6 +3,7 @@
  * دخول باسم المستخدم وكلمة السر ← «الآن في الحصة» و«مهامي» ← حلّ سؤال بعد سؤال ← التصحيح التلقائي.
  */
 import type { Session } from '@supabase/supabase-js'
+import type { JSX } from 'react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import logoMark from '../assets/logo-mark.webp'
 
@@ -13,9 +14,13 @@ import { Writing } from './Writing'
 import { stageOf } from '../features/mental/stages'
 import { LSEC_INFO } from '../features/lit/levels'
 import type { LSec } from '../features/lit/levels'
-import { Paths, levelName, pathsCall, setPilot, stepName, stepOf } from './Paths'
+import { Paths, levelName, pathsCall, setPilot, stepName } from './Paths'
 import type { PList, PilotTask } from './Paths'
 import { Spelling } from './Spelling'
+import { Day } from './Day'
+import type { Done, Todo } from './Day'
+import { Act, Welcome, hasSeen, loadSeen } from './Guide'
+import type { GKind } from './Guide'
 import { Badges, NotesList, RecRow, Recorder } from './Extras'
 import type { Badge, RecTask, TNote } from './Extras'
 
@@ -34,7 +39,9 @@ export default function StudentApp() {
     return () => sub.subscription.unsubscribe()
   }, [])
   if (session === undefined) return <div className="sp-center"><span className="sp-spin" /></div>
-  return session ? <Home /> : <Login />
+  if (!session) return <Login />
+  loadSeen(session.user)
+  return <Home key={session.user.id} />
 }
 
 function Login() {
@@ -42,22 +49,25 @@ function Login() {
   const [p, setP] = useState('')
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
+  const [show, setShow] = useState(false)
+  const latin = (x: string) => x.replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!sb) return setErr('الموقع غير متصل بقاعدة البيانات.')
     setBusy(true); setErr('')
-    const { error } = await sb.auth.signInWithPassword({ email: emailOf(u), password: p.trim() })
+    const { error } = await sb.auth.signInWithPassword({ email: emailOf(latin(u)), password: latin(p.trim()) })
     setBusy(false)
-    if (error) setErr('اسم المستخدم أو كلمة السر غير صحيحة.')
+    if (error) setErr(/fetch|network/i.test(error.message) ? 'لا يوجد إنترنت. تأكد من الاتصال، ثم حاول مرة أخرى.' : 'لم يفتح الحساب. راجع الاسم وكلمة السر على بطاقتك حرفًا حرفًا. وإن لم يفتح، فاطلب المساعدة من معلمتك.')
   }
   return (
     <div className="sp-login">
       <form className="sp-card" onSubmit={submit}>
         <img src={logoMark} alt="" width={84} height={84} />
         <h1>بنان للطلاب</h1>
-        <p>أهلًا بك! اكتب اسم المستخدم وكلمة السر من بطاقتك.</p>
-        <label>اسم المستخدم<input dir="ltr" autoCapitalize="none" autoComplete="username" value={u} onChange={(e) => setU(e.target.value)} placeholder="b1002" /></label>
-        <label>كلمة السر<input dir="ltr" type="password" inputMode="numeric" autoComplete="current-password" value={p} onChange={(e) => setP(e.target.value)} /></label>
+        <p>انظر إلى بطاقتك، واكتب ما عليها هنا.</p>
+        <label>اسم المستخدم<input dir="ltr" autoCapitalize="none" autoComplete="username" value={u} onChange={(e) => setU(e.target.value)} placeholder="مثال: b1002" /></label>
+        <label>كلمة السر<input dir="ltr" type={show ? 'text' : 'password'} inputMode="numeric" autoComplete="current-password" value={p} onChange={(e) => setP(e.target.value)} /></label>
+        <button type="button" className="sp-eye" onClick={() => setShow(!show)}>{show ? 'أخفِ كلمة السر' : 'أرني ما كتبت'}</button>
         {err && <div className="sp-err">{err}</div>}
         <button type="submit" className="sp-btn" disabled={busy || !u || !p}>{busy ? 'لحظة…' : 'دخول'}</button>
       </form>
@@ -77,7 +87,8 @@ function Home() {
   const [wr, setWr] = useState<boolean | string>(false)
   const [paths, setPaths] = useState<PList>({ units: [], tasks: [] })
   const [pathU, setPathU] = useState<{ unit: number; station?: number; level?: string } | null>(null)
-  const loadPaths = useCallback(() => { pathsCall<PList>({ action: 'list' }).then((x) => { setPilot(!!x.pilot); setPaths(x) }).catch(() => {}) }, [])
+  const [ready, setReady] = useState(false), [hello, setHello] = useState(!hasSeen('welcome'))
+  const loadPaths = useCallback(() => { pathsCall<PList>({ action: 'list' }).then((x) => { setPilot(!!x.pilot); setPaths(x) }).catch(() => {}).finally(() => setReady(true)) }, [])
   const [hw, setHw] = useState<{ on: boolean; list: Hw[] } | null>(null)
   const loadHw = useCallback(() => { api<{ on: boolean; list: Hw[] }>({ action: 'homework' }).then(setHw).catch(() => {}) }, [])
   const [recs, setRecs] = useState<RecTask[]>([])
@@ -105,13 +116,16 @@ function Home() {
     const t = setInterval(() => { if (!document.hidden) load() }, 12000) // تظهر أنشطة الحصة الجديدة تلقائيًا
     return () => clearInterval(t)
   }, [load, loadExtras, loadPaths, loadHw])
-  if (recOpen) return <Recorder t={recOpen} onExit={() => { setRecOpen(null); loadExtras() }} />
-  if (mm) return <MentalMath start={typeof mm === 'string' ? Number(mm) : undefined} onExit={() => { setMm(false); loadPaths() }} />
-  if (sp) return <Spelling onExit={() => { setSp(false); loadPaths() }} />
-  if (wr) return <Writing start={typeof wr === 'string' ? Number(wr) : undefined} onExit={() => { setWr(false); loadPaths() }} />
-  if (lit) return <Lit start={typeof lit === 'string' ? lit : undefined} onExit={() => { setLit(false); loadPaths() }} />
-  if (pathU) return <Paths units={paths.units} unit={pathU.unit} station={pathU.station} level={pathU.level} onExit={() => { setPathU(null); loadPaths() }} />
-  if (open) return <Player item={open} young={/التأسيس|الأول|الثاني|الثالث/.test(me?.className ?? '')} onExit={() => { setOpen(null); load() }} />
+  const demo = !!paths.pilot // صفحة «المطلوب الآن» والدليل: للصف التجريبي أولًا
+  const act = (kind: GKind, exit: () => void, el: JSX.Element) => demo ? <Act kind={kind} onExit={exit}>{el}</Act> : el
+  const shut = { rec: () => { setRecOpen(null); loadExtras() }, mm: () => { setMm(false); loadPaths() }, sp: () => { setSp(false); loadPaths() }, wr: () => { setWr(false); loadPaths() }, lit: () => { setLit(false); loadPaths() }, path: () => { setPathU(null); loadPaths() }, open: () => { setOpen(null); load() } }
+  if (recOpen) return act('rec', shut.rec, <Recorder t={recOpen} onExit={shut.rec} />)
+  if (mm) return act('mental', shut.mm, <MentalMath daily={typeof mm === 'string'} start={typeof mm === 'string' && mm !== 'day' ? Number(mm) : undefined} onExit={shut.mm} />)
+  if (sp) return act('spelling', shut.sp, <Spelling onExit={shut.sp} />)
+  if (wr) return act('write', shut.wr, <Writing start={typeof wr === 'string' ? Number(wr) : undefined} onExit={shut.wr} />)
+  if (lit) return act('lit', shut.lit, <Lit start={typeof lit === 'string' ? lit : undefined} onExit={shut.lit} />)
+  if (pathU) return act(pathU.level === 'learn' || pathU.level === 'quiz' || pathU.level === 'aloud' ? pathU.level : 'round', shut.path, <Paths units={paths.units} unit={pathU.unit} station={pathU.station} level={pathU.level} onExit={shut.path} />)
+  if (open) return act('sheet', shut.open, <Player item={open} young={/التأسيس|الأول|الثاني|الثالث/.test(me?.className ?? '')} onExit={shut.open} />)
   if (ask) return (
     <div className="sp-app sp-result"><main className="sp-main"><div className="sp-card center">
       <div className="sp-big">⏱️</div>
@@ -126,7 +140,32 @@ function Home() {
   const has = (t: string) => !!me?.tracks?.includes(t)
   const live = (items ?? []).filter((i) => i.state === 'open' && i.mode === 'live' && !i.submitted)
   const todo = (items ?? []).filter((i) => i.state !== 'closed' && !i.submitted && !(i.mode === 'live' && i.state === 'open'))
+  if (!ready || !items || !me) return <div className="sp-center" style={{ minHeight: '100vh' }}>{err ? <div className="sp-err">{err}</div> : <span className="sp-spin" />}</div>
   // بعد التسليم تختفي المهمة من عند الطالب نهائيًا؛ النتائج عند المعلمة والإدارة فقط
+  if (paths.pilot) {
+    const first = me.name.split(' ')[0], P = paths.pilot, late = (x?: boolean) => x ? 'فات موعده، أنجزه الآن' : undefined
+    if (hello) return <Welcome name={first} onDone={() => setHello(false)} />
+    const list: Todo[] = [
+      ...P.tasks.map((t): Todo => t.kind === 'homework'
+        ? { id: `t${t.id}`, subj: 'واجب', title: t.title ?? '', kind: 'paper', note: late(t.late), run: () => pathsCall({ action: 'pilot_tick', id: t.id }).then(loadPaths) }
+        : { id: `t${t.id}`, subj: t.kind === 'path' ? paths.units.find((x) => x.id === t.unit)?.subject ?? '' : t.kind === 'mental' ? 'الرياضيات' : 'اللغة العربية', title: pilotName(t, paths), kind: t.kind === 'path' ? (t.level === 'learn' || t.level === 'quiz' || t.level === 'aloud' ? t.level : 'round') : t.kind, note: late(t.late),
+          run: () => { if (t.kind === 'mental') setMm(t.step || 'day'); else if (t.kind === 'lit') setLit(t.step || true); else if (t.kind === 'write') setWr(t.step || true); else if (t.kind === 'spelling') setSp(true); else setPathU({ unit: t.unit!, station: t.station!, level: t.level! }) } }),
+      ...paths.tasks.flatMap((t): Todo[] => { const u = paths.units.find((x) => x.id === t.unit), st = u?.stations.find((x) => x.id === t.station); return u && st ? [{ id: `p${t.id}`, subj: u.subject, title: `${levelName(t.level)}: ${st.title}`, kind: t.level === 'learn' || t.level === 'quiz' || t.level === 'aloud' ? t.level : 'round', note: t.redo ? 'معلمتك تنتظر تسجيلًا أفضل' : late(t.late) ?? `للإنجاز ${dayName(t.due)}`, run: () => setPathU({ unit: u.id, station: st.id }) }] : [] }),
+      ...todo.filter((i) => i.state === 'open').map((i): Todo => ({ id: `i${i.id}`, subj: i.subject, title: i.title, kind: 'sheet', note: i.closesAt ? `آخر موعد ${when(i.closesAt)}` : undefined, label: i.started ? 'أكمل' : 'ابدأ', run: () => go(i) })),
+      ...(hw?.on ? hw.list.filter((h) => !h.done).map((h): Todo => ({ id: `h${h.id}`, subj: h.subject, title: h.title, kind: 'paper', note: `للتسليم ${dayName(h.due)}`,
+        more: <>{h.details && <p>{h.details}</p>}{h.atts ? h.atts.map((a, k) => <HwAttView key={k} a={a} />) : h.file && <a className="sp-hwfile" href={h.file} target="_blank" rel="noreferrer">افتح المرفق: {h.fileName || 'ملف'}</a>}</>,
+        run: () => pathsCall({ action: 'pilot_tick', hw: true, id: h.id, off: false }).then(loadHw) })) : []),
+      ...recs.filter((r) => !r.reviewed && !r.sent).map((r): Todo => ({ id: `r${r.id}`, subj: r.subject, title: r.title, kind: 'rec', note: r.due ? `للتسليم ${dayName(r.due)}` : undefined, run: () => setRecOpen(r) })),
+    ]
+    const fin: Done[] = [
+      ...P.done.map((t) => ({ id: `t${t.id}`, title: pilotName(t, paths), undo: t.kind === 'homework' ? () => pathsCall({ action: 'pilot_tick', id: t.id, off: true }).then(loadPaths) : undefined })),
+      ...(hw?.on ? hw.list.filter((h) => h.done).map((h) => ({ id: `h${h.id}`, title: `${h.subject}: ${h.title}`, undo: () => pathsCall({ action: 'pilot_tick', hw: true, id: h.id, off: true }).then(loadHw) })) : []),
+    ]
+    return <Day name={me.name.split(' ').slice(0, 2).join(' ')} cls={me.className} todo={list} done={fin} err={err} onWelcome={() => setHello(true)}
+      live={live.map((i) => <button key={i.id} type="button" className="sp-live" onClick={() => go(i)}><span className="sp-pulse" /><b>{i.title}</b><small>الآن في الحصة، اضغط لتبدأ</small></button>)}
+      feel={P.ask.slice(0, 1).map((t) => <PilotAsk key={t.id} t={t} name={pilotName(t, paths)} onDone={loadPaths} />)}
+      extra={<><NotesList list={notes} />{(paths.units.length > 0 || badges.some((b) => b.on)) && <details className="sp-more"><summary>أريد أن أتدرّب أكثر</summary><Tracks paths={paths} has={has} open={(k, v) => { SND.tap(); if (k === 'path') setPathU({ unit: v! }); else if (k === 'mental') setMm(true); else if (k === 'spelling') setSp(true); else if (k === 'write') setWr(true); else setLit(true) }} /><Badges list={badges} /></details>}</>} />
+  }
   return (
     <div className="sp-app">
       <header className="sp-top">
@@ -150,15 +189,6 @@ function Home() {
             )}
             <section>
               <h2>📋 مهام اليوم</h2>
-              {paths.pilot && <PilotDay mins={0 /* الوقت المتوقع مخفي حتى تتفق الإدارة على قواعده */} left={paths.pilot.tasks.length + paths.tasks.length + todo.filter((i) => i.state === 'open').length + (hw?.list.filter((h) => !h.done).length ?? 0) + recs.filter((r) => !r.reviewed && !r.sent).length} done={paths.pilot.done.length + (hw?.list.filter((h) => h.done).length ?? 0)} />}
-              {paths.pilot?.ask.map((t) => <PilotAsk key={t.id} t={t} name={pilotName(t, paths)} onDone={loadPaths} />)}
-              {paths.pilot?.tasks.map((t, n) => t.kind === 'homework' ? <TickRow key={`t${t.id}`} title={t.title!} sub={`واجب · ${t.late ? 'فات موعده، أنجزه الآن' : 'للإنجاز اليوم'}`} on={false} go={() => pathsCall({ action: 'pilot_tick', id: t.id }).then(loadPaths)} /> : (
-                <button key={`t${t.id}`} type="button" className={'sp-task' + (n === 0 ? ' sp-now' : '')} onClick={() => { SND.tap(); if (t.kind === 'mental') setMm(t.step || true); else if (t.kind === 'lit') setLit(t.step || true); else if (t.kind === 'write') setWr(t.step || true); else if (t.kind === 'spelling') setSp(true); else setPathU({ unit: t.unit!, station: t.station!, level: t.level! }) }}>
-                  <span className="sp-ic">{t.level === 'champ' ? '🏆' : t.kind === 'mental' ? '🧠' : t.kind === 'path' ? '🧭' : t.kind === 'write' ? '✍️' : '📖'}</span>
-                  <span className="sp-tx">{n === 0 && <em>المطلوب منك الآن</em>}<b>{pilotName(t, paths)}</b><small>{t.kind === 'path' ? paths.units.find((x) => x.id === t.unit)?.subject : t.kind === 'write' ? 'تعبير' : 'مهارة اليوم'} · {t.late ? 'فات موعدها، أنجزها الآن' : 'للإنجاز اليوم'}</small>{n === 0 && t.kind === 'path' && t.level !== 'champ' && <Steps at={stepOf(t.level!)} />}</span>
-                  <span className="sp-go">ابدأ</span>
-                </button>
-              ))}
               {paths.tasks.map((t) => {
                 const u = paths.units.find((x) => x.id === t.unit), st = u?.stations.find((x) => x.id === t.station)
                 return u && st && (
@@ -170,7 +200,7 @@ function Home() {
                 )
               })}
               {recs.filter((r) => !r.reviewed).map((r) => <RecRow key={`r${r.id}`} t={r} onOpen={() => setRecOpen(r)} />)}
-              {!todo.length && !paths.tasks.length && !paths.pilot?.tasks.length && !(hw?.on && hw.list.length) && !recs.some((r) => !r.reviewed) ? <p className="sp-empty">لا توجد مهام الآن. أحسنت! 🌟</p> : todo.map((i) => (
+              {!todo.length && !paths.tasks.length && !(hw?.on && hw.list.length) && !recs.some((r) => !r.reviewed) ? <p className="sp-empty">لا توجد مهام الآن. أحسنت! 🌟</p> : todo.map((i) => (
                 <button key={i.id} type="button" className="sp-task" disabled={i.state === 'upcoming'} onClick={() => go(i)}>
                   <span className="sp-ic">{i.kind === 'html' ? '✨' : i.kind === 'game' ? '🎮' : i.kind === 'exam' ? '📝' : i.kind === 'quiz' ? '⚡' : '📄'}</span>
                   <span className="sp-tx"><b>{i.title}</b><small>{i.subject}{i.state === 'upcoming' ? ` · تبدأ ${when(i.opensAt)}` : i.closesAt ? ` · آخر موعد ${when(i.closesAt)}` : ''}{i.timeLimit ? ` · ⏱ ${N(i.timeLimit)} دقيقة من لحظة الفتح` : ''}</small></span>
@@ -178,7 +208,6 @@ function Home() {
                 </button>
               ))}
             </section>
-            {!!paths.pilot?.done.length && <section><h2>✅ أنجزتها</h2>{paths.pilot.done.map((t) => t.kind === 'homework' ? <TickRow key={t.id} title={t.title!} sub="واجب" on go={() => pathsCall({ action: 'pilot_tick', id: t.id, off: true }).then(loadPaths)} /> : <div key={t.id} className="sp-task sp-dn"><span className="sp-ic">✅</span><span className="sp-tx"><b>{pilotName(t, paths)}</b></span></div>)}</section>}
             {hw?.on && (
               <section>
                 <h2>📒 واجباتي الورقية</h2>
@@ -193,35 +222,8 @@ function Home() {
                 ))}
               </section>
             )}
-            {SUBJ.some((g) => paths.units.some((u) => g.is(u.subject)) || g.tracks.some(has)) && !paths.pilot && <h2 className="sp-h2">🧭 مساراتي</h2>}
-            {(() => { const all = <>
-            {SUBJ.map((g) => {
-              const units = paths.units.filter((u) => g.is(u.subject)), tr = g.tracks.filter(has)
-              return (units.length > 0 || tr.length > 0) && (
-                <section key={g.name} className="sp-subj">
-                  <h3>{g.name}</h3>
-                  {units.map((u) => (
-                    <button key={u.id} type="button" className={`sp-mm sp-pa ${g.cls}`} onClick={() => { SND.tap(); setPathU({ unit: u.id }) }}>
-                      <span className="ic">{g.icon}</span><span><b dir={u.lang === 'en' ? 'ltr' : undefined}>{u.title}</b><small>مسار الكتاب: {N(u.stations.filter((x) => x.levels.length).length)} من {N(u.stations.length)} محطات مفتوحة</small></span><span className="go">افتح</span>
-                    </button>
-                  ))}
-                  {tr.includes('mental') && (
-                    <button type="button" className="sp-mm" onClick={() => { SND.tap(); setMm(true) }}><span className="ic">🧠</span><span><b>الحساب الذهني</b><small>درّب عقلك ٥ دقائق كل يوم</small></span><span className="go">تدرّب</span></button>
-                  )}
-                  {tr.includes('spelling') && (
-                    <button type="button" className="sp-mm sp-sl" onClick={() => { SND.tap(); setSp(true) }}><span className="ic">✍️</span><span><b>القراءة والإملاء</b><small>اقرأ صح… اكتب صح</small></span><span className="go">تدرّب</span></button>
-                  )}
-                  {tr.includes('write') && (
-                    <button type="button" className="sp-mm sp-sl" onClick={() => { SND.tap(); setWr(true) }}><span className="ic">✍️</span><span><b>التعبير المتدرّج</b><small>من الجملة إلى فقرة مرتبة</small></span><span className="go">اكتب</span></button>
-                  )}
-                  {tr.includes('lit') && (
-                    <button type="button" className="sp-mm sp-lit" onClick={() => { SND.tap(); setLit(true) }}><span className="ic">🏆</span><span><b>لغتي المتقدّمة</b><small>فهم المقروء · سرعة القراءة · الإملاء · طريق الكاتب</small></span><span className="go">ابدأ</span></button>
-                  )}
-                </section>
-              )
-            })}
-            </>; return !paths.pilot ? all : paths.units.length > 0 && <details className="sp-more"><summary>أريد أن أتدرّب أكثر</summary>{all}</details> })()}
-            {paths.pilot && <PilotProblem />}
+            {SUBJ.some((g) => paths.units.some((u) => g.is(u.subject)) || g.tracks.some(has)) && <h2 className="sp-h2">🧭 مساراتي</h2>}
+            <Tracks paths={paths} has={has} open={(k, v) => { SND.tap(); if (k === 'path') setPathU({ unit: v! }); else if (k === 'mental') setMm(true); else if (k === 'spelling') setSp(true); else if (k === 'write') setWr(true); else setLit(true) }} />
             <NotesList list={notes} />
             <Badges list={badges} />
           </>
@@ -230,26 +232,40 @@ function Home() {
     </div>
   )
 }
+/** مسارات الطالب ومهاراته حسب المادة */
+function Tracks({ paths, has, open }: { paths: PList; has: (t: string) => boolean; open: (k: string, unit?: number) => void }) {
+  return <>{SUBJ.map((g) => {
+              const units = paths.units.filter((u) => g.is(u.subject)), tr = g.tracks.filter(has)
+              return (units.length > 0 || tr.length > 0) && (
+                <section key={g.name} className="sp-subj">
+                  <h3>{g.name}</h3>
+                  {units.map((u) => (
+                    <button key={u.id} type="button" className={`sp-mm sp-pa ${g.cls}`} onClick={() => open('path', u.id)}>
+                      <span className="ic">{g.icon}</span><span><b dir={u.lang === 'en' ? 'ltr' : undefined}>{u.title}</b><small>مسار الكتاب: {N(u.stations.filter((x) => x.levels.length).length)} من {N(u.stations.length)} محطات مفتوحة</small></span><span className="go">افتح</span>
+                    </button>
+                  ))}
+                  {tr.includes('mental') && (
+                    <button type="button" className="sp-mm" onClick={() => open('mental')}><span className="ic">🧠</span><span><b>الحساب الذهني</b><small>درّب عقلك ٥ دقائق كل يوم</small></span><span className="go">تدرّب</span></button>
+                  )}
+                  {tr.includes('spelling') && (
+                    <button type="button" className="sp-mm sp-sl" onClick={() => open('spelling')}><span className="ic">✍️</span><span><b>القراءة والإملاء</b><small>اقرأ صح… اكتب صح</small></span><span className="go">تدرّب</span></button>
+                  )}
+                  {tr.includes('write') && (
+                    <button type="button" className="sp-mm sp-sl" onClick={() => open('write')}><span className="ic">✍️</span><span><b>التعبير المتدرّج</b><small>من الجملة إلى فقرة مرتبة</small></span><span className="go">اكتب</span></button>
+                  )}
+                  {tr.includes('lit') && (
+                    <button type="button" className="sp-mm sp-lit" onClick={() => open('lit')}><span className="ic">🏆</span><span><b>لغتي المتقدّمة</b><small>فهم المقروء · سرعة القراءة · الإملاء · طريق الكاتب</small></span><span className="go">ابدأ</span></button>
+                  )}
+                </section>
+              )
+            })}</>
+}
 /** طلاب التجربة: رأيهم في المهمة، وزر «عندي مشكلة» يصل إلى الإدارة */
 const pilotName = (t: PilotTask, p: PList) => t.kind === 'homework' ? t.title ?? '' : t.kind === 'mental' ? `الحساب الذهني${t.step ? `: ${t.step === '10' ? 'رحلة الضرب والقسمة' : stageOf(+t.step).title}` : ''}` : t.kind === 'write' ? `التعبير المتدرّج${t.step ? `: المحطة ${N(+t.step)}` : ''}` : t.kind === 'lit' ? `لغتي المتقدّمة${t.step ? `: ${LSEC_INFO[t.step[0] as LSec].title}` : ''}` : t.kind === 'spelling' ? 'القراءة والإملاء' : `${stepName(t.level!)}: ${p.units.find((u) => u.id === t.unit)?.stations.find((s) => s.id === t.station)?.title ?? ''}`
-/** خطوات الدرس الثلاث، والحالية مميّزة */
-const Steps = ({ at }: { at: number }) => <span className="sp-steps">{['افهم', 'تدرّب', 'أثبت'].map((n, i) => <i key={n} className={i < at ? 'd' : i === at ? 'n' : ''}>{n}{i < at ? ' ✓' : ''}</i>)}</span>
-const minsT = (n: number) => `${N(n)} ${n >= 3 && n <= 10 ? 'دقائق' : 'دقيقة'}`
-const PilotDay = ({ left, done, mins }: { left: number; done: number; mins: number }) => <div className="sp-day"><b>{!left ? (done ? 'أنهيت كل مهام اليوم' : 'لا مهام عليك الآن') : `بقي عليك ${N(left)} اليوم`}</b>{mins > 0 && <span>الوقت المتوقع نحو {minsT(mins)}</span>}<span>أنجزت {N(done)} من {N(left + done)}</span><i><u style={{ width: `${left + done ? (done / (left + done)) * 100 : 0}%` }} /></i></div>
-/** بند يشطبه الطالب بنفسه، ويمكنه التراجع */
-function TickRow({ title, sub, on, go }: { title: string; sub: string; on: boolean; go: () => Promise<unknown> }) {
-  const [busy, setBusy] = useState(false)
-  return <button type="button" className={'sp-task' + (on ? ' sp-dn' : '')} aria-pressed={on} disabled={busy} onClick={() => { SND.tap(); setBusy(true); go().catch(() => {}).finally(() => setBusy(false)) }}><span className="sp-ic">{on ? '✅' : '📒'}</span><span className="sp-tx"><b dir="auto">{title}</b><small>{sub}</small></span><span className="sp-go">{on ? 'تراجع' : 'أنجزته'}</span></button>
-}
 function PilotAsk({ t, name, onDone }: { t: PilotTask; name: string; onDone: () => void }) {
   const [busy, setBusy] = useState(false)
   const send = async (feel: string) => { SND.tap(); setBusy(true); try { await pathsCall({ action: 'pilot_feel', task: t.id, feel }); onDone() } catch { setBusy(false) } }
   return <div className="sp-ask"><b>أنجزت «{name}». كيف كانت؟</b><div>{[['easy', 'سهلة'], ['ok', 'مناسبة'], ['hard', 'صعبة']].map(([k, n]) => <button key={k} type="button" disabled={busy} onClick={() => send(k)}>{n}</button>)}</div></div>
-}
-function PilotProblem() {
-  const [open, setOpen] = useState(false), [v, setV] = useState(''), [msg, setMsg] = useState(''), [busy, setBusy] = useState(false)
-  const send = async () => { setBusy(true); setMsg(''); try { await pathsCall({ action: 'pilot_issue', text: v, place: 'الرئيسية' }); setV(''); setOpen(false); setMsg('وصلت ملاحظتك إلى الإدارة. شكرًا لك.') } catch (e) { setMsg((e as Error).message) } finally { setBusy(false) } }
-  return <section className="sp-prob">{open ? <><label>ما المشكلة؟<textarea className="sp-in" rows={3} maxLength={500} value={v} onChange={(e) => setV(e.target.value)} placeholder="مثال: لم يعمل زر التسجيل" /></label><div><button type="button" className="sp-btn" disabled={busy || v.trim().length < 2} onClick={send}>أرسل</button><button type="button" className="sp-btn ghost" onClick={() => setOpen(false)}>إلغاء</button></div></> : <button type="button" className="sp-btn ghost" onClick={() => { setOpen(true); setMsg('') }}>عندي مشكلة</button>}{msg && <p role="status">{msg}</p>}</section>
 }
 /** مسارات الطالب مرتّبة حسب المادة */
 const SUBJ: { name: string; icon: string; cls: string; tracks: string[]; is: (s: string) => boolean }[] = [

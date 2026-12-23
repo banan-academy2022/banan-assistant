@@ -12,7 +12,6 @@ import type { Credential } from '../students/api'
 import { useTracks } from '../core/tracks'
 import { Tx } from './item'
 import { CoursePlan } from './CoursePlan'
-import { LoadPlan } from './LoadPlan'
 import { TrackPlan, trackClasses } from './TrackPlan'
 import type { PlanTrack } from './TrackPlan'
 
@@ -201,7 +200,6 @@ export function PilotBoard({ onAloud }: { onAloud: () => void }) {
       <div className="pi-day"><button type="button" className="btn btn-ghost btn-sm" onClick={() => setDay(addDays(day, -1))}>اليوم السابق</button><b>{day === today() ? 'اليوم، ' : ''}{dateAr(day)}</b><button type="button" className="btn btn-ghost btn-sm" onClick={() => setDay(addDays(day, 1))}>اليوم التالي</button>{day !== today() && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setDay(today())}>عد إلى اليوم</button>}</div>
       <Summary day={day} tasks={dayT.filter((t) => t.kind !== 'homework' || t.done_at || t.day <= today())} ps={x.ps} levels={x.levels} errs={x.errs} issues={x.issues} nameOf={(i) => stud(i)?.fullName ?? ''} subjU={subjU} />
 
-      <LoadPlan classes={d.classes.filter((c) => x.ps.some((p) => stud(p.student_id)?.classId === c.id))} d={d} />
       {x.ps.length === 0 && <EmptyState title="لا طلاب في التجربة" text="أضف طالبًا من أسفل الصفحة." />}
       <div className="pi-grid">{x.ps.map((p) => { const s = stud(p.student_id), a = x.accs[p.student_id], tiers = x.tiers.filter((r) => r.student_id === p.student_id), log = x.levels.filter((r) => r.student_id === p.student_id && r.prev), ts = dayT.filter((t) => t.student_id === p.student_id); return (
         <section key={p.student_id} className="ps-st pi-card"><div className="ps-sth"><div className="ps-who"><b>{s?.fullName}</b><small className="muted">{a ? a.lastLogin ? `آخر دخول ${dateAr(localDay(a.lastLogin))}` : 'لم يدخل بعد' : 'بلا حساب دخول'}</small></div></div>

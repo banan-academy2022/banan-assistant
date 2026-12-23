@@ -1,0 +1,39 @@
+/* صفحة الطالب والدليل: زر واحد واضح في كل شاشة */
+.dy button,.gd button,.gd-bar button{font-family:inherit;cursor:pointer;touch-action:manipulation}
+.dy h1,.dy h2,.gd h1,.gd h2,.dy-next>b{font-family:Alexandria,'IBM Plex Sans Arabic',sans-serif;font-weight:600;margin:0;color:var(--ink)}
+.dy p,.gd p{margin:0;line-height:1.7}
+.dy-top{display:flex;align-items:center;gap:10px;padding:calc(12px + env(safe-area-inset-top,0px)) 16px 12px;background:#484454;color:#fff}
+.dy-top img{background:#fff;border-radius:13px;padding:4px}.dy-top div{flex:1;min-width:0;display:grid}.dy-top b{font-size:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.dy-top small{font-size:15px;color:#dfe4df}
+.dy-top button,.gd-top button{min-height:48px;border:0;border-radius:15px;padding:0 18px;background:#a3cfa6;color:#2b2938;font-weight:700;font-size:17px}.dy-top .lo{background:none;color:#fff;padding:0 8px;font-weight:500}
+.dy main{max-width:680px;margin:0 auto;padding:22px 16px 60px;display:grid;gap:22px}
+.dy-h{display:grid;gap:8px}.dy-h h1{font-size:clamp(28px,7vw,36px);line-height:1.4;font-weight:700}.dy-h p{font-size:19px;color:#45425a}
+.dy-seg{display:flex;gap:6px}.dy-seg i{flex:1;height:10px;border-radius:6px;background:#d3d9d3}.dy-seg .on{background:#5c845f}
+.dy-next{background:#fff;border-radius:26px;padding:24px 22px;display:grid;gap:12px;box-shadow:0 18px 40px -26px rgba(43,41,56,.55)}
+.dy-next>small{font-size:17px;font-weight:700;color:#4b7550}.dy-next>b{font-size:clamp(23px,6vw,29px);line-height:1.5}.dy-next p{font-size:19px;color:#45425a}
+.gd-go,.gd-hit{border:0;border-radius:18px;background:#4b7550;color:#fff;font-size:23px;font-weight:700;min-height:66px;width:100%;padding:0 20px}.gd-go:active,.gd-hit:active{background:#3d6242}.gd button:disabled,.dy button:disabled{opacity:.5}
+.gd-hit{animation:gdh 1.9s ease-in-out infinite}@keyframes gdh{50%{box-shadow:0 0 0 9px rgba(108,144,108,.28)}}
+.gd-low{border:0;border-radius:16px;background:#e2e8e2;color:#2b2938;font-size:18px;font-weight:600;min-height:54px;width:100%;padding:0 18px}
+.dy-row{display:grid;grid-template-columns:1fr 1fr;gap:10px}.dy-row .gd-go{font-size:19px;min-height:58px}.dy-row .gd-low{min-height:58px}
+.dy-sure{display:grid;gap:12px}.dy-sure>span{font-size:20px;font-weight:700}
+.dy h2{font-size:20px;margin-bottom:10px}
+.dy-list,.dy-done{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.dy-list button{width:100%;display:flex;gap:14px;align-items:center;text-align:start;background:#fff;border:0;border-radius:20px;padding:12px 16px;min-height:72px;color:inherit}.dy-list i{flex:none;font-style:normal;width:42px;height:42px;border-radius:14px;display:grid;place-items:center;background:#e2e8e2;font-weight:700;font-size:19px}.dy-list span{min-width:0}.dy-list b{display:block;font-size:18px;line-height:1.5}.dy-list small{font-size:16px;color:var(--mute)}
+.dy-done li{display:flex;gap:12px;align-items:center;justify-content:space-between;background:#dfe8df;border-radius:18px;padding:12px 16px;min-height:56px;font-size:18px;color:#2f4a33}.dy-done button{border:0;background:none;color:#45425a;font-size:16px;min-height:44px;text-decoration:underline;flex:none}
+.dy-end{background:#dfe8df;border-radius:26px;padding:24px 22px;font-size:20px}
+.dy-err{background:#f7ecd6;color:#5c4010;border-radius:16px;padding:12px 16px;font-weight:600}
+.dy-bye{position:fixed;inset:0;z-index:20;background:rgba(43,41,56,.6);display:grid;place-items:center;padding:20px}.dy-bye>div{background:#fff;border-radius:26px;padding:24px;display:grid;gap:14px;max-width:440px}.dy-bye b{font-size:22px}.dy-bye p{font-size:18px}
+/* الدليل */
+.gd{min-height:100dvh;background:var(--bg);display:grid;place-items:center;padding:20px 16px;color:var(--ink)}
+.gd-box{width:min(520px,100%);display:grid;gap:18px;animation:gdi .25s ease-out}@keyframes gdi{from{opacity:0;transform:translateY(8px)}}
+.gd h1{font-size:clamp(28px,7.4vw,36px);line-height:1.4;font-weight:700}.gd-box>p{font-size:20px;color:#45425a}.gd-k{font-weight:700;color:#4b7550!important;font-size:17px!important}
+.gd-dots{display:flex;gap:8px}.gd-dots i{flex:1;height:8px;border-radius:5px;background:#d3d9d3}.gd-dots .on{background:#5c845f}
+.gd-how{list-style:none;margin:0;padding:0;display:grid;gap:12px}.gd-how li{display:flex;gap:14px;align-items:flex-start;background:#fff;border-radius:20px;padding:16px;font-size:19px;line-height:1.65}.gd-how i{flex:none;font-style:normal;width:38px;height:38px;border-radius:13px;background:#484454;color:#fff;font-weight:700;display:grid;place-items:center}.gd-how span{padding-top:3px}
+.gd-q{font-size:30px!important;font-weight:700;color:var(--ink)!important}.gd-opts{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.gd-opts button{min-height:86px;border:0;border-radius:20px;background:#fff;font-size:32px;font-weight:700;color:var(--ink)}.gd-opts .ok{background:#4b7550;color:#fff;opacity:1!important}.gd-opts .no{background:#f3e3c3}
+.gd-good{font-weight:700;color:#3d6242!important}.gd-try{background:#f7ecd6;border-radius:16px;padding:14px 16px}
+.gd-top{display:flex;justify-content:space-between;align-items:center;background:#484454;color:#fff;border-radius:20px;padding:12px 16px;font-size:18px;font-weight:700}
+.gd-help>div{background:#fff;border-radius:20px;padding:16px 18px}.gd-help h2{font-size:19px;margin-bottom:4px}.gd-help p{font-size:18px;color:#45425a}.gd-help label{display:grid;gap:8px;font-weight:700;font-size:18px;margin-top:10px}.gd-help textarea{font:inherit;font-weight:400;font-size:18px;border:2px solid #cfd6cf;border-radius:16px;padding:12px 14px;resize:vertical;background:#fff}
+.gd-bar{display:flex;justify-content:space-between;gap:10px;background:#2b2938;padding:calc(6px + env(safe-area-inset-top,0px)) 12px 6px}.gd-bar button{flex:1;min-height:46px;border:0;border-radius:13px;background:#484454;color:#fff;font-size:17px;font-weight:600;padding:0 16px}
+.gd-inl{background:var(--bg);padding:14px 16px;color:var(--ink)}.gd-inl .gd-how{max-width:680px;margin:0 auto}
+@media(prefers-reduced-motion:reduce){.gd-hit,.gd-box{animation:none}}
+/* الدخول */
+.sp-eye{justify-self:start;border:0;background:none;color:var(--g2);font-weight:700;font-size:16px;min-height:44px;padding:0}

@@ -40,7 +40,7 @@ const S = {
 const stars = (n: number) => '★'.repeat(n) + '☆'.repeat(3 - n)
 const lvColor = (lv: number) => LEVELS[lv - 1].color
 
-export function MentalMath({ onExit, start }: { onExit: () => void; start?: number }) {
+export function MentalMath({ onExit, start, daily }: { onExit: () => void; start?: number; daily?: boolean }) {
   const [p, setP] = useState<Prog | null>(null)
   const [err, setErr] = useState('')
   const [view, setView] = useState<{ k: 'map' } | { k: 'times' } | { k: 'intro'; n: number } | { k: 'gate'; lv: number } | { k: 'play'; m: Mode } | { k: 'res'; m: Mode; r: Res }>(!start ? { k: 'map' } : start === 10 ? { k: 'times' } : { k: 'intro', n: start })
@@ -63,7 +63,7 @@ export function MentalMath({ onExit, start }: { onExit: () => void; start?: numb
   /** اختبار عبور جاهز ولم يُجتز بعد */
   const gateDue = LEVELS.find((lv) => lv.n !== 3 && gateReady(st, lv.n) && !gatePassed(st, lv.n))?.n ?? null
 
-  if (view.k === 'times' && p) return <Times info={{ tt: p.tt ?? {}, ttSecs: p.ttSecs ?? 3, ttSkip: !!p.ttSkip, ttFails: p.ttFails ?? 0 }} onExit={() => { setView({ k: 'map' }); load() }} onChanged={() => {}} />
+  if (view.k === 'times' && p) return <Times info={{ tt: p.tt ?? {}, ttSecs: p.ttSecs ?? 3, ttSkip: !!p.ttSkip, ttFails: p.ttFails ?? 0 }} onExit={() => { if (daily) onExit(); else { setView({ k: 'map' }); load() } }} onChanged={() => {}} />
   if (view.k === 'intro') return <Intro n={view.n} have={starOf(st, view.n)} left={failsLeft(view.n)} size={size} pass={pass} onBack={() => setView({ k: 'map' })} onGo={(tier) => setView({ k: 'play', m: { n: view.n, tier } })} />
   if (view.k === 'gate') return <GateIntro lv={view.lv} passed={gatePassed(st, view.lv)} left={gateLeft(view.lv)} size={size} pass={pass} onBack={() => setView({ k: 'map' })} onGo={() => setView({ k: 'play', m: { gate: view.lv } })} />
   if (view.k === 'play') return <Play m={view.m} size={size} onQuit={() => { setView({ k: 'map' }); load() }} onDone={(r) => { setView({ k: 'res', m: view.m, r }); load() }} />
@@ -81,7 +81,7 @@ export function MentalMath({ onExit, start }: { onExit: () => void; start?: numb
       else if (gateReady(best, lv) && !gatePassed(best, lv)) next = { label: '🏁 اختبار العبور ←', go: () => setView({ k: 'gate', lv }) }
       else { const nx = nextOf(m.n); if (nx) next = { label: `الدرجة ${N(nx)} ←`, go: () => setView({ k: 'intro', n: nx }) } }
     }
-    return <Result m={m} r={r} next={next} onIntro={() => setView(isGate(m) ? { k: 'gate', lv: m.gate } : { k: 'intro', n: m.n })} onMap={() => setView({ k: 'map' })} onAgain={() => setView({ k: 'play', m })} />
+    return <Result home={daily && r.passed ? onExit : undefined} m={m} r={r} next={next} onIntro={() => setView(isGate(m) ? { k: 'gate', lv: m.gate } : { k: 'intro', n: m.n })} onMap={() => setView({ k: 'map' })} onAgain={() => setView({ k: 'play', m })} />
   }
 
   const cur0 = nextOf()
@@ -370,7 +370,7 @@ function Play({ m, size, onQuit, onDone }: { m: Mode; size: number; onQuit: () =
               <p className="mm-limit">إذا خرجت الآن <b>تُحتسب محاولة</b> في هذه الدرجة. {left - 1 <= 0 ? 'وهذه آخر محاولة لك اليوم.' : `يبقى لك ${left - 1 === 1 ? 'محاولة واحدة' : 'محاولتان'} اليوم.`}</p>
               <div className="mm-row">
                 <button type="button" className="mm-btn" onClick={() => setAskQuit(false)}>أكمل الجولة 💪</button>
-                <button type="button" className="mm-btn ghost" onClick={() => { ended.current = true; if (sess) call({ action: 'quit', session: sess }).catch(() => {}); onQuit() }}>اطلع</button>
+                <button type="button" className="mm-btn ghost" onClick={() => { ended.current = true; if (sess) call({ action: 'quit', session: sess }).catch(() => {}); onQuit() }}>اخرج</button>
               </div>
             </div>
           </div>
@@ -387,7 +387,7 @@ function Play({ m, size, onQuit, onDone }: { m: Mode; size: number; onQuit: () =
   )
 }
 
-function Result({ m, r, next, onMap, onAgain, onIntro }: { m: Mode; r: Res; next: { label: string; go: () => void } | null; onMap: () => void; onAgain: () => void; onIntro: () => void }) {
+function Result({ home, m, r, next, onMap, onAgain, onIntro }: { home?: () => void; m: Mode; r: Res; next: { label: string; go: () => void } | null; onMap: () => void; onAgain: () => void; onIntro: () => void }) {
   const [reviewed, setReviewed] = useState(false)
   const misses = r.misses ?? []
   /** بعد الرسوب: زر الإعادة بيستنى لحظات حتى يقرأ غلطاته */
@@ -414,7 +414,7 @@ function Result({ m, r, next, onMap, onAgain, onIntro }: { m: Mode; r: Res; next
           <div><b>{N(pct)}٪</b><small>الدقة</small></div>
           <div><b>{Number(sec).toLocaleString('ar-EG')}</b><small>ثانية للسؤال</small></div>
         </div>
-        <p className="mm-rule">{advice}</p>
+        {home ? <><p className="mm-rule">انتهى واجب الحساب الذهني.</p><button type="button" className="mm-go" onClick={home}>إلى واجباتي</button></> : <p className="mm-rule">{advice}</p>}
         {misses.length > 0 && (
           <div className="mm-miss">
             <b>{r.passed ? 'غلطاتك — تعلّم منها:' : '👀 راجع غلطاتك قبل ما تعيد:'}</b>
@@ -423,12 +423,12 @@ function Result({ m, r, next, onMap, onAgain, onIntro }: { m: Mode; r: Res; next
         )}
         {!r.passed && r.left === 0 && <p className="mm-limit">⛔ {gate ? 'انتهت محاولتاك لاختبار العبور اليوم.' : 'انتهت محاولاتك لهذه الدرجة اليوم.'} تدرّب على درجة أخرى، وعُد غدًا 💪</p>}
         {!r.passed && (r.left ?? 1) > 0 && <p className="mm-limit soft">ضايلك {r.left === 1 ? 'محاولة وحدة' : `${N(r.left ?? 0)} محاولات`} اليوم{gate ? ' للاختبار' : ' بهالدرجة'}</p>}
-        <div className="mm-row">
+        {!home && <div className="mm-row">
           <button type="button" className="mm-btn ghost" onClick={onMap}>الخريطة</button>
           {!r.passed && <button type="button" className="mm-btn ghost" onClick={onIntro}>💡 الطريقة</button>}
           {!(!r.passed && r.left === 0) && <button type="button" className={'mm-btn' + (next ? ' ghost' : '')} disabled={!r.passed && misses.length > 0 && !reviewed} onClick={onAgain}>أعد الجولة</button>}
           {next && <button type="button" className="mm-btn" onClick={next.go}>{next.label}</button>}
-        </div>
+        </div>}
       </div>
     </div>
   )
