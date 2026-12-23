@@ -22,6 +22,7 @@ import type { Done, Todo } from './Day'
 import { Talk } from './Talk'
 import { Skill, SkillQuiz, SkillTicks, nextGoal, skillsList } from './Skills'
 import type { SkillList } from './Skills'
+import { Job } from './Job'
 import { Act, Welcome, hasSeen, loadSeen } from './Guide'
 import type { GKind } from './Guide'
 import { Badges, NotesList, RecRow, Recorder } from './Extras'
@@ -92,7 +93,7 @@ function Home() {
   const [paths, setPaths] = useState<PList>({ units: [], tasks: [] })
   const [pathU, setPathU] = useState<{ unit: number; station?: number; level?: string; then?: string } | null>(null)
   const [ready, setReady] = useState(false), [hello, setHello] = useState(!hasSeen('welcome'))
-  const [skills, setSkills] = useState<SkillList | null>(null), [skill, setSkill] = useState<string | null>(null), [skQuiz, setSkQuiz] = useState<{ id: number; part: string; title: string } | null>(null)
+  const [skills, setSkills] = useState<SkillList | null>(null), [skill, setSkill] = useState<string | null>(null), [skJob, setSkJob] = useState<'book' | 'rec'>('book'), [skQuiz, setSkQuiz] = useState<{ id: number; part: string; title: string } | null>(null)
   const loadPaths = useCallback(() => { pathsCall<PList>({ action: 'list' }).then(async (x) => { setPilot(!!x.pilot); if (x.pilot) await skillsList().then(setSkills).catch(() => {}); setPaths(x) }).catch(() => {}).finally(() => setReady(true)) }, [])
   const [hw, setHw] = useState<{ on: boolean; list: Hw[] } | null>(null)
   const loadHw = useCallback(() => { api<{ on: boolean; list: Hw[] }>({ action: 'homework' }).then(setHw).catch(() => {}) }, [])
@@ -131,6 +132,7 @@ function Home() {
   if (wr) return act('write', shut.wr, <Writing start={typeof wr === 'string' ? Number(wr) : undefined} onExit={shut.wr} />)
   if (talk) return act('talk', shut.talk, <Talk step={talk} onExit={shut.talk} />)
   if (lit) return act('lit', shut.lit, <Lit start={typeof lit === 'string' ? lit : undefined} onExit={shut.lit} />)
+  if (skill?.[0] === 'd') return act(skJob === 'rec' ? 'rec' : 'book', shut.skill, <Job id={skill} onExit={shut.skill} />)
   if (skill) return act('skills', shut.skill, <Skill goal={skill} onExit={shut.skill} />)
   if (skQuiz) return act('quiz', shut.skill, <SkillQuiz lesson={skQuiz.id} part={skQuiz.part} title={skQuiz.title} onExit={shut.skill} />)
   if (pathU) return act(pathU.then ? 'lesson' : pathKind(pathU.level, pathU.unit), shut.path, <Paths units={paths.units} unit={pathU.unit} station={pathU.station} level={pathU.level} then={pathU.then} onExit={shut.path} />)
@@ -169,7 +171,7 @@ function Home() {
         run: () => pathsCall({ action: 'pilot_tick', hw: true, id: h.id, off: false }).then(loadHw) })) : []),
       ...recs.filter((r) => !r.reviewed && !r.sent).map((r): Todo => ({ id: `r${r.id}`, subj: r.subject, title: r.title, kind: 'rec', note: r.due ? `للتسليم ${dayName(r.due)}` : undefined, run: () => setRecOpen(r) })),
       ...(skills?.lessons ?? []).flatMap((l): Todo[] => { const g = nextGoal(l), left = l.goals.filter((x) => x.status === 'new' || x.status === 'open').length
-        return [...(g ? [{ id: `g${l.id}`, subj: l.subj, title: g.star ? `مهارة مميزة: ${l.title}` : `ورقة عمل: ${l.title}`, kind: 'skills' as const, note: left === 1 ? 'مهارة واحدة' : left === 2 ? 'مهارتان' : `${N(left)} مهارات`, more: <SkillTicks l={l} />, label: g.status === 'open' ? 'أكمل' : 'ابدأ', run: () => setSkill(g.id) }] : []),
+        return [...(g ? [{ id: `g${l.id}`, subj: l.subj, title: g.star ? `مهارة مميزة: ${l.title}` : g.job ? `${g.job === 'book' ? 'على الدفتر' : 'سجّل صوتك'}: ${g.skill}` : `ورقة عمل: ${l.title}`, kind: g.job ?? ('skills' as const), note: g.back ? 'أعادتها إليك معلمتك لتحسّنها' : l.goals.some((x) => x.job) ? (left === 1 ? undefined : left === 2 ? 'بقي عملان في هذا الدرس' : `بقي ${N(left)} أعمال في هذا الدرس`) : left === 1 ? 'مهارة واحدة' : left === 2 ? 'مهارتان' : `${N(left)} مهارات`, more: <SkillTicks l={l} />, label: g.status === 'open' && !g.job ? 'أكمل' : 'ابدأ', run: () => { if (g.job) setSkJob(g.job); setSkill(g.id) } }] : []),
           ...(l.quiz === 'open' ? [{ id: `gq${l.id}`, subj: l.subj, title: `كويز: ${l.title}`, kind: 'quiz' as const, run: () => setSkQuiz({ id: l.id, part: l.goals[0].id, title: l.title }) }] : [])] }),
       ...open.map((t): Todo => t.kind === 'homework'
         ? { id: `t${t.id}`, subj: t.exam ? 'تحضير لامتحان' : 'واجب', title: t.title ?? '', kind: 'paper', note: late(t.late), run: () => pathsCall({ action: 'pilot_tick', id: t.id }).then(loadPaths) }
@@ -178,7 +180,7 @@ function Home() {
     ]
     const list = [...list0.filter((t) => examIds.has(t.id)), ...list0.filter((t) => !examIds.has(t.id))]
     const fin: Done[] = [
-      ...(skills?.lessons ?? []).flatMap((l): Done[] => [...(!nextGoal(l) && l.goals.some((g) => g.today) ? [{ id: `g${l.id}`, title: `ورقة عمل: ${l.title}` }] : []), ...(l.quiz === 'today' ? [{ id: `gq${l.id}`, title: `كويز: ${l.title}` }] : [])]),
+      ...(skills?.lessons ?? []).flatMap((l): Done[] => [...(!nextGoal(l) && l.goals.some((g) => g.today) ? [{ id: `g${l.id}`, title: l.goals.every((g) => g.job) ? `أعمال الدرس: ${l.title}` : `ورقة عمل: ${l.title}` }] : []), ...(l.quiz === 'today' ? [{ id: `gq${l.id}`, title: `كويز: ${l.title}` }] : [])]),
       ...P.done.filter((t) => t.kind !== 'path' || (!P.tasks.some((x) => x.station === t.station) && !(t.level === 'learn' && P.done.some((x) => x.station === t.station && x.level !== 'learn')))).map((t) => ({ id: `t${t.id}`, title: pilotName(t, paths, t.kind === 'path' && P.done.some((x) => x.station === t.station && x.level === 'learn')), undo: t.kind === 'homework' ? () => pathsCall({ action: 'pilot_tick', id: t.id, off: true }).then(loadPaths) : undefined })),
       ...(hw?.on ? hw.list.filter((h) => h.done && (!h.doneOn || h.doneOn === today)).map((h) => ({ id: `h${h.id}`, title: `${h.subject}: ${h.title}`, undo: () => pathsCall({ action: 'pilot_tick', hw: true, id: h.id, off: true }).then(loadHw) })) : []),
     ]

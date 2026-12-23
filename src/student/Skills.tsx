@@ -8,19 +8,22 @@ import './paths.css'
 
 const SND = { ...SN, ok: () => { tone(784, 0.1); tone(1175, 0.16, 0.08) }, no: () => tone(262, 0.2) }
 
-export interface SkillGoal { id: string; skill: string; star: boolean; status: 'new' | 'open' | 'done' | 'stuck'; today: boolean }
+export interface SkillGoal { id: string; skill: string; star: boolean; status: 'new' | 'open' | 'done' | 'stuck'; today: boolean; /** على الدفتر، أو تسجيل صوتي */ job?: 'book' | 'rec'; back?: boolean }
 export interface SkillLesson { id: number; title: string; subj: string; en: boolean; goals: SkillGoal[]; quiz: 'open' | 'today' | 'done' | null }
 export interface SkillList { on: boolean; lessons: SkillLesson[]; /** تقدّم كل مادة */ progs: { subj: string; done: number; total: number }[] }
 /** لكل درسين أو ثلاثة دالة (رقم الهدف يبدأ برقم الدرس). تعطّل واحدة لا يُخفي باقي المواد */
-export const skillFn = (goal: string) => { const n = parseInt(goal); return n <= 3 ? 'skills' : n <= 6 ? 'skills-b' : n <= 8 ? 'skills-c' : n <= 10 ? 'skills-d' : n <= 12 ? 'skills-e' : 'skills-f' }
+export const skillFn = (goal: string) => { if (goal[0] === 'd') return 'skills-tasks'; const n = parseInt(goal); return n <= 3 ? 'skills' : n <= 6 ? 'skills-b' : n <= 8 ? 'skills-c' : n <= 10 ? 'skills-d' : n <= 12 ? 'skills-e' : 'skills-f' }
 export async function skillsList(): Promise<SkillList> {
   type Part = { on: boolean; subj?: string; lessons: SkillLesson[]; prog?: { done: number; total: number } }
-  const l = await Promise.all(['1', '4', '7', '9', '11', '13'].map((g) => skillsCall<Part>({ action: 'list' }, g).catch(() => ({ on: false, lessons: [] }) as Part)))
+  const l = await Promise.all(['1', '4', '7', '9', '11', '13', 'd'].map((g) => skillsCall<Part>({ action: 'list' }, g).catch(() => ({ on: false, lessons: [] }) as Part)))
   const progs: SkillList['progs'] = []
   for (const x of l) if (x.on && x.prog && x.subj) { const o = progs.find((y) => y.subj === x.subj); if (o) { o.done += x.prog.done; o.total += x.prog.total } else progs.push({ subj: x.subj, ...x.prog }) }
-  return { on: l.some((x) => x.on), lessons: l.flatMap((x) => x.lessons), progs }
+  // مهام الدفتر والتسجيل تأتي بعد مهارات الدرس نفسه
+  const lessons = l.slice(0, -1).flatMap((x) => x.lessons)
+  for (const j of l[l.length - 1].lessons) { const o = lessons.find((x) => x.id === j.id); if (o) o.goals = [...o.goals.filter((g) => !g.star), ...j.goals, ...o.goals.filter((g) => g.star)]; else lessons.push({ ...j, quiz: null }) }
+  return { on: l.some((x) => x.on), lessons, progs }
 }
-async function skillsCall<T>(body: Record<string, unknown>, goal: string): Promise<T> {
+export async function skillsCall<T>(body: Record<string, unknown>, goal: string): Promise<T> {
   if (!sb) throw new Error('الموقع غير متصل.')
   const { data, error } = await sb.functions.invoke(skillFn(goal), { body })
   if (error) { pilotLog(`مهارات الدرس: ${error.message} (${body.action})`); throw new Error('تعذّر الاتصال. تأكد من الإنترنت وحاول مرة أخرى.') }
@@ -29,12 +32,12 @@ async function skillsCall<T>(body: Record<string, unknown>, goal: string): Promi
 }
 /** المهارة التالية في الدرس: الأساسية أولًا، ثم المميزة */
 export const nextGoal = (l: SkillLesson) => l.goals.find((g) => g.status === 'open' && !g.star) ?? l.goals.find((g) => g.status === 'new' && !g.star) ?? l.goals.find((g) => g.star && (g.status === 'new' || g.status === 'open'))
-export const SkillTicks = ({ l }: { l: SkillLesson }) => <ul className="sk-l">{l.goals.map((g) => <li key={g.id} className={g.status === 'done' ? 'd' : g.star ? 's' : ''}><i aria-hidden="true">{g.status === 'done' ? '✓' : g.star ? '★' : ''}</i><span>{g.star ? `مهارة مميزة: ${g.skill}` : g.skill}{g.status === 'stuck' && <small>ستشرحها لك معلمتك</small>}</span></li>)}</ul>
+export const SkillTicks = ({ l }: { l: SkillLesson }) => <ul className="sk-l">{l.goals.map((g) => <li key={g.id} className={g.status === 'done' ? 'd' : g.star ? 's' : ''}><i aria-hidden="true">{g.status === 'done' ? '✓' : g.star ? '★' : ''}</i><span>{g.star ? 'مهارة مميزة: ' : g.job === 'book' ? 'على الدفتر: ' : g.job ? 'بصوتك: ' : ''}{g.skill}{g.back && <small>أعادتها إليك معلمتك</small>}{g.status === 'stuck' && <small>ستشرحها لك معلمتك</small>}</span></li>)}</ul>
 
 type SQ = PItem & { num?: boolean }
 interface View { k: number; q: SQ; fix: { need: number; idea: string } | null; n: number; i: number }
 interface Pass { title: string; text: string }
-const theme = (goal: string) => { const n = parseInt(goal); return `pa pt-dark th-${n <= 6 ? 'math' : n <= 10 ? 'ar' : 'en'}` }
+export const theme = (goal: string) => { const n = parseInt(goal.replace('d', '')); return `pa pt-dark th-${n <= 6 ? 'math' : n <= 10 ? 'ar' : 'en'}` }
 interface Start extends View { en: boolean; passage: Pass | null; skill: string; star: boolean; body: string; ex: string[]; fresh: boolean; back: boolean }
 interface Next { id: string; skill: string; star?: boolean }
 interface Ans extends Partial<View> { ok?: boolean; again?: boolean; why?: string; more?: string; steps?: string[]; solution?: unknown; stop?: boolean; end: { fixed: string[]; stuck: string[]; next: Next | null; star: boolean } | null }
