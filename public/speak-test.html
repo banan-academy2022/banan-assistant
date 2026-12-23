@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex"><meta name="theme-color" content="#484454"><title>تجربة المحادثة، أكاديمية بنان الإبداعية</title>
+<style>
+@font-face{font-family:Alexandria;font-weight:100 900;font-display:swap;src:url(fonts/alexandria-arabic-wght-normal.woff2) format('woff2')}
+@font-face{font-family:Plex;font-weight:400;font-display:swap;src:url(fonts/ibm-plex-sans-arabic-arabic-400-normal.woff2) format('woff2');unicode-range:U+0600-06FF,U+200C-200E,U+FB50-FEFC}
+@font-face{font-family:Plex;font-weight:400;font-display:swap;src:url(fonts/ibm-plex-sans-arabic-latin-400-normal.woff2) format('woff2');unicode-range:U+0-FF,U+2000-206F}
+@font-face{font-family:Plex;font-weight:700;font-display:swap;src:url(fonts/ibm-plex-sans-arabic-arabic-700-normal.woff2) format('woff2');unicode-range:U+0600-06FF,U+200C-200E,U+FB50-FEFC}
+@font-face{font-family:Plex;font-weight:700;font-display:swap;src:url(fonts/ibm-plex-sans-arabic-latin-700-normal.woff2) format('woff2');unicode-range:U+0-FF,U+2000-206F}
+*{box-sizing:border-box}body{margin:0;background:#eef0ee;color:#2b2938;font:19px/1.7 Plex,system-ui,sans-serif;min-height:100dvh}
+header{background:#484454;color:#fff;padding:calc(14px + env(safe-area-inset-top)) 18px 14px;font-weight:700}
+main{max-width:600px;margin:0 auto;padding:26px 16px calc(40px + env(safe-area-inset-bottom));display:grid;gap:18px}
+h1{font:700 clamp(27px,7vw,35px)/1.45 Alexandria,Plex,sans-serif;margin:0}p{margin:0}
+button{font:inherit;cursor:pointer;border:0;border-radius:18px;min-height:56px;padding:0 20px;background:#e2e8e2;color:#2b2938;font-weight:700;touch-action:manipulation}button:disabled{opacity:.5}
+.go{background:#4b7550;color:#fff;font-size:22px;min-height:66px;width:100%}.on{background:#484454;color:#fff}
+.card{background:#fff;border-radius:24px;padding:22px;display:grid;gap:12px}.en{direction:ltr;text-align:left;font-size:24px;font-weight:700;line-height:1.5}
+.bar{height:14px;border-radius:8px;background:#d3d9d3;overflow:hidden}.bar i{display:block;height:100%;width:0;background:#5c845f}
+.lv{height:12px;border-radius:6px;background:#e2e6e2;overflow:hidden}.lv i{display:block;height:100%;width:100%;background:#6c906c;transform:scaleX(0);transform-origin:right}
+.row{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.warn{background:#f7ecd6;border-radius:16px;padding:12px 16px}ul{margin:0;padding:0;list-style:none;display:grid;gap:6px}.y{color:#3d6242;font-weight:700}.n{color:#5b586c}small{color:#5b586c;font-size:16px}
+</style></head><body><header>أكاديمية بنان الإبداعية</header><main id="app"></main>
+<script type="module">
+const app = document.getElementById('app'), N = (n) => String(n).replace(/\d/g, (d) => '٠١٢٣٤٥٦٧٨٩'[d])
+const QS = [
+  { q: "What's your name, and where do you live?", k: ['name', 'live', 'from', "i'm"] },
+  { q: 'What do you usually do after school?', k: ['usually', 'lunch', 'homework', 'play', 'eat', 'sleep', 'study', 'read', 'watch', 'then', 'first', 'help', 'go'] },
+  { q: 'What do you like doing in your free time? Why?', k: ['like', 'love', 'because', 'playing', 'play', 'football', 'reading', 'drawing', 'watching', 'swimming', 'games'] },
+  { q: 'What did you do yesterday?', k: ['went', 'played', 'watched', 'visited', 'studied', 'ate', 'did', 'was', 'stayed', 'helped', 'yesterday', 'saw', 'had'] },
+  { q: 'Do you like summer or winter? Ask me the same question.', k: ['summer', 'winter', 'like', 'prefer', 'because', 'you'] },
+]
+const esc = (t) => t.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c])
+let W, i = 0, log = [], nId = 0
+const wait = new Map()
+function worker() {
+  if (W) return W
+  W = new Worker('speech/worker.mjs', { type: 'module' })
+  W.onerror = () => { fail('المتصفح لا يشغّل هذه التجربة. حدّث النظام أو جرّب جهازًا آخر.'); W = null }
+  return W
+}
+// الكلمات المتقاربة في النطق تُحسب: النظام قد يكتب footboard بدل football
+const near = (a, b) => { if (a === b) return true; if (Math.min(a.length, b.length) < 5) return false; const d = [...Array(b.length + 1).keys()]; for (let x = 1; x <= a.length; x++) { let p = d[0]; d[0] = x; for (let y = 1; y <= b.length; y++) { const t = d[y]; d[y] = Math.min(d[y] + 1, d[y - 1] + 1, p + (a[x - 1] !== b[y - 1])); p = t } } return d[b.length] <= 2 }
+function judge(text, k) {
+  const w = text.toLowerCase().replace(/[^a-z' ]/g, ' ').split(/\s+/).filter(Boolean)
+  return { n: w.length, full: w.length >= 4, topic: w.some((x) => k.some((y) => near(x, y))), more: w.length >= 9 || /\b(because|but|so|then|when|with|and i)\b/.test(w.join(' ')), ask: /\b(what|how|and) (about )?you\b|\bdo you\b|\?/i.test(text) }
+}
+const fail = (m) => { app.innerHTML = `<h1>لم تعمل التجربة</h1><p class="warn">${m}</p><button class="go" id="g">حاول مرة أخرى</button>`; g.onclick = intro }
+function intro() {
+  app.innerHTML = `<h1>هل يفهم الجهاز كلامك؟</h1><p>خمسة أسئلة بالإنجليزية. أجب بصوتك، ثم أخبرنا هل كتب الجهاز ما قلته.</p><p>صوتك يبقى على هذا الجهاز، ولا يُحفظ ولا يُرسل إلى أحد.</p><p class="warn">في أول مرة ينزل ملف حجمه نحو ٥٥ ميجابايت. الأفضل أن يكون الجهاز على الواي فاي.</p><button class="go" id="g">ابدأ التجربة</button>`
+  g.onclick = () => {
+    if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) return fail('هذا المتصفح لا يسجّل الصوت. افتح الصفحة من Safari أو Chrome.')
+    app.innerHTML = `<h1>يجهز الجهاز</h1><p id="p">نزل ٠٪</p><div class="bar"><i id="b"></i></div><small>أبقِ الصفحة مفتوحة.</small>`
+    const t0 = performance.now(), w = worker()
+    w.onmessage = ({ data: d }) => {
+      if (d.t === 'load') { const P = document.getElementById('p'); if (P) { P.textContent = d.p >= 99 ? 'اكتمل النزول، لحظات ويبدأ' : `نزل ${N(d.p)}٪`; b.style.width = d.p + '%' } }
+      else if (d.t === 'ready') { log = []; i = 0; log.load = Math.round((performance.now() - t0) / 1000); ask() }
+      else if (d.t === 'error' && d.on === 'load') fail('لم يكتمل تجهيز الملف. تأكد من الإنترنت ومن المساحة الفارغة، ثم حاول مرة أخرى.')
+      else { wait.get(d.id)?.(d); wait.delete(d.id) }
+    }
+    w.postMessage({ t: 'load' })
+  }
+}
+const FUN = /albert|bad news|bahh|bells|boing|bubbles|cellos|good news|jester|organ|superstar|trinoids|whisper|wobble|zarvox|fred|junior|kathy|ralph|eddy|flo|grandma|grandpa|reed|rocko|sandy|shelley/i
+let keep
+function say(t) { const s = window.speechSynthesis; if (!s) return; s.cancel(); keep = new SpeechSynthesisUtterance(t); const v = s.getVoices().filter((x) => /^en/i.test(x.lang) && !FUN.test(x.name)).sort((a, c) => /GB/.test(c.lang) - /GB/.test(a.lang))[0]; if (v) keep.voice = v; keep.lang = v?.lang ?? 'en-GB'; keep.rate = 0.9; s.speak(keep) }
+function ask(note = '') {
+  const Q = QS[i]
+  app.innerHTML = `<small>السؤال ${N(i + 1)} من ${N(QS.length)}</small><section class="card"><div class="en">${Q.q}</div><button id="s">اسمع السؤال</button></section>${note ? `<p class="warn">${note}</p>` : ''}<button class="go" id="g">احكِ</button><small>اضغط واحكِ. يتوقف وحده عندما تسكت.</small>`
+  s.onclick = () => say(Q.q); g.onclick = record; if (!note) say(Q.q)
+}
+let AC
+async function record() {
+  window.speechSynthesis?.cancel()
+  g.disabled = true
+  let st; try { AC ??= new (window.AudioContext || window.webkitAudioContext)(); AC.resume(); st = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }) } catch { return ask('لم يُفتح الميكروفون. اضغط «سماح» عندما يسألك الجهاز.') }
+  const type = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm'].find((x) => MediaRecorder.isTypeSupported?.(x)), R = new MediaRecorder(st, type ? { mimeType: type } : {}), parts = []
+  const an = AC.createAnalyser(); an.fftSize = 1024; const src = AC.createMediaStreamSource(st); src.connect(an); const buf = new Float32Array(an.fftSize)
+  app.innerHTML = `<small>السؤال ${N(i + 1)} من ${N(QS.length)}</small><section class="card"><div class="en">${QS[i].q}</div><div class="lv"><i id="l"></i></div></section><button class="go on" id="g">أسمعك... اضغط عندما تنتهي</button>`
+  let voice = 0, quiet = 0, floor = 0.006, t0 = performance.now(), prev = t0, stopped = false
+  const stop = () => { if (stopped) return; stopped = true; clearInterval(iv); R.stop() }
+  const iv = setInterval(() => {
+    an.getFloatTimeDomainData(buf); let e = 0; for (const x of buf) e += x * x; e = Math.sqrt(e / buf.length)
+    const t = performance.now(), dt = t - prev; prev = t; l.style.transform = `scaleX(${Math.min(1, e * 9)})`
+    if (e > Math.max(0.014, floor * 3)) { voice += dt; quiet = 0 } else { quiet += dt; floor = floor * 0.95 + e * 0.05 }
+    if ((voice > 250 && quiet > 1900) || t - t0 > 20000 || (voice < 250 && t - t0 > 9000)) stop()
+  }, 80)
+  g.onclick = stop
+  R.ondataavailable = (e) => e.data.size && parts.push(e.data)
+  R.onstop = async () => {
+    st.getTracks().forEach((x) => x.stop()); src.disconnect()
+    if (voice < 250) return ask('لم نسمع صوتك. اقترب من الجهاز، واحكِ بصوت أوضح.')
+    app.innerHTML = `<h1>لحظة، أفهم كلامك</h1>`
+    try {
+      const a = await AC.decodeAudioData(await new Blob(parts, { type: parts[0]?.type }).arrayBuffer()), off = new OfflineAudioContext(1, Math.max(8000, Math.ceil(a.duration * 16000)), 16000), n = off.createBufferSource()
+      n.buffer = a; n.connect(off.destination); n.start(); const pcm = (await off.startRendering()).getChannelData(0).slice()
+      // صوت خافت: نرفعه قبل الفهم
+      let m = 0; for (const x of pcm) m = Math.max(m, Math.abs(x)); if (m > 0.001 && m < 0.5) for (let x = 0; x < pcm.length; x++) pcm[x] *= 0.5 / m
+      const id = ++nId, d = await new Promise((ok) => { wait.set(id, ok); W.postMessage({ t: 'hear', id, pcm }, [pcm.buffer]) })
+      if (d.t === 'error') throw new Error(d.m)
+      show(d, a.duration)
+    } catch (e) { console.error(e); ask('لم نستطع فهم هذا التسجيل. حاول مرة أخرى.') }
+  }
+  R.start()
+}
+function show(d, dur) {
+  if (!d.text) return ask('لم نفهم الكلام. حاول مرة أخرى.')
+  const j = judge(d.text, QS[i].k), L = (ok, y, n) => `<li class="${ok ? 'y' : 'n'}">${ok ? '✓ ' + y : n}</li>`
+  app.innerHTML = `<h1>هذا ما فهمه الجهاز</h1><section class="card"><div class="en">${esc(d.text)}</div><ul>${L(j.full, 'أجبت بجملة', 'جواب قصير، جرّب جملة كاملة')}${L(j.topic, 'الجواب عن السؤال', 'لم أتأكد أن الجواب عن السؤال')}${L(j.more, 'زدت معلومة', 'لم تزد معلومة')}${i === 4 ? L(j.ask, 'سألت أنت أيضًا', 'لم تسأل') : ''}</ul></section><p>هل كتب ما قلته؟</p><div class="row"><button data-r="ok">نعم</button><button data-r="near">قريب</button><button data-r="no">لا</button></div><button id="a">أعد هذا السؤال</button>`
+  for (const x of app.querySelectorAll('[data-r]')) x.onclick = () => { log.push({ r: x.dataset.r, ms: d.ms, dur, text: d.text }); ++i < QS.length ? ask() : end() }
+  a.onclick = () => ask()
+}
+function end() {
+  const c = (r) => log.filter((x) => x.r === r).length, sec = Math.round(log.reduce((s, x) => s + x.ms, 0) / log.length / 100) / 10
+  const dev = /iPad|Macintosh.*Mobile/.test(navigator.userAgent) || (/Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1) ? 'iPad' : /iPhone/.test(navigator.userAgent) ? 'iPhone' : /Android/.test(navigator.userAgent) ? 'Android' : 'حاسوب'
+  const txt = `نتيجة تجربة المحادثة\nالجهاز: ${dev}\nفهم صحيح: ${c('ok')}، قريب: ${c('near')}، خطأ: ${c('no')}\nوقت الفهم: ${sec} ثانية\nوقت التجهيز: ${log.load} ثانية`
+  app.innerHTML = `<h1>انتهت التجربة</h1><section class="card"><p>فهمه الجهاز كما هو: <b>${N(c('ok'))} من ${N(log.length)}</b></p><p>قريب: <b>${N(c('near'))}</b></p><p>خطأ: <b>${N(c('no'))}</b></p><p>وقت الفهم: <b>${N(sec)} ثانية</b> لكل جواب</p><small>الجهاز: ${dev}، وتجهيزه أخذ ${N(log.load)} ثانية</small></section><button class="go" id="g">انسخ النتيجة</button><button id="r">جرّب مرة أخرى</button>`
+  g.onclick = async () => { try { await navigator.clipboard.writeText(txt); g.textContent = 'نُسخت' } catch { g.textContent = 'خذ صورة للشاشة بدلًا من النسخ' } }; r.onclick = () => { const l = log.load; log = []; log.load = l; i = 0; ask() }
+}
+intro()
+</script></body></html>
