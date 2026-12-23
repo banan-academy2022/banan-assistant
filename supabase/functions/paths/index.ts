@@ -224,7 +224,15 @@ Deno.serve(async (req) => {
       const cl = (pc ?? []).find((x) => x.station_id === s.id)!
       const limit = Number(cl.aloud_extra?.[String(sid)] ?? cl.aloud_secs ?? a.secs)
       const { data: row } = await db.from('path_aloud').select('*').eq('student_id', sid).eq('station_id', s.id).maybeSingle()
-      if (b.action === 'aloud') return json({ title: a.title, text: a.text, limit, tries: row?.tries ?? 0, status: row?.status ?? null, feedback: row?.feedback ?? null,
+      if (b.action === 'aloud_words') { // الكلمات التي ضغط عليها: تراها المعلمة لتراجعها في الحصة
+        const max = a.text.split(/\s+/).filter(Boolean).length
+        const ws = [...new Set((Array.isArray(b.words) ? b.words : []).map(Number).filter((x: number) => Number.isInteger(x) && x >= 0 && x < max))].slice(0, 300)
+        if (ws.length) await db.from('path_word_taps').upsert(ws.map((at) => ({ student_id: sid, station_id: s.id, at })), { onConflict: 'student_id,station_id,at', ignoreDuplicates: true })
+        return json({ ok: true })
+      }
+      // الاستماع قبل التسجيل: للإنجليزي، ولطلاب التجربة أولًا. والمعاني بعد اعتمادها فقط
+      const { data: gl } = b.action === 'aloud' && pilot && !/[\u0621-\u064A]/.test(a.text) ? await db.from('path_stations').select('gloss, gloss_ok').eq('id', s.id).single() : { data: null }
+      if (b.action === 'aloud') return json({ listen: !!gl, gloss: gl?.gloss_ok ? gl.gloss : [], title: a.title, text: a.text, limit, tries: row?.tries ?? 0, status: row?.status ?? null, feedback: row?.feedback ?? null,
         words: ['ok', 'redo'].includes(row?.status) ? row.errs ?? [] : [], many: row?.status === 'redo' && row.max_errs != null && (row.errs ?? []).length > row.max_errs })
       if (row?.status === 'ok') throw new UserError('اعتمدت معلمتك قراءتك لهذا النص.')
       if (b.action === 'aloud_try') {

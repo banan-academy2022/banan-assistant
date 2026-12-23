@@ -116,6 +116,7 @@ function Home() {
     const t = setInterval(() => { if (!document.hidden) load() }, 12000) // تظهر أنشطة الحصة الجديدة تلقائيًا
     return () => clearInterval(t)
   }, [load, loadExtras, loadPaths, loadHw])
+  const pathKind = (l: string | null | undefined, unit: number | null): GKind => l === 'aloud' ? (paths.units.find((x) => x.id === unit)?.lang === 'en' ? 'aloudEn' : 'aloud') : l === 'learn' || l === 'quiz' ? l : 'round'
   const demo = !!paths.pilot // صفحة «المطلوب الآن» والدليل: للصف التجريبي أولًا
   const act = (kind: GKind, exit: () => void, el: JSX.Element) => demo ? <Act kind={kind} onExit={exit}>{el}</Act> : el
   const shut = { rec: () => { setRecOpen(null); loadExtras() }, mm: () => { setMm(false); loadPaths() }, sp: () => { setSp(false); loadPaths() }, wr: () => { setWr(false); loadPaths() }, lit: () => { setLit(false); loadPaths() }, path: () => { setPathU(null); loadPaths() }, open: () => { setOpen(null); load() } }
@@ -124,7 +125,7 @@ function Home() {
   if (sp) return act('spelling', shut.sp, <Spelling onExit={shut.sp} />)
   if (wr) return act('write', shut.wr, <Writing start={typeof wr === 'string' ? Number(wr) : undefined} onExit={shut.wr} />)
   if (lit) return act('lit', shut.lit, <Lit start={typeof lit === 'string' ? lit : undefined} onExit={shut.lit} />)
-  if (pathU) return act(pathU.level === 'learn' || pathU.level === 'quiz' || pathU.level === 'aloud' ? pathU.level : 'round', shut.path, <Paths units={paths.units} unit={pathU.unit} station={pathU.station} level={pathU.level} onExit={shut.path} />)
+  if (pathU) return act(pathKind(pathU.level, pathU.unit), shut.path, <Paths units={paths.units} unit={pathU.unit} station={pathU.station} level={pathU.level} onExit={shut.path} />)
   if (open) return act('sheet', shut.open, <Player item={open} young={/التأسيس|الأول|الثاني|الثالث/.test(me?.className ?? '')} onExit={shut.open} />)
   if (ask) return (
     <div className="sp-app sp-result"><main className="sp-main"><div className="sp-card center">
@@ -148,9 +149,9 @@ function Home() {
     const list: Todo[] = [
       ...P.tasks.map((t): Todo => t.kind === 'homework'
         ? { id: `t${t.id}`, subj: 'واجب', title: t.title ?? '', kind: 'paper', note: late(t.late), run: () => pathsCall({ action: 'pilot_tick', id: t.id }).then(loadPaths) }
-        : { id: `t${t.id}`, subj: t.kind === 'path' ? paths.units.find((x) => x.id === t.unit)?.subject ?? '' : t.kind === 'mental' ? 'الرياضيات' : 'اللغة العربية', title: pilotName(t, paths), kind: t.kind === 'path' ? (t.level === 'learn' || t.level === 'quiz' || t.level === 'aloud' ? t.level : 'round') : t.kind, note: late(t.late),
+        : { id: `t${t.id}`, subj: t.kind === 'path' ? paths.units.find((x) => x.id === t.unit)?.subject ?? '' : t.kind === 'mental' ? 'الرياضيات' : 'اللغة العربية', title: pilotName(t, paths), kind: t.kind === 'path' ? (pathKind(t.level, t.unit)) : t.kind, note: late(t.late),
           run: () => { if (t.kind === 'mental') setMm(t.step || 'day'); else if (t.kind === 'lit') setLit(t.step || true); else if (t.kind === 'write') setWr(t.step || true); else if (t.kind === 'spelling') setSp(true); else setPathU({ unit: t.unit!, station: t.station!, level: t.level! }) } }),
-      ...paths.tasks.flatMap((t): Todo[] => { const u = paths.units.find((x) => x.id === t.unit), st = u?.stations.find((x) => x.id === t.station); return u && st ? [{ id: `p${t.id}`, subj: u.subject, title: `${levelName(t.level)}: ${st.title}`, kind: t.level === 'learn' || t.level === 'quiz' || t.level === 'aloud' ? t.level : 'round', note: t.redo ? 'معلمتك تنتظر تسجيلًا أفضل' : late(t.late) ?? `للإنجاز ${dayName(t.due)}`, run: () => setPathU({ unit: u.id, station: st.id }) }] : [] }),
+      ...paths.tasks.flatMap((t): Todo[] => { const u = paths.units.find((x) => x.id === t.unit), st = u?.stations.find((x) => x.id === t.station); return u && st ? [{ id: `p${t.id}`, subj: u.subject, title: `${levelName(t.level)}: ${st.title}`, kind: pathKind(t.level, t.unit), note: t.redo ? 'معلمتك تنتظر تسجيلًا أفضل' : late(t.late) ?? `للإنجاز ${dayName(t.due)}`, run: () => setPathU({ unit: u.id, station: st.id }) }] : [] }),
       ...todo.filter((i) => i.state === 'open').map((i): Todo => ({ id: `i${i.id}`, subj: i.subject, title: i.title, kind: 'sheet', note: i.closesAt ? `آخر موعد ${when(i.closesAt)}` : undefined, label: i.started ? 'أكمل' : 'ابدأ', run: () => go(i) })),
       ...(hw?.on ? hw.list.filter((h) => !h.done).map((h): Todo => ({ id: `h${h.id}`, subj: h.subject, title: h.title, kind: 'paper', note: `للتسليم ${dayName(h.due)}`,
         more: <>{h.details && <p>{h.details}</p>}{h.atts ? h.atts.map((a, k) => <HwAttView key={k} a={a} />) : h.file && <a className="sp-hwfile" href={h.file} target="_blank" rel="noreferrer">افتح المرفق: {h.fileName || 'ملف'}</a>}</>,

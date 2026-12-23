@@ -38,3 +38,9 @@
 .pa-stick{position:sticky;bottom:calc(14px + env(safe-area-inset-bottom,0px))}
 .sp-subj{display:grid;gap:10px}.sp-subj h3{margin:0;font-size:18px;color:#5b6d62}.sp-subj .sp-pa{margin:0}
 .sp-subj .sp-mm .ic{flex:none}
+/* الاستماع قبل تسجيل الإنجليزي */
+.ln-ctl{display:grid;grid-template-columns:2fr 1fr;gap:12px}.ln{font-size:22px;line-height:2.1}
+.ln-w{border:0;background:none;font:inherit;color:inherit;padding:5px 3px;margin:0;border-radius:9px;cursor:pointer;touch-action:manipulation;-webkit-user-select:none;user-select:none}.ln-w.bad{background:#f7dfb0}.ln-w.sel{background:#26356b;color:#fff}.ln-on{background:#cfeeda;border-radius:9px;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+.ln-foot{position:sticky;bottom:0;z-index:3;display:grid;gap:12px;padding:12px 0 calc(12px + env(safe-area-inset-bottom,0px));background:linear-gradient(transparent,var(--p) 22px)}.ln-foot>.pa-btn{width:100%}
+.ln-card{background:#fff;color:#2b2938;border-radius:22px;padding:16px 18px;display:grid;gap:8px;box-shadow:0 14px 34px -12px #000a}.ln-card b{font-size:27px}.ln-card p{margin:0;font-size:22px;font-weight:700;color:#3d6242}
+.ln-row{display:grid;grid-template-columns:2fr 1fr;gap:10px}.ln-row button{min-height:50px;border:0;border-radius:15px;background:#dfe8df;color:#2b2938;font:inherit;font-size:17px;font-weight:700;cursor:pointer}

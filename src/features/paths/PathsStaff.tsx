@@ -12,6 +12,8 @@ import type { Card, PItem, Region } from './item'
 import { ErrorRow, loadErrors, PilotBoard, ReadyPlan, TeacherInbox } from './Pilot'
 import type { ErrRow } from './Pilot'
 import { LoadPlan } from './LoadPlan'
+import { bare, speak } from './speech'
+import type { Gloss } from './speech'
 import './paths-staff.css'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -134,6 +136,7 @@ function Follow({ stations, studs, x, reload }: { stations: Station[]; studs: { 
           <tr key={s.id}><th>{s.fullName}</th><td className="n">{num(stars(s.id, sid))} / {num(9)}</td>{v.map((p, i) => <td key={i} className={p == null ? 'z' : p >= 80 ? 'h' : p >= 60 ? 'm' : 'l'}>{p == null ? '—' : p >= 80 ? 'أتقن' : p >= 60 ? 'قريب' : 'يحتاج شرحًا'}</td>)}<td className="n">{qz ? `${num(qz.correct)} من ${num(qz.total)}` : '—'}</td></tr>) })}
       </tbody></table></div>
       <ErrorsForTeacher st={st} studs={studs} />
+      {st.aloud && !/[\u0621-\u064A]/.test(st.aloud.text) && <Words key={st.id} st={st} studs={studs} />}
       {st.aloud && <AloudList st={st} studs={studs} rows={x.aloud.filter((a: AloudRow) => a.station_id === sid)} cls={x.cls.find((c: ClassRow) => c.station_id === sid)} reload={reload} />}
     </>
   )
@@ -150,6 +153,28 @@ function ErrorsForTeacher({ st, studs }: { st: Station; studs: { id: number; ful
   return <section className="ps-st"><h3>تحتاج إلى شرح منكِ</h3>
     {!need.length && <p className="muted">لا شيء الآن. النظام يعيد {num(soon.length)} من الأفكار على الطلاب.</p>}
     {need.map((r) => <ErrorRow key={`${r.student_id}-${r.concept}`} r={r} who={studs.find((s) => s.id === r.student_id)?.fullName ?? ''} done={() => q(sb().rpc('path_explain', { p_student: r.student_id, p_station: r.station_id, p_concept: r.concept })).then(() => { toast.ok('سيعيد النظام السؤال عنها للتأكد'); load() }).catch(toast.fail)} />)}{toast.node}</section>
+}
+/** كلمات نص القراءة بالإنجليزية: ما ضغط عليه الطلاب، ومعانيها للمراجعة والاعتماد */
+function Words({ st, studs }: { st: Station; studs: { id: number; fullName: string }[] }) {
+  const toast = useToast()
+  const [g, setG] = useState<Gloss[]>([]), [ok, setOk] = useState(false), [taps, setTaps] = useState<{ student_id: number; at: number }[]>([]), [busy, setBusy] = useState(false), [open, setOpen] = useState(false)
+  useEffect(() => {
+    q<{ gloss: Gloss[]; gloss_ok: boolean }[]>(sb().from('path_stations').select('gloss, gloss_ok').eq('id', st.id)).then((r) => { setG(r[0]?.gloss ?? []); setOk(!!r[0]?.gloss_ok) }).catch(toast.fail)
+    if (studs.length) q<{ student_id: number; at: number }[]>(sb().from('path_word_taps').select('student_id, at').eq('station_id', st.id).in('student_id', studs.map((s) => s.id)).limit(5000)).then(setTaps).catch(toast.fail)
+  }, [st.id, studs]) // eslint-disable-line react-hooks/exhaustive-deps
+  const save = async (on: boolean) => { setBusy(true); try { await q(sb().rpc('path_gloss_save', { p_station: st.id, p_ar: g.map((x) => x.ar), p_ok: on })); setOk(on); toast.ok(on ? 'اعتُمدت المعاني وتظهر للطلاب' : 'أُخفيت المعاني عن الطلاب'); if (on) setOpen(false) } catch (e) { toast.fail(e) } finally { setBusy(false) } }
+  const words = st.aloud!.text.split(/\s+/).filter(Boolean), by = new Map<string, { w: string; who: Set<number> }>()
+  for (const t of taps) { const x = g.find((y) => y.at.includes(t.at)), w = x?.en ?? bare(words[t.at] ?? ''), k = w.toLowerCase(); if (k) { if (!by.has(k)) by.set(k, { w, who: new Set() }); by.get(k)!.who.add(t.student_id) } }
+  const top = [...by.values()].sort((a, b) => b.who.size - a.who.size).slice(0, 12)
+  return (
+    <section className="ps-st"><div className="ps-sth"><h3>كلمات النص</h3>{g.length > 0 && <span className="muted">{ok ? 'المعاني معتمدة' : 'المعاني تنتظر الاعتماد'}</span>}</div>
+      {top.length > 0 ? <><p>كلمات ضغط عليها الطلاب ليسمعوها، فتُراجع معهم في الحصة. الرقم عدد الطلاب:</p><div className="chips">{top.map((x) => <button key={x.w} type="button" className="mg-pick mg-chip" dir="ltr" title={[...x.who].map((i) => studs.find((s) => s.id === i)?.fullName).join('، ')} onClick={() => speak([x.w], 0.75)}>{x.w} · {num(x.who.size)}</button>)}</div></> : <p className="muted">عندما يضغط الطلاب على كلمات لا يعرفونها تظهر هنا.</p>}
+      {g.length > 0 && <button type="button" className={'btn btn-sm ' + (ok ? 'btn-ghost' : 'btn-primary')} style={{ justifySelf: 'start' }} aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'إغلاق المعاني' : ok ? 'تعديل المعاني' : 'مراجعة المعاني واعتمادها'}</button>}
+      {open && <><p className="muted">المعنى حسب الجملة. الضغط على الكلمة يُسمعها، والخانة الفارغة لا يظهر لها معنى.</p>
+        <div className="ps-gl">{g.map((x, i) => <label key={i}><button type="button" dir="ltr" onClick={() => speak([x.en], 0.75)}>{x.en}</button><input className="input" maxLength={80} value={x.ar} aria-label={`معنى ${x.en}`} onChange={(e) => setG((l) => l.map((y, k) => (k === i ? { ...y, ar: e.target.value } : y)))} /></label>)}</div>
+        <div className="ps-row"><button type="button" className="btn btn-primary" disabled={busy} onClick={() => save(true)}>{ok ? 'حفظ التعديل' : 'اعتماد المعاني'}</button>{ok && <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => save(false)}>إخفاؤها عن الطلاب</button>}</div></>}
+      {toast.node}</section>
+  )
 }
 function AloudList({ st, studs, rows, cls, reload }: { st: Station; studs: { id: number; fullName: string }[]; rows: AloudRow[]; cls?: ClassRow; reload: () => void }) {
   return <section><h3>القراءة الجهرية</h3>{studs.map((s) => { const r = rows.find((x) => x.student_id === s.id); return <AloudCard key={`${s.id}-${r?.path ?? ''}`} name={s.fullName} r={r} st={st} max={maxErrs(st, cls, s.id)} reload={reload} /> })}</section>
