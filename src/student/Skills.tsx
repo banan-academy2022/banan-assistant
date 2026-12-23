@@ -8,7 +8,7 @@ import './paths.css'
 
 const SND = { ...SN, ok: () => { tone(784, 0.1); tone(1175, 0.16, 0.08) }, no: () => tone(262, 0.2) }
 
-export interface SkillGoal { id: string; skill: string; star: boolean; status: 'new' | 'open' | 'done' | 'stuck'; today: boolean; /** على الدفتر، أو تسجيل صوتي */ job?: 'book' | 'rec'; back?: boolean }
+export interface SkillGoal { id: string; skill: string; star: boolean; status: 'new' | 'open' | 'done' | 'stuck'; today: boolean; /** على الدفتر، أو تسجيل صوتي */ job?: 'book' | 'rec'; back?: 'sup' | 'teacher' | false }
 export interface SkillLesson { id: number; title: string; subj: string; en: boolean; goals: SkillGoal[]; quiz: 'open' | 'today' | 'done' | null }
 export interface SkillList { on: boolean; lessons: SkillLesson[]; /** تقدّم كل مادة */ progs: { subj: string; done: number; total: number }[] }
 /** لكل درسين أو ثلاثة دالة (رقم الهدف يبدأ برقم الدرس). تعطّل واحدة لا يُخفي باقي المواد */
@@ -32,7 +32,8 @@ export async function skillsCall<T>(body: Record<string, unknown>, goal: string)
 }
 /** المهارة التالية في الدرس: الأساسية أولًا، ثم المميزة */
 export const nextGoal = (l: SkillLesson) => l.goals.find((g) => g.status === 'open' && !g.star) ?? l.goals.find((g) => g.status === 'new' && !g.star) ?? l.goals.find((g) => g.star && (g.status === 'new' || g.status === 'open'))
-export const SkillTicks = ({ l }: { l: SkillLesson }) => <ul className="sk-l">{l.goals.map((g) => <li key={g.id} className={g.status === 'done' ? 'd' : g.star ? 's' : ''}><i aria-hidden="true">{g.status === 'done' ? '✓' : g.star ? '★' : ''}</i><span>{g.star ? 'مهارة مميزة: ' : g.job === 'book' ? 'على الدفتر: ' : g.job ? 'بصوتك: ' : ''}{g.skill}{g.back && <small>أعادتها إليك معلمتك</small>}{g.status === 'stuck' && <small>ستشرحها لك معلمتك</small>}</span></li>)}</ul>
+export const BACK = { teacher: 'أعادتها إليك معلمتك لتحسّنها', sup: 'أعادها إليك مشرفك لتكملها' }
+export const SkillTicks = ({ l }: { l: SkillLesson }) => <ul className="sk-l">{l.goals.map((g) => <li key={g.id} className={g.status === 'done' ? 'd' : g.star ? 's' : ''}><i aria-hidden="true">{g.status === 'done' ? '✓' : g.star ? '★' : ''}</i><span>{g.star ? 'مهارة مميزة: ' : g.job === 'book' ? 'على الدفتر: ' : g.job ? 'بصوتك: ' : ''}{g.skill}{g.back && <small>{BACK[g.back]}</small>}{g.status === 'stuck' && <small>ستشرحها لك معلمتك</small>}</span></li>)}</ul>
 
 type SQ = PItem & { num?: boolean }
 interface View { k: number; q: SQ; fix: { need: number; idea: string } | null; n: number; i: number }

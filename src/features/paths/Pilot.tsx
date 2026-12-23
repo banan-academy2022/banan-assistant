@@ -15,6 +15,7 @@ import { TalkPlan, talkClasses } from './TalkPlan'
 import { CoursePlan } from './CoursePlan'
 import { TrackPlan, trackClasses } from './TrackPlan'
 import { GOAL_UNITS, GoalPlan } from './GoalPlan'
+import { Watch } from './Watch'
 import type { PlanTrack } from './TrackPlan'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -199,6 +200,8 @@ export function PilotBoard({ onAloud }: { onAloud: () => void }) {
       {creds && <section className="ps-st"><div className="ps-sth"><h3>بيانات الدخول</h3><button type="button" className="btn btn-ghost btn-sm" onClick={() => setCreds(null)}>حفظتها، أخفها</button></div><p className="muted">الدخول من students.banan-academy.com</p>
         <div className="ps-scroll"><table className="pi-cred"><thead><tr><th>الطالب</th><th>اسم المستخدم</th><th>كلمة السر</th></tr></thead><tbody>{creds.map((c) => <tr key={c.studentId}><td>{c.name}</td><td dir="ltr">{c.username ?? '—'}</td><td dir="ltr">{c.password ?? c.error}</td></tr>)}</tbody></table></div></section>}
 
+      <WatchDemo />
+
       <div className="pi-day"><button type="button" className="btn btn-ghost btn-sm" onClick={() => setDay(addDays(day, -1))}>اليوم السابق</button><b>{day === today() ? 'اليوم، ' : ''}{dateAr(day)}</b><button type="button" className="btn btn-ghost btn-sm" onClick={() => setDay(addDays(day, 1))}>اليوم التالي</button>{day !== today() && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setDay(today())}>عد إلى اليوم</button>}</div>
       <Summary day={day} tasks={dayT.filter((t) => t.kind !== 'homework' || t.done_at || t.day <= today())} ps={x.ps} levels={x.levels} errs={x.errs} issues={x.issues} nameOf={(i) => stud(i)?.fullName ?? ''} subjU={subjU} />
 
@@ -227,6 +230,11 @@ export function PilotBoard({ onAloud }: { onAloud: () => void }) {
       {toast.node}
     </div>
   )
+}
+/** الإدارة ترى شاشة المشرف كما هي وتجرّبها على طلاب الصف التجريبي */
+function WatchDemo() {
+  const [on, setOn] = useState(false)
+  return <section className="ps-st"><div className="ps-sth"><h3>شاشة المشرف</h3><button type="button" className="btn btn-ghost btn-sm" aria-expanded={on} onClick={() => setOn(!on)}>{on ? 'أخفها' : 'افتحها وجرّبها'}</button></div><p className="muted">كما يراها المشرف في صفحة «اليوم». وما تؤكده هنا يُسجَّل للطالب التجريبي.</p>{on && <Watch title="طلاب السابع التجريبي" />}</section>
 }
 function TaskRow({ t, name, subj, busy, drop, onAloud }: { t: PTask; name: string; subj?: string; busy: boolean; drop: () => void; onAloud: () => void }) {
   const miss = !t.done_at && t.day < today()

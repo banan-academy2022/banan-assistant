@@ -6,7 +6,7 @@ import { pilotLog } from './Paths'
 import { skillsCall, theme } from './Skills'
 import './paths.css'
 
-interface D { k: 'book' | 'rec'; en: boolean; skill: string; steps: string[]; text: string | null; ask: string | null; hide?: boolean; back: { note: string } | null; sent: boolean; max: number }
+interface D { k: 'book' | 'rec'; en: boolean; skill: string; steps: string[]; text: string | null; ask: string | null; hide?: boolean; back: { note: string; by: 'sup' | 'teacher' } | null; sent: boolean; max: number }
 const clock = (x: number) => `${Math.floor(x / 60)}:${String(Math.floor(x % 60)).padStart(2, '0')}`.replace(/\d/g, (d) => '٠١٢٣٤٥٦٧٨٩'[+d])
 
 export function Job({ id, onExit }: { id: string; onExit: () => void }) {
@@ -50,13 +50,13 @@ export function Job({ id, onExit }: { id: string; onExit: () => void }) {
   }
   const cls = theme(id), top = <header className="pa-top"><button type="button" onClick={onExit}>→ واجباتي</button>{phase === 'rec' ? <span className="pa-clock" role="timer">{clock(sec)}</span> : d && <b>{d.k === 'book' ? 'على الدفتر' : 'تسجيل صوتي'}</b>}</header>
   if (!d) return <div className={cls}>{top}<main className="pa-play">{err ? <p className="pa-err">{err}</p> : <div className="pa-load" />}</main></div>
-  if (done || d.sent) return <div className={cls}><main className="pa-play pa-res"><h1>{d.k === 'book' ? 'أحسنت، سُجّل أنك أنجزته' : 'وصل تسجيلك إلى معلمتك'}</h1><p className="sk-name">{d.skill}</p><p>{d.k === 'book' ? 'احتفظ بدفترك، فستراه معلمتك.' : 'ستستمع إليه معلمتك.'}</p><div className="pa-row"><button type="button" className="pa-btn" onClick={onExit}>إلى واجباتي</button></div></main></div>
+  if (done || d.sent) return <div className={cls}><main className="pa-play pa-res"><h1>{d.k === 'book' ? 'أحسنت، سُجّل أنك أنجزته' : 'وصل تسجيلك إلى معلمتك'}</h1><p className="sk-name">{d.skill}</p><p>{d.k === 'book' ? 'اعرض دفترك على مشرفك.' : 'ستستمع إليه معلمتك.'}</p><div className="pa-row"><button type="button" className="pa-btn" onClick={onExit}>إلى واجباتي</button></div></main></div>
   const lines = d.text?.split('\n').map((x) => <p key={x}>{x}</p>), text = d.text && (d.hide ? <details className="pa-read"><summary>اضغط هنا ليقرأ لك زميلك</summary>{lines}</details> : <article className="pa-read" dir={d.en ? 'ltr' : 'rtl'} lang={d.en ? 'en' : 'ar'}>{lines}</article>)
   return (
     <div className={cls}>{top}<main className="pa-play">
       <h1>{d.skill}</h1>
       {phase === 'read' && <>
-        {d.back && <p className="pa-note"><b>أعادتها إليك معلمتك.</b> {d.back.note ? `ملاحظتها: ${d.back.note}` : 'حاول مرة أخرى.'}</p>}
+        {d.back && <p className="pa-note"><b>{d.back.by === 'sup' ? 'أعادها إليك مشرفك.' : 'أعادتها إليك معلمتك.'}</b> {d.back.note ? `ملاحظتها: ${d.back.note}` : d.back.by === 'sup' ? 'أكمل ما نقص في دفترك.' : 'حاول مرة أخرى.'}</p>}
         <ol className="sk-do">{d.steps.map((s, i) => <li key={s}><i aria-hidden="true">{clock(i + 1).slice(-1)}</i><span dir="auto">{s}</span></li>)}</ol>
         {d.ask && <article className="pa-read"><h2>المطلوب</h2>{d.ask.split('\n').map((x, i) => <p key={i} dir="auto">{x}</p>)}</article>}</>}
       {phase === 'review' ? <><p className="pa-note">استمع إلى تسجيلك، ثم أرسله.</p><audio controls src={url} style={{ width: '100%' }} /></> : <>

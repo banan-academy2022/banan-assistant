@@ -11,7 +11,7 @@ interface G { id: string; t: string; x: string; star: boolean; at: string | null
 interface S { id: number; title: string; quizOpen: boolean; quizDone: number; quiz: { student: string; back: string[] }[]; goals: G[] }
 interface L { on: boolean; students: number; stations: S[] }
 /** عمل على الدفتر أو تسجيل صوتي ضمن أهداف الدرس */
-interface J { id: string; s: number; k: 'book' | 'rec'; t: string; x: string; ask: boolean; note: string | null; at: string | null; sent: number; back: number; wait: { student: number; name: string; secs: number; again: boolean }[] }
+interface J { id: string; s: number; k: 'book' | 'rec'; t: string; x: string; ask: boolean; note: string | null; at: string | null; sent: number; back: number; /** دفاتر تنتظر تأكيد المشرف */ sup: number; wait: { student: number; name: string; secs: number; again: boolean }[] }
 interface Pv { goal: string; body: string; ex: string[]; ideas: { n: string; qs: { q: PItem; sol: unknown; e: string; why: [string, string][] }[] }[] }
 /** الوحدات التي لها أهداف جاهزة */
 export const GOAL_UNITS = [1, 2, 3]
@@ -19,7 +19,7 @@ export const GOAL_UNITS = [1, 2, 3]
 const PARTS: Record<number, string[]> = { 1: ['1', '4'], 2: ['7', '9'], 3: ['11', '13'] }
 /** لكل درسين أو ثلاثة دالة (رقم الهدف يبدأ برقم الدرس)، كما في صفحة الطالب */
 const fn = (goal: string) => { if (goal[0] === 'd') return 'skills-tasks'; const n = parseInt(goal); return n <= 3 ? 'skills' : n <= 6 ? 'skills-b' : n <= 8 ? 'skills-c' : n <= 10 ? 'skills-d' : n <= 12 ? 'skills-e' : 'skills-f' }
-async function call<T>(body: Record<string, unknown>, goal: string): Promise<T> {
+export async function call<T>(body: Record<string, unknown>, goal: string): Promise<T> {
   const { data, error } = await supabase!.functions.invoke(fn(goal), { body })
   if (error) throw new Error('تعذّر الاتصال. تأكد من الإنترنت وحاول مرة أخرى.')
   if (data?.error) throw new Error(data.error)
@@ -29,7 +29,7 @@ export function GoalPlan({ unit, cls, demo, onOff, onProg }: { unit: number; cls
   const toast = useToast()
   const [d, setD] = useState<L | null>(null), [err, setErr] = useState(''), [busy, setBusy] = useState(false), [sel, setSel] = useState<string[]>([])
   const [open, setOpen] = useState<number | null>(null), [pv, setPv] = useState<string | null>(null), [undo, setUndo] = useState<{ id: string; t: string } | null>(null)
-  const [jobs, setJobs] = useState<J[]>([]), [own, setOwn] = useState('')
+  const [jobs, setJobs] = useState<J[]>([]), [helped, setHelped] = useState<{ s: number; name: string; item: string }[]>([]), [own, setOwn] = useState('')
   const put = useCallback((x: L) => {
     if (!x.on) { onOff(); return }
     setD(x); const b = x.stations.flatMap((s) => s.goals).filter((g) => !g.star)
@@ -37,7 +37,7 @@ export function GoalPlan({ unit, cls, demo, onOff, onProg }: { unit: number; cls
     setOpen((o) => o ?? x.stations.find((s) => s.goals.some((g) => !g.star && !g.at))?.id ?? x.stations[0]?.id ?? null)
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { Promise.all(PARTS[unit].map((g) => call<L>({ action: 't_list', class: cls }, g))).then(([a, b]) => put({ ...a, stations: [...(a.stations ?? []), ...(b.stations ?? [])] })).catch((e) => setErr(e.message))
-    call<{ jobs: J[] }>({ action: 't_list', class: cls, unit }, 'd').then((x) => setJobs(x.jobs)).catch(() => {}) }, [cls, unit, put])
+    call<{ jobs: J[]; helped?: typeof helped }>({ action: 't_list', class: cls, unit }, 'd').then((x) => { setJobs(x.jobs); setHelped(x.helped ?? []) }).catch(() => {}) }, [cls, unit, put])
   const act = async (goal: string, b: Record<string, unknown>, ok: string) => { setBusy(true); try { const x = await call<L>({ ...b, class: cls }, goal); put({ ...x, stations: d!.stations.map((s) => x.stations.find((y) => y.id === s.id) ?? s) }); setSel([]); toast.ok(ok) } catch (e) { toast.fail(e) } finally { setBusy(false) } }
   const job = async (b: Record<string, unknown>, ok: string) => { setBusy(true); try { setJobs((await call<{ jobs: J[] }>({ ...b, class: cls, unit }, 'd')).jobs); toast.ok(ok); return true } catch (e) { toast.fail(e); return false } finally { setBusy(false) } }
   /** يفتح ما أُشّر عليه: المهارات من دالتها، وأعمال الدفتر والصوت من دالتها */
@@ -61,13 +61,14 @@ export function GoalPlan({ unit, cls, demo, onOff, onProg }: { unit: number; cls
               {pv === g.id && <Preview goal={g.id} cls={cls} />}</li>)}</ul>
             {js.length > 0 && <><h4 className="gp-sub">على الدفتر وبالصوت</h4><ul className="gp-l">{js.map((j) => <li key={j.id}>
               <label><input type="checkbox" checked={!!j.at || sel.includes(j.id)} disabled={busy} onChange={() => j.at ? setUndo(j) : setSel(sel.includes(j.id) ? sel.filter((x) => x !== j.id) : [...sel.filter((x) => !(j.ask && x.endsWith('.0'))), j.id])} /><span><b>{j.t}</b><small className="muted">{j.k === 'rec' ? 'تسجيل صوتي' : 'على الدفتر'}: {j.note ?? j.x}</small></span></label>
-              <div className="gp-r">{j.at && <em>{j.k === 'rec' ? 'أرسله' : 'أنجزه'} {num(j.sent)} من {num(d.students)}</em>}{!j.ask && <button type="button" className="btn btn-ghost btn-sm" aria-expanded={pv === j.id} onClick={() => setPv(pv === j.id ? null : j.id)}>{pv === j.id ? 'أخفِ' : 'شاهد المطلوب'}</button>}</div>
+              <div className="gp-r">{j.at && <em>{j.k === 'rec' ? 'أرسله' : 'أنجزه'} {num(j.sent)} من {num(d.students)}{j.sup ? `، وينتظر المشرف ${num(j.sup)}` : ''}</em>}{!j.ask && <button type="button" className="btn btn-ghost btn-sm" aria-expanded={pv === j.id} onClick={() => setPv(pv === j.id ? null : j.id)}>{pv === j.id ? 'أخفِ' : 'شاهد المطلوب'}</button>}</div>
               {j.ask && !j.at && sel.includes(j.id) && <textarea className="input gp-own" rows={2} maxLength={400} value={own} onChange={(e) => setOwn(e.target.value)} aria-label="ما سيحلّه الطالب" placeholder="مثال: صفحة ١١، الأسئلة ٢ و٣ و٥" />}
               {pv === j.id && <JobPreview id={j.id} cls={cls} unit={unit} />}</li>)}</ul></>}
             {(!full || js.some((j) => !j.at)) && <button type="button" className="btn btn-primary gp-go" disabled={busy || !mine.length || needs} onClick={() => openAll(mine)}>{needs ? 'اكتبي أسئلة الكتاب أولًا' : mine.length ? `افتح للطلاب (${num(mine.length)})` : 'اختاري ما شرحتِه'}</button>}
             {star && <div className="ps-task"><span><b>★ {star.t}</b><small className="muted"> مهارة مميزة، تُفتح وحدها لمن أتقن مهارات الدرس{star.started ? `. وصل إليها ${num(star.started)}` : ''}</small></span><button type="button" className="btn btn-ghost btn-sm" onClick={() => setPv(pv === star.id ? null : star.id)}>{pv === star.id ? 'أخفِ الأسئلة' : 'شاهد الأسئلة'}</button></div>}
             {star && pv === star.id && <Preview goal={star.id} cls={cls} />}
             <div className="ps-task"><span><b>كويز الدرس</b><small className="muted"> {s.quizDone ? `أنهاه ${num(s.quizDone)} من ${num(d.students)}` : full ? 'ينزل وحده في اليوم الذي بعد إنجاز المهارات' : 'ينزل وحده بعد شرح الأهداف كلها وإنجازها'}</small></span>{demo && full && !s.quizOpen && <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={() => act(base[0].id, { action: 't_quiz', station: s.id }, 'يظهر الكويز اليوم لمن أنجز مهاراته')}>للتجربة: افتحه اليوم</button>}</div>
+            {helped.some((h) => h.s === s.id) && <small className="muted">أنجزوا بمساعدة المشرف: {[...new Set(helped.filter((h) => h.s === s.id).map((h) => h.name))].join('، ')}</small>}
             {s.quiz.map((x) => <small key={x.student} className="muted">{x.student}: عادت إليه بعد الكويز: {x.back.join('، ')}</small>)}
           </>}
         </section>
@@ -92,12 +93,13 @@ function Inbox({ jobs, busy, cls, unit, act }: { jobs: J[]; busy: boolean; cls: 
     {j.k === 'book' && j.wait.length > 1 && <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={() => act({ action: 't_all', job: j.id }, 'سُجّلت كلها')}>رأيت الدفاتر كلها، تمام</button>}</details>)}{toast.node}</section>
 }
 /** ما يراه الطالب من العمل، ومعه الجواب للمعلمة */
-function JobPreview({ id, cls, unit }: { id: string; cls: number; unit: number }) {
+const JobPreview = ({ id, cls, unit }: { id: string; cls: number; unit: number }) => <JobView body={{ action: 't_preview', job: id, class: cls, unit }} />
+export function JobView({ body }: { body: Record<string, unknown> }) {
   const [p, setP] = useState<{ steps: string[]; text: string | null; sol: string[]; en: boolean } | null>(null), [err, setErr] = useState('')
-  useEffect(() => { call<NonNullable<typeof p>>({ action: 't_preview', job: id, class: cls, unit }, 'd').then(setP).catch((e) => setErr(e.message)) }, [id, cls, unit])
+  useEffect(() => { call<NonNullable<typeof p>>(body, 'd').then(setP).catch((e) => setErr(e.message)) }, [body.job]) // eslint-disable-line react-hooks/exhaustive-deps
   if (err) return <Notice tone="warn">{err}</Notice>
   if (!p) return <LoadingState rows={2} />
-  return <div className="gp-p"><ol>{p.steps.map((s) => <li key={s} dir="auto">{s}</li>)}</ol>{p.text && <div className="gp-q" dir={p.en ? 'ltr' : 'rtl'}>{p.text.split('\n').map((x) => <p key={x}>{x}</p>)}</div>}{!!p.sol.length && <div><b>الجواب (لك وحدك):</b>{p.sol.map((x) => <p key={x} dir="auto">{x}</p>)}</div>}</div>
+  return <div className="gp-p"><ol>{p.steps.map((s) => <li key={s} dir="auto">{s}</li>)}</ol>{p.text && <div className="gp-q" dir={p.en ? 'ltr' : 'rtl'}>{p.text.split('\n').map((x) => <p key={x}>{x}</p>)}</div>}{!!p.sol.length && <div><b>الجواب (لا يظهر للطالب):</b>{p.sol.map((x) => <p key={x} dir="auto">{x}</p>)}</div>}</div>
 }
 /** نماذج من أسئلة الهدف كما تصل إلى الطالب، ومعها الجواب وشرح الأخطاء المتوقعة. تتغيّر أرقامها كل مرة */
 function Preview({ goal, cls }: { goal: string; cls: number }) {

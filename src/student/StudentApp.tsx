@@ -20,7 +20,7 @@ import { Spelling } from './Spelling'
 import { Day, Progress } from './Day'
 import type { Done, Todo } from './Day'
 import { Talk } from './Talk'
-import { Skill, SkillQuiz, SkillTicks, nextGoal, skillsList } from './Skills'
+import { BACK, Skill, SkillQuiz, SkillTicks, nextGoal, skillsList } from './Skills'
 import type { SkillList } from './Skills'
 import { Job } from './Job'
 import { Act, Welcome, hasSeen, loadSeen } from './Guide'
@@ -171,7 +171,7 @@ function Home() {
         run: () => pathsCall({ action: 'pilot_tick', hw: true, id: h.id, off: false }).then(loadHw) })) : []),
       ...recs.filter((r) => !r.reviewed && !r.sent).map((r): Todo => ({ id: `r${r.id}`, subj: r.subject, title: r.title, kind: 'rec', note: r.due ? `للتسليم ${dayName(r.due)}` : undefined, run: () => setRecOpen(r) })),
       ...(skills?.lessons ?? []).flatMap((l): Todo[] => { const g = nextGoal(l), left = l.goals.filter((x) => x.status === 'new' || x.status === 'open').length
-        return [...(g ? [{ id: `g${l.id}`, subj: l.subj, title: g.star ? `مهارة مميزة: ${l.title}` : g.job ? `${g.job === 'book' ? 'على الدفتر' : 'سجّل صوتك'}: ${g.skill}` : `ورقة عمل: ${l.title}`, kind: g.job ?? ('skills' as const), note: g.back ? 'أعادتها إليك معلمتك لتحسّنها' : l.goals.some((x) => x.job) ? (left === 1 ? undefined : left === 2 ? 'بقي عملان في هذا الدرس' : `بقي ${N(left)} أعمال في هذا الدرس`) : left === 1 ? 'مهارة واحدة' : left === 2 ? 'مهارتان' : `${N(left)} مهارات`, more: <SkillTicks l={l} />, label: g.status === 'open' && !g.job ? 'أكمل' : 'ابدأ', run: () => { if (g.job) setSkJob(g.job); setSkill(g.id) } }] : []),
+        return [...(g ? [{ id: `g${l.id}`, subj: l.subj, title: g.star ? `مهارة مميزة: ${l.title}` : g.job ? `${g.job === 'book' ? 'على الدفتر' : 'سجّل صوتك'}: ${g.skill}` : `ورقة عمل: ${l.title}`, kind: g.job ?? ('skills' as const), note: g.back ? BACK[g.back] : l.goals.some((x) => x.job) ? (left === 1 ? undefined : left === 2 ? 'بقي عملان في هذا الدرس' : `بقي ${N(left)} أعمال في هذا الدرس`) : left === 1 ? 'مهارة واحدة' : left === 2 ? 'مهارتان' : `${N(left)} مهارات`, more: <SkillTicks l={l} />, label: g.status === 'open' && !g.job ? 'أكمل' : 'ابدأ', run: () => { if (g.job) setSkJob(g.job); setSkill(g.id) } }] : []),
           ...(l.quiz === 'open' ? [{ id: `gq${l.id}`, subj: l.subj, title: `كويز: ${l.title}`, kind: 'quiz' as const, run: () => setSkQuiz({ id: l.id, part: l.goals[0].id, title: l.title }) }] : [])] }),
       ...open.map((t): Todo => t.kind === 'homework'
         ? { id: `t${t.id}`, subj: t.exam ? 'تحضير لامتحان' : 'واجب', title: t.title ?? '', kind: 'paper', note: late(t.late), run: () => pathsCall({ action: 'pilot_tick', id: t.id }).then(loadPaths) }
