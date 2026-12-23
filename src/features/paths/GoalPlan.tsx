@@ -12,15 +12,18 @@ interface S { id: number; title: string; quizOpen: boolean; quizDone: number; qu
 interface L { on: boolean; students: number; stations: S[] }
 interface Pv { goal: string; body: string; ex: string[]; ideas: { n: string; qs: { q: PItem; sol: unknown; e: string; why: [string, string][] }[] }[] }
 /** الوحدات التي لها أهداف جاهزة */
-export const GOAL_UNITS = [1]
-/** الدروس ١–٣ في الدالة skills، و٤–٦ في skills-b (رقم الهدف يبدأ برقم الدرس) */
+export const GOAL_UNITS = [1, 2, 3]
+/** أول درس في كل دالة من دوال الوحدة */
+const PARTS: Record<number, string[]> = { 1: ['1', '4'], 2: ['7', '9'], 3: ['11', '13'] }
+/** لكل درسين أو ثلاثة دالة (رقم الهدف يبدأ برقم الدرس)، كما في صفحة الطالب */
+const fn = (goal: string) => { const n = parseInt(goal); return n <= 3 ? 'skills' : n <= 6 ? 'skills-b' : n <= 8 ? 'skills-c' : n <= 10 ? 'skills-d' : n <= 12 ? 'skills-e' : 'skills-f' }
 async function call<T>(body: Record<string, unknown>, goal: string): Promise<T> {
-  const { data, error } = await supabase!.functions.invoke(+goal[0] > 3 ? 'skills-b' : 'skills', { body })
+  const { data, error } = await supabase!.functions.invoke(fn(goal), { body })
   if (error) throw new Error('تعذّر الاتصال. تأكد من الإنترنت وحاول مرة أخرى.')
   if (data?.error) throw new Error(data.error)
   return data as T
 }
-export function GoalPlan({ cls, demo, onOff, onProg }: { cls: number; demo: boolean; onOff: () => void; onProg: (t: string) => void }) {
+export function GoalPlan({ unit, cls, demo, onOff, onProg }: { unit: number; cls: number; demo: boolean; onOff: () => void; onProg: (t: string) => void }) {
   const toast = useToast()
   const [d, setD] = useState<L | null>(null), [err, setErr] = useState(''), [busy, setBusy] = useState(false), [sel, setSel] = useState<string[]>([])
   const [open, setOpen] = useState<number | null>(null), [pv, setPv] = useState<string | null>(null), [undo, setUndo] = useState<G | null>(null)
@@ -30,7 +33,7 @@ export function GoalPlan({ cls, demo, onOff, onProg }: { cls: number; demo: bool
     onProg(`${num(b.filter((g) => g.at).length)} من ${num(b.length)} هدفًا`)
     setOpen((o) => o ?? x.stations.find((s) => s.goals.some((g) => !g.star && !g.at))?.id ?? x.stations[0]?.id ?? null)
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { Promise.all([call<L>({ action: 't_list', class: cls }, '1'), call<L>({ action: 't_list', class: cls }, '4')]).then(([a, b]) => put({ ...a, stations: [...(a.stations ?? []), ...(b.stations ?? [])] })).catch((e) => setErr(e.message)) }, [cls, put])
+  useEffect(() => { Promise.all(PARTS[unit].map((g) => call<L>({ action: 't_list', class: cls }, g))).then(([a, b]) => put({ ...a, stations: [...(a.stations ?? []), ...(b.stations ?? [])] })).catch((e) => setErr(e.message)) }, [cls, unit, put])
   const act = async (goal: string, b: Record<string, unknown>, ok: string) => { setBusy(true); try { const x = await call<L>({ ...b, class: cls }, goal); put({ ...x, stations: d!.stations.map((s) => x.stations.find((y) => y.id === s.id) ?? s) }); setSel([]); toast.ok(ok) } catch (e) { toast.fail(e) } finally { setBusy(false) } }
   if (err) return <Notice tone="warn">{err}</Notice>
   if (!d) return <LoadingState rows={4} />
@@ -65,13 +68,14 @@ export function GoalPlan({ cls, demo, onOff, onProg }: { cls: number; demo: bool
 function Preview({ goal, cls }: { goal: string; cls: number }) {
   const [p, setP] = useState<Pv | null>(null), [err, setErr] = useState(''), [n, setN] = useState(0)
   useEffect(() => { call<Pv>({ action: 't_preview', goal, class: cls }, goal).then(setP).catch((e) => setErr(e.message)) }, [goal, cls, n])
+  const en = parseInt(goal) >= 11 // دروس الإنجليزي
   if (err) return <Notice tone="warn">{err}</Notice>
   if (!p) return <LoadingState rows={2} />
-  const ans = (q: PItem, s: unknown) => q.kind === 'set' ? ((s as string[]).length ? `{${(s as string[]).join('، ')}}` : 'Ø') : q.kind === 'num' ? num(Number(s)) : ''
+  const ans = (q: PItem, s: unknown) => q.kind === 'set' ? ((s as string[]).length ? `{${(s as string[]).join('، ')}}` : 'Ø') : q.kind === 'num' ? num(Number(s)) : q.kind === 'text' ? String(s) : ''
   return <div className="gp-p pt-light">
     <p><b>التذكير قبل الأسئلة:</b> <Tx t={p.body} /></p>
-    {p.ideas.map((i) => <div key={i.n}><h4>{i.n}</h4>{i.qs.map((x, k) => <div key={`${n}${k}`} className="gp-q"><small className="muted">{['سؤال', 'الفكرة نفسها بشكل آخر', 'للمتقدّم'][k]}</small><b><Tx t={x.q.q} /></b>
-      {x.q.kind === 'set' || x.q.kind === 'num' ? <>{x.q.show && <div className="pt-show"><Venn names={x.q.show.names} at={x.q.show.at} /></div>}<p>الجواب: <b>{ans(x.q, x.sol)}</b></p></> : <ItemView q={x.q} v={x.sol} set={() => {}} verdict={{ ok: true, solution: x.sol }} />}
-      {!!x.why.length && <ul>{x.why.map(([a, b]) => <li key={a}>إذا أجاب «<Tx t={a} />»: <Tx t={b} /></li>)}</ul>}<p className="muted"><Tx t={x.e} /></p></div>)}</div>)}
+    {p.ideas.map((i) => <div key={i.n}><h4>{i.n}</h4>{i.qs.map((x, k) => <div key={`${n}${k}`} className="gp-q"><small className="muted">{['سؤال', 'الفكرة نفسها بشكل آخر', 'للمتقدّم'][k]}</small><b dir="auto"><Tx t={x.q.q} /></b>
+      {x.q.kind === 'set' || x.q.kind === 'num' || x.q.kind === 'text' ? <>{x.q.show && <div className="pt-show"><Venn names={x.q.show.names} at={x.q.show.at} /></div>}<p>الجواب: <b dir="auto">{ans(x.q, x.sol)}</b></p></> : <div dir={en ? 'ltr' : 'rtl'}><ItemView en={en} q={x.q} v={x.sol} set={() => {}} verdict={{ ok: true, solution: x.sol }} /></div>}
+      {!!x.why.length && <ul>{x.why.map(([a, b]) => <li key={a}>إذا أجاب «<bdi><Tx t={a} /></bdi>»: <Tx t={b} /></li>)}</ul>}<p className="muted"><Tx t={x.e} /></p></div>)}</div>)}
     <button type="button" className="btn btn-ghost btn-sm" onClick={() => setN(n + 1)}>أرني أسئلة أخرى</button></div>
 }
