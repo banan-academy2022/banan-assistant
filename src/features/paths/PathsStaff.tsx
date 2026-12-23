@@ -9,7 +9,7 @@ import { loadAcademic, today, useLoader, useToast } from '../../pages/admin/shar
 import { SendToStudents } from '../students/StaffStudents'
 import { CardView, Feedback, ItemView, MarkText, Passage, Tx } from './item'
 import type { Card, PItem, Region } from './item'
-import { ErrorRow, loadErrors, PilotBoard, ReadyPlan, TeacherInbox } from './Pilot'
+import { GOAL_ONLY, ErrorRow, loadErrors, PilotBoard, ReadyPlan, TeacherInbox } from './Pilot'
 import type { ErrRow } from './Pilot'
 import { LoadPlan } from './LoadPlan'
 import { bare, speak } from './speech'
@@ -63,7 +63,7 @@ function StationsView() {
   const [uid, setUid] = useState<number | null>(null)
   const [tab, setTab] = useState<'follow' | 'open' | 'review'>('follow')
   const [stations, setStations] = useState<Station[] | null>(null)
-  const loadU = useCallback(() => q<Unit[]>(sb().from('path_units').select('*').order('sort')).then((x) => { setUnits(x); setUid((o) => o ?? x[0]?.id ?? null) }).catch((e) => setErr(e.message)), [])
+  const loadU = useCallback(() => q<Unit[]>(sb().from('path_units').select('*').order('sort')).then((l) => { const x = l.filter((y) => !GOAL_ONLY.includes(y.id)); setUnits(x); setUid((o) => o ?? x[0]?.id ?? null) }).catch((e) => setErr(e.message)), [])
   const loadS = useCallback(() => { if (uid) q<Station[]>(sb().from('path_stations').select('*').eq('unit_id', uid).order('sort')).then(setStations).catch((e) => setErr(e.message)) }, [uid])
   useEffect(() => { loadU() }, [loadU])
   useEffect(() => { setStations(null); loadS() }, [loadS])

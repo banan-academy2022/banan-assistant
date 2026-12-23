@@ -133,7 +133,7 @@ function Home() {
   if (talk) return act('talk', shut.talk, <Talk step={talk} onExit={shut.talk} />)
   if (lit) return act('lit', shut.lit, <Lit start={typeof lit === 'string' ? lit : undefined} onExit={shut.lit} />)
   if (skill?.[0] === 'd') return act(skJob === 'rec' ? 'rec' : 'book', shut.skill, <Job id={skill} onExit={shut.skill} />)
-  if (skill) return act('skills', shut.skill, <Skill goal={skill} onExit={shut.skill} />)
+  if (skill) return act('skills', shut.skill, <Skill goal={skill} first={skills?.lessons.find((l) => l.goals.some((g) => g.id === skill))?.goals.every((g) => g.job || g.status === 'new')} onExit={shut.skill} />)
   if (skQuiz) return act('quiz', shut.skill, <SkillQuiz lesson={skQuiz.id} part={skQuiz.part} title={skQuiz.title} onExit={shut.skill} />)
   if (pathU) return act(pathU.then ? 'lesson' : pathKind(pathU.level, pathU.unit), shut.path, <Paths units={paths.units} unit={pathU.unit} station={pathU.station} level={pathU.level} then={pathU.then} onExit={shut.path} />)
   if (open) return act('sheet', shut.open, <Player item={open} young={/التأسيس|الأول|الثاني|الثالث/.test(me?.className ?? '')} onExit={shut.open} />)

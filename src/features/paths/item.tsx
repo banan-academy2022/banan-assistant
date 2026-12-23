@@ -18,7 +18,7 @@ export function Tx({ t }: { t: string }): ReactNode {
 }
 
 /* ---------- السحب أو الضغط: كل هدف عليه data-drop ---------- */
-function useChips(put: (chip: string, drop: string | null) => void, off?: boolean) {
+export function useChips(put: (chip: string, drop: string | null) => void, off?: boolean) {
   const [sel, setSel] = useState<string | null>(null)
   const d = useRef<{ x: number; y: number; mv: boolean } | null>(null)
   const chip = (t: string) => off ? { type: 'button' as const, disabled: true } : {

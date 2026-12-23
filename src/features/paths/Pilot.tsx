@@ -135,6 +135,8 @@ function Summary({ day, tasks, ps, levels, errs, issues, nameOf, subjU }: { day:
     {rows.length > 0 && <ul>{rows.slice(0, 10).map(([k, t], i) => <li key={i} className={k}>{t}</li>)}</ul>}
     {busy.length > 0 && now && <p>{teach.length + open.length ? `يحتاج إلى تدخّل: ${num(teach.length + open.length)}، وتفاصيلها في الأسفل.` : 'لا شيء يحتاج إلى تدخلك الآن.'}</p>}</section>
 }
+/** وحدات لها أهداف ومهارات فقط، ولا خطة قديمة: تظهر للصف التجريبي وحده */
+export const GOAL_ONLY = [4]
 export const isDemo = (n?: string) => !!n?.includes('تجريبي')
 /** حسابات الدخول: كلمة سر موحّدة تكتبها الإدارة للحسابات التجريبية، أو عشوائية لكل طالب */
 function NewAccounts({ ids, demo, busy, create }: { ids: number[]; demo: number[]; busy: boolean; create: (ids: number[], fixed?: string) => void }) {
@@ -318,7 +320,7 @@ export function ReadyPlan({ manager, onExam }: { manager: boolean; onExam: () =>
   const [noGoals, setNoGoals] = useState<string[]>([]), [gProg, setGProg] = useState<Record<string, string>>({}) // صفوف على الخطة السابقة، وتقدّم الأهداف
   useEffect(() => { q<Unit[]>(sb().from('path_units').select('id, title, subject_id, grade_level, sort').order('sort')).then((u) => { setUnits(u); setUid(u[0]?.id ?? 0) }).catch((e) => setErr(e.message)) }, [])
   const u = units?.find((y) => y.id === uid)
-  const classes = useMemo(() => (d && u ? d.classes.filter((c) => c.gradeLevel === u.grade_level && (c.status === 'active' || (manager && isDemo(c.name))) && (manager || d.teaching.some((t) => t.teacherId === user?.id && t.classId === c.id && t.subjectId === u.subject_id && !t.endDate))) : []), [d, u, manager, user?.id])
+  const classes = useMemo(() => (d && u ? d.classes.filter((c) => c.gradeLevel === u.grade_level && (!GOAL_ONLY.includes(u.id) || isDemo(c.name)) && (c.status === 'active' || (manager && isDemo(c.name))) && (manager || d.teaching.some((t) => t.teacherId === user?.id && t.classId === c.id && t.subjectId === u.subject_id && !t.endDate))) : []), [d, u, manager, user?.id])
   const cls = classes.some((c) => c.id === cid) ? cid : (classes.find((c) => isDemo(c.name)) ?? classes[0])?.id ?? 0
   const load = useCallback(async () => { if (uid && cls) try {
     setRows(await q<SeqRow[]>(sb().rpc('path_sequence', { p_class: cls, p_unit: uid })))
@@ -333,7 +335,7 @@ export function ReadyPlan({ manager, onExam }: { manager: boolean; onExam: () =>
   const general = ([['mental', '🧠 الحساب الذهني'], ['write', '✍️ التعبير المتدرّج'], ['lit', '🏆 لغتي المتقدّمة']] as const).filter(([k]) => manager || trackClasses(k, d, false, user?.id, k !== 'write' && !!tracks?.has(k)).length > 0)
   const g7 = manager || (general.some(([k]) => k === 'write' || k === 'mental') && d.classes.some((c) => c.gradeLevel === 7 && d.teaching.some((t) => t.teacherId === user?.id && t.classId === c.id && !t.endDate)))
   const talk = talkClasses(d, manager, user?.id).length > 0, at = tr ?? (!u ? general[0]?.[0] : null)
-  const heads = <div className="chips">{units.map((y) => <button key={y.id} type="button" className="mg-cat" aria-selected={!at && y.id === uid} onClick={() => { setTr(null); setUid(y.id) }}>{d.subjects.find((s) => s.id === y.subject_id)?.name}: {y.title}{u && prog[y.id] && y.grade_level === u.grade_level ? ` (${gProg[`${cls}-${y.id}`] ?? prog[y.id]})` : ''}</button>)}{g7 && <button type="button" className="mg-cat" aria-selected={at === 'course'} onClick={() => setTr('course')}>📅 جدول المهارات</button>}{general.map(([k, n]) => <button key={k} type="button" className="mg-cat" aria-selected={at === k} onClick={() => setTr(k)}>{n}</button>)}{talk && <button type="button" className="mg-cat" aria-selected={at === 'talk'} onClick={() => setTr('talk')}>🗣️ محادثة الإنجليزية</button>}</div>
+  const heads = <div className="chips">{units.filter((y) => !GOAL_ONLY.includes(y.id) || manager || d.classes.some((c) => isDemo(c.name))).map((y) => <button key={y.id} type="button" className="mg-cat" aria-selected={!at && y.id === uid} onClick={() => { setTr(null); setUid(y.id) }}>{d.subjects.find((s) => s.id === y.subject_id)?.name}: {y.title}{u && prog[y.id] && y.grade_level === u.grade_level ? ` (${gProg[`${cls}-${y.id}`] ?? prog[y.id]})` : ''}</button>)}{g7 && <button type="button" className="mg-cat" aria-selected={at === 'course'} onClick={() => setTr('course')}>📅 جدول المهارات</button>}{general.map(([k, n]) => <button key={k} type="button" className="mg-cat" aria-selected={at === k} onClick={() => setTr(k)}>{n}</button>)}{talk && <button type="button" className="mg-cat" aria-selected={at === 'talk'} onClick={() => setTr('talk')}>🗣️ محادثة الإنجليزية</button>}</div>
   if (at === 'talk') return <div className="ps">{heads}<TalkPlan d={d} manager={manager} /></div>
   if (at === 'course') return <div className="ps">{heads}<CoursePlan d={d} manager={manager} me={user?.id} /></div>
   if (at) return <div className="ps">{heads}<TrackPlan key={at} track={at} d={d} manager={manager} access={at !== 'write' && !!tracks?.has(at)} /></div>
