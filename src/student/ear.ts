@@ -1,7 +1,7 @@
 /** أذن الجهاز: يسجّل كلام الطالب ويحوّله إلى نص داخل الجهاز. لا يخرج الصوت منه ولا يُحفظ. */
-interface Msg { t: string; id?: number; p?: number; text?: string; on?: string; m?: string }
+interface Msg { t: string; id?: number; p?: number; text?: string; texts?: string[]; on?: string; m?: string }
 let W: Worker | null = null, loading: Promise<boolean> | null = null, id = 0, AC: AudioContext | null = null
-const wait = new Map<number, (t: string | null) => void>()
+const wait = new Map<number, (t: string[] | null) => void>()
 let onP: (p: number) => void = () => {}
 /** true: الجهاز يفهم الكلام. false: لا يدعم ذلك، فتمشي المحادثة دون فهم */
 export function loadEar(progress: (p: number) => void): Promise<boolean> {
@@ -15,9 +15,9 @@ export function loadEar(progress: (p: number) => void): Promise<boolean> {
         if (d.t === 'load') onP(d.p ?? 0)
         else if (d.t === 'ready') res(true)
         else if (d.t === 'error' && d.on === 'load') no()
-        else if (d.id != null) { wait.get(d.id)?.(d.t === 'text' ? d.text ?? '' : null); wait.delete(d.id) }
+        else if (d.id != null) { wait.get(d.id)?.(d.t === 'text' ? d.texts ?? [d.text ?? ''] : null); wait.delete(d.id) }
       }
-      W.postMessage({ t: 'load' })
+      W.postMessage({ t: 'load', two: true })
     } catch { no() }
   }))
 }
@@ -25,7 +25,7 @@ export function closeEar() { W?.terminate(); W = null; loading = null; wait.clea
 /** يُستدعى من ضغطة الطالب حتى يسمح المتصفح بالصوت */
 export function wakeAudio() { try { AC ??= new AudioContext(); void AC.resume() } catch { /* */ } }
 
-export interface Heard { spoke: boolean; text: string | null; url: string }
+export interface Heard { spoke: boolean; /** ما سمعته كل أذن، أو null إن كان الجهاز لا يفهم الكلام */ texts: string[] | null; url: string }
 export interface Take { done: Promise<Heard>; stop: () => void; drop: () => void }
 /** تسجيل جواب واحد: يتوقف وحده بعد أن يسكت الطالب */
 export function take(level: (x: number) => void, o: { quiet?: number; max?: number; wait?: number } = {}): Take {
@@ -48,16 +48,16 @@ export function take(level: (x: number) => void, o: { quiet?: number; max?: numb
       R.onstop = () => end(); stop = fin; R.start(); if (early || dropped) fin()
     })
     st.getTracks().forEach((x) => x.stop()); src.disconnect(); level(0)
-    if (dropped || voice < 250) return { spoke: false, text: null, url: '' }
+    if (dropped || voice < 250) return { spoke: false, texts: null, url: '' }
     const blob = new Blob(parts, { type: parts[0]?.type }), url = URL.createObjectURL(blob)
-    if (!W) return { spoke: true, text: null, url }
+    if (!W) return { spoke: true, texts: null, url }
     try {
       const a = await AC!.decodeAudioData(await blob.arrayBuffer()), off = new OfflineAudioContext(1, Math.max(8000, Math.ceil(a.duration * 16000)), 16000), n = off.createBufferSource()
       n.buffer = a; n.connect(off.destination); n.start(); const pcm = (await off.startRendering()).getChannelData(0).slice()
       let m = 0; for (const x of pcm) m = Math.max(m, Math.abs(x)); if (m > 0.001 && m < 0.5) for (let x = 0; x < pcm.length; x++) pcm[x] *= 0.5 / m
-      const k = ++id, text = await new Promise<string | null>((ok) => { wait.set(k, ok); setTimeout(() => { if (wait.delete(k)) ok(null) }, 15000); W!.postMessage({ t: 'hear', id: k, pcm }, [pcm.buffer]) })
-      return { spoke: true, text, url }
-    } catch { return { spoke: true, text: null, url } }
+      const k = ++id, texts = await new Promise<string[] | null>((ok) => { wait.set(k, ok); setTimeout(() => { if (wait.delete(k)) ok(null) }, 20000); W!.postMessage({ t: 'hear', id: k, pcm }, [pcm.buffer]) })
+      return { spoke: true, texts, url }
+    } catch { return { spoke: true, texts: null, url } }
   })()
   return { done, stop: () => stop(), drop: () => drop() }
 }

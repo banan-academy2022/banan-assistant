@@ -25,3 +25,9 @@ SOFTWARE.
 
 Model: Moonshine tiny (English), Moonshine AI, MIT License (text above).
 Runtime: onnxruntime-web, (c) Microsoft Corporation, MIT License.
+
+
+----
+ctc.onnx, ctc-tokens.txt: stt_en_conformer_ctc_small (NVIDIA NeMo), ONNX int8 export by the sherpa-onnx project (k2-fsa), distributed under the Apache License 2.0.
+https://registry.ngc.nvidia.com/orgs/nvidia/teams/nemo/models/stt_en_conformer_ctc_small
+https://www.apache.org/licenses/LICENSE-2.0

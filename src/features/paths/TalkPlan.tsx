@@ -11,8 +11,8 @@ import { speak } from './speech'
 
 interface Q { q: string; h: string; m?: string; f?: { q: string; h: string }[] }
 interface Step { id: number; week: number; title: string; goal: string; ok: boolean; content: { hear: [string, string][]; quick: Q[]; chat: Q[] } }
-interface L { q: string; t: string; help: boolean; full: boolean; more: boolean }
-interface Work { student_id: number; step: number; parts: string[]; log: { quick?: L[]; chat?: L[] }; done_at: string | null }
+interface L { q: string; t: string; help: boolean; full: boolean; more: boolean; ok?: boolean; miss?: string[]; fix?: string }
+interface Work { student_id: number; step: number; parts: string[]; log: { hear?: L[]; quick?: L[]; chat?: L[] }; done_at: string | null }
 const sb = () => supabase!
 // eslint-disable-next-line react-refresh/only-export-components
 export function talkClasses(d: AcademicData, manager: boolean, me?: string) {
@@ -53,8 +53,8 @@ export function TalkPlan({ d, manager }: { d: AcademicData; manager: boolean }) 
             {w.length > 0 && <button type="button" className="btn btn-ghost btn-sm" aria-expanded={look === `w${s.id}`} onClick={() => setLook(look === `w${s.id}` ? '' : `w${s.id}`)}>{look === `w${s.id}` ? 'أخفِ الإجابات' : 'ماذا قال الطلاب؟'}</button>}
             {manager && !s.ok && <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={() => act('talk_approve', { p_step: s.id, p_on: true }, 'اعتُمد اليوم')}>اعتمده</button>}</div>
           {look === `c${s.id}` && <div className="wrs-c">{s.content.hear.length > 0 && <><h4>اسمع وأعد</h4><ul className="wrs-q">{s.content.hear.map(([a, t], i) => <li key={i}>{a}: <Say t={t} /></li>)}</ul></>}<h4>ردّ بسرعة</h4>{qs(s.content.quick)}<h4>محادثة</h4>{qs(s.content.chat)}</div>}
-          {look === `w${s.id}` && <div className="wrs-c"><small className="muted">هذا ما فهمه الجهاز، وقد يخطئ في بعض الكلمات.</small>{w.map((y) => { const l = [...(y.log.quick ?? []), ...(y.log.chat ?? [])], ans = l.filter((z) => z.t); return <details key={y.student_id}><summary><b>{studs.find((z) => z.id === y.student_id)?.fullName}</b>{l.length > 0 && <>: أجاب بجملة في {num(l.filter((z) => z.full && z.t).length)} من {num(l.length)}، وزاد معلومة في {num(l.filter((z) => z.more && z.t).length)}، واحتاج إلى مساعدة في {num(l.filter((z) => z.help).length)}</>}</summary>
-            {ans.length ? <ul className="wrs-q">{ans.map((z, i) => <li key={i} dir="ltr" style={{ textAlign: 'left' }}><small className="muted">{z.q}</small><br />{z.t}</li>)}</ul> : <p className="muted">تكلّم الطالب، لكن جهازه لا يكتب ما قاله.</p>}</details> })}</div>}
+          {look === `w${s.id}` && <div className="wrs-c"><small className="muted">هذا ما فهمه الجهاز، وقد يخطئ في بعض الكلمات.</small>{w.map((y) => { const l = [...(y.log.quick ?? []), ...(y.log.chat ?? [])], ans = l.filter((z) => z.t), rep = (y.log.hear ?? []).filter((z) => z.ok === false && z.miss?.length); return <details key={y.student_id}><summary><b>{studs.find((z) => z.id === y.student_id)?.fullName}</b>{l.length > 0 && <>: أجاب بجملة في {num(l.filter((z) => z.full && z.t).length)} من {num(l.length)}، وزاد معلومة في {num(l.filter((z) => z.more && z.t).length)}، واحتاج إلى مساعدة في {num(l.filter((z) => z.help).length)}</>}</summary>
+            {ans.length ? <ul className="wrs-q">{ans.map((z, i) => <li key={i} dir="ltr" style={{ textAlign: 'left' }}><small className="muted">{z.q}</small><br />{z.t}{z.fix && <><br /><small>✓ {z.fix}</small></>}</li>)}</ul> : <p className="muted">لا يوجد جواب مكتوب.</p>}{rep.length > 0 && <><b>كلمات لم تكن واضحة بعد ثلاث محاولات</b><ul className="wrs-q">{rep.map((z, i) => <li key={i} dir="ltr" style={{ textAlign: 'left' }}>{z.miss!.join(', ')}<br /><small className="muted">{z.q}</small></li>)}</ul></>}</details> })}</div>}
         </div></li>) })}</ol>
       <ConfirmDialog open={ask} title="إيقاف المحادثة" confirmLabel="أوقف" message={`لن تصل محادثات جديدة إلى طلاب ${name}، ويبقى ما أنجزوه محفوظًا.`} onClose={() => setAsk(false)} onConfirm={() => { setAsk(false); act('talk_set', { p_class: cls, p_on: false }, 'توقفت المحادثة') }} />
       {toast.node}
