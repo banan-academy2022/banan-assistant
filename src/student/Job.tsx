@@ -4,13 +4,15 @@ import { hush, sentences, speak, whenVoice } from '../features/paths/speech'
 import { SND, sb } from './core'
 import { pilotLog } from './Paths'
 import { skillsCall, theme } from './Skills'
+import { ReadJob } from './Read'
+import type { Read } from '../features/paths/readText'
 import './paths.css'
 
 interface D { k: 'book' | 'rec'; en: boolean; skill: string; steps: string[]; text: string | null; ask: string | null; hide?: boolean; back: { note: string; by: 'sup' | 'teacher' } | null; sent: boolean; max: number }
 const clock = (x: number) => `${Math.floor(x / 60)}:${String(Math.floor(x % 60)).padStart(2, '0')}`.replace(/\d/g, (d) => '٠١٢٣٤٥٦٧٨٩'[+d])
 
 export function Job({ id, onExit }: { id: string; onExit: () => void }) {
-  const [d, setD] = useState<D | null>(null), [err, setErr] = useState(''), [busy, setBusy] = useState(false), [done, setDone] = useState(false), [sure, setSure] = useState(false)
+  const [d, setD] = useState<D | null>(null), [err, setErr] = useState(''), [busy, setBusy] = useState(false), [done, setDone] = useState(false), [sure, setSure] = useState(false), [plain, setPlain] = useState(false)
   const [phase, setPhase] = useState<'read' | 'rec' | 'review'>('read'), [sec, setSec] = useState(0), [url, setUrl] = useState(''), [voice, setVoice] = useState<boolean | null>(null), [play, setPlay] = useState(false)
   const R = useRef<{ rec?: MediaRecorder; st?: MediaStream; chunks: Blob[]; t0: number; took: number; blob?: Blob }>({ chunks: [], t0: 0, took: 0 })
   useEffect(() => { skillsCall<D>({ action: 'open', job: id }, id).then(setD).catch((e) => setErr(e.message)); const r = R.current; return () => { hush(); if (r.rec) r.rec.onstop = null; r.st?.getTracks().forEach((t) => t.stop()) } }, [id])
@@ -34,16 +36,19 @@ export function Job({ id, onExit }: { id: string; onExit: () => void }) {
       setErr(n === 'NotFoundError' ? 'لا يوجد ميكروفون في هذا الجهاز.' : 'اسمح للموقع باستعمال الميكروفون: اضغط «سماح / Allow» عندما يسألك المتصفح، ثم حاول مرة أخرى.')
     } finally { setBusy(false) }
   }
+  const upload = async (b: Blob, took: number, read?: Read) => {
+    if (!sb) return
+    const mime = b.type || 'audio/webm', secs = Math.max(1, Math.round(took)), { path, token } = await skillsCall<{ path: string; token: string }>({ action: 'url', job: id, mime, secs, cut: !!read }, id)
+    const up = await sb.storage.from('recordings').uploadToSignedUrl(path, token, b, { contentType: mime.split(';')[0] })
+    if (up.error) throw new Error('تعذّر رفع التسجيل. تأكد من الإنترنت وحاول مرة أخرى.')
+    await skillsCall({ action: 'sent', job: id, path, secs, read }, id)
+  }
   const send = async () => {
     setBusy(true); setErr('')
     try {
       if (d!.k === 'book') await skillsCall({ action: 'done', job: id }, id)
       else {
-        const b = R.current.blob; if (!b || !sb) return
-        const mime = b.type || 'audio/webm', secs = Math.max(1, Math.round(R.current.took)), { path, token } = await skillsCall<{ path: string; token: string }>({ action: 'url', job: id, mime, secs }, id)
-        const up = await sb.storage.from('recordings').uploadToSignedUrl(path, token, b, { contentType: mime.split(';')[0] })
-        if (up.error) throw new Error('تعذّر رفع التسجيل. تأكد من الإنترنت وحاول مرة أخرى.')
-        await skillsCall({ action: 'sent', job: id, path, secs }, id)
+        if (!R.current.blob) return; await upload(R.current.blob, R.current.took)
       }
       SND.win(); setDone(true); window.scrollTo(0, 0)
     } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
@@ -51,12 +56,15 @@ export function Job({ id, onExit }: { id: string; onExit: () => void }) {
   const cls = theme(id), top = <header className="pa-top"><button type="button" onClick={onExit}>→ واجباتي</button>{phase === 'rec' ? <span className="pa-clock" role="timer">{clock(sec)}</span> : d && <b>{d.k === 'book' ? 'على الدفتر' : 'تسجيل صوتي'}</b>}</header>
   if (!d) return <div className={cls}>{top}<main className="pa-play">{err ? <p className="pa-err">{err}</p> : <div className="pa-load" />}</main></div>
   if (done || d.sent) return <div className={cls}><main className="pa-play pa-res"><h1>{d.k === 'book' ? 'أحسنت، سُجّل أنك أنجزته' : 'وصل تسجيلك إلى معلمتك'}</h1><p className="sk-name">{d.skill}</p><p>{d.k === 'book' ? 'اعرض دفترك على مشرفك.' : 'ستستمع إليه معلمتك.'}</p><div className="pa-row"><button type="button" className="pa-btn" onClick={onExit}>إلى واجباتي</button></div></main></div>
+  const back = d.back && <p className="pa-note"><b>{d.back.by === 'sup' ? 'أعادها إليك مشرفك.' : 'أعادتها إليك معلمتك.'}</b> {d.back.note ? `ملاحظتها: ${d.back.note}` : d.back.by === 'sup' ? 'أكمل ما نقص في دفترك.' : 'حاول مرة أخرى.'}</p>
+  // نص للقراءة: يتدرّب عليه ثم السبيد تيست. والتسجيل العادي لما ليس له نص، أو لجهاز لا يعمل عليه المحرّك
+  if (d.k === 'rec' && d.text && !plain) return <div className={cls}>{top}<main className="pa-play"><ReadJob text={d.text} en={d.en} title={d.skill} note={back} onPlain={() => setPlain(true)} onSend={async (b, secs, r) => { await upload(b, secs, r); SND.win(); setDone(true); window.scrollTo(0, 0) }} /></main></div>
   const lines = d.text?.split('\n').map((x) => <p key={x}>{x}</p>), text = d.text && (d.hide ? <details className="pa-read"><summary>اضغط هنا ليقرأ لك زميلك</summary>{lines}</details> : <article className="pa-read" dir={d.en ? 'ltr' : 'rtl'} lang={d.en ? 'en' : 'ar'}>{lines}</article>)
   return (
     <div className={cls}>{top}<main className="pa-play">
       <h1>{d.skill}</h1>
       {phase === 'read' && <>
-        {d.back && <p className="pa-note"><b>{d.back.by === 'sup' ? 'أعادها إليك مشرفك.' : 'أعادتها إليك معلمتك.'}</b> {d.back.note ? `ملاحظتها: ${d.back.note}` : d.back.by === 'sup' ? 'أكمل ما نقص في دفترك.' : 'حاول مرة أخرى.'}</p>}
+        {back}
         <ol className="sk-do">{d.steps.map((s, i) => <li key={s}><i aria-hidden="true">{clock(i + 1).slice(-1)}</i><span dir="auto">{s}</span></li>)}</ol>
         {d.ask && <article className="pa-read"><h2>المطلوب</h2>{d.ask.split('\n').map((x, i) => <p key={i} dir="auto">{x}</p>)}</article>}</>}
       {phase === 'review' ? <><p className="pa-note">استمع إلى تسجيلك، ثم أرسله.</p><audio controls src={url} style={{ width: '100%' }} /></> : <>

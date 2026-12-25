@@ -9,12 +9,14 @@ import type { PItem } from './item'
 import { Lab, hasLab, labName } from './Lab'
 import { NoteView } from './Note'
 import type { Note } from './Note'
+import { markOf, tokens } from './readText'
+import type { Read } from './readText'
 
 export interface G { id: string; t: string; x: string; star: boolean; at: string | null; started: number; done: number; stuck: { student: number; name: string; ideas: string[] }[] }
 export interface S { id: number; title: string; quizOpen: boolean; quizDone: number; quiz: { student: string; back: string[] }[]; goals: G[] }
 export interface L { on: boolean; students: number; stations: S[] }
 /** عمل على الدفتر أو تسجيل صوتي ضمن أهداف الدرس */
-interface J { id: string; s: number; k: 'book' | 'rec'; t: string; x: string; ask: boolean; note: string | null; at: string | null; sent: number; back: number; /** دفاتر تنتظر تأكيد المشرف */ sup: number; wait: { student: number; name: string; secs: number; again: boolean }[] }
+interface J { id: string; s: number; k: 'book' | 'rec'; t: string; x: string; ask: boolean; note: string | null; at: string | null; sent: number; back: number; /** دفاتر تنتظر تأكيد المشرف */ sup: number; wait: { student: number; name: string; secs: number; again: boolean; read?: Read | null }[]; marks?: { name: string; mark: number; errs: number }[] }
 export interface Pv { goal: string; body: string; ex: string[]; ideas: { n: string; qs: { q: PItem; sol: unknown; e: string; why: [string, string][] }[] }[] }
 /** الوحدات التي لها أهداف جاهزة */
 export const GOAL_UNITS = [1, 2, 3, 4]
@@ -67,6 +69,7 @@ export function GoalPlan({ unit, cls, demo, onOff, onProg }: { unit: number; cls
               <label><input type="checkbox" checked={!!j.at || sel.includes(j.id)} disabled={busy} onChange={() => j.at ? setUndo(j) : setSel(sel.includes(j.id) ? sel.filter((x) => x !== j.id) : [...sel.filter((x) => !(j.ask && x.endsWith('.0'))), j.id])} /><span><b>{j.t}</b><small className="muted">{j.k === 'rec' ? 'تسجيل صوتي' : 'على الدفتر'}: {j.note ?? j.x}</small></span></label>
               <div className="gp-r">{j.at && <em>{j.k === 'rec' ? 'أرسله' : 'أنجزه'} {num(j.sent)} من {num(d.students)}{j.sup ? `، وينتظر المشرف ${num(j.sup)}` : ''}</em>}{!j.ask && <button type="button" className="btn btn-ghost btn-sm" aria-expanded={pv === j.id} onClick={() => setPv(pv === j.id ? null : j.id)}>{pv === j.id ? 'أخفِ' : 'شاهد المطلوب'}</button>}</div>
               {j.ask && !j.at && sel.includes(j.id) && <textarea className="input gp-own" rows={2} maxLength={400} value={own} onChange={(e) => setOwn(e.target.value)} aria-label="ما سيحلّه الطالب" placeholder="مثال: صفحة ١١، الأسئلة ٢ و٣ و٥" />}
+              {!!j.marks?.length && <small className="muted">علامات القراءة: {j.marks.map((m) => `${m.name} ${num(m.mark)}`).join('، ')}</small>}
               {pv === j.id && <JobPreview id={j.id} cls={cls} unit={unit} />}</li>)}</ul></>}
             {(!full || js.some((j) => !j.at)) && <button type="button" className="btn btn-primary gp-go" disabled={busy || !mine.length || needs} onClick={() => openAll(mine)}>{needs ? 'اكتبي أسئلة الكتاب أولًا' : mine.length ? `افتح للطلاب (${num(mine.length)})` : 'اختاري ما شرحتِه'}</button>}
             {star && <div className="ps-task"><span><b>★ {star.t}</b><small className="muted"> مهارة مميزة، تُفتح وحدها لمن أتقن مهارات الدرس{star.started ? `. وصل إليها ${num(star.started)}` : ''}</small></span><button type="button" className="btn btn-ghost btn-sm" onClick={() => setPv(pv === star.id ? null : star.id)}>{pv === star.id ? 'أخفِ الأسئلة' : 'شاهد الأسئلة'}</button></div>}
@@ -85,16 +88,28 @@ export function GoalPlan({ unit, cls, demo, onOff, onProg }: { unit: number; cls
 const clock = (x: number) => `${num(Math.floor(x / 60))}:${num(Math.floor(x % 60)).padStart(2, '٠')}`
 /** ما أرسله الطلاب: تسمع التسجيل أو ترى الدفتر، ثم «تمام» أو «يعيده» مع ملاحظة */
 function Inbox({ jobs, busy, cls, unit, act }: { jobs: J[]; busy: boolean; cls: number; unit: number; act: (b: Record<string, unknown>, ok: string) => Promise<boolean> }) {
-  const toast = useToast(), [url, setUrl] = useState<Record<string, string>>({}), [redo, setRedo] = useState<string | null>(null), [note, setNote] = useState('')
+  const toast = useToast(), [url, setUrl] = useState<Record<string, Rec>>({}), [redo, setRedo] = useState<string | null>(null), [note, setNote] = useState('')
   const l = jobs.filter((j) => j.wait.length); if (!l.length) return null
-  const hear = (j: J, st: number) => call<{ url: string }>({ action: 't_listen', class: cls, unit, job: j.id, student: st }, 'd').then((x) => setUrl((u) => ({ ...u, [`${j.id}-${st}`]: x.url }))).catch((e) => toast.fail(e))
+  const hear = (j: J, st: number) => call<Rec>({ action: 't_listen', class: cls, unit, job: j.id, student: st }, 'd').then((x) => setUrl((u) => ({ ...u, [`${j.id}-${st}`]: x }))).catch((e) => toast.fail(e))
   return <section className="ps-st gp gp-in"><h3>وصل من الطلاب</h3>{l.map((j) => <details key={j.id} open={l.length === 1}><summary><b>{j.t}</b> <small className="muted">({num(j.wait.length)})</small></summary>
     {j.note && <p className="muted">{j.note}</p>}
-    {j.wait.map((w) => { const k = `${j.id}-${w.student}`; return <div key={k} className="gp-w"><span><b>{w.name}</b><small className="muted"> {j.k === 'rec' ? `تسجيل ${clock(w.secs)}` : 'يقول إنه أنجزه في دفتره'}{w.again ? '، بعد الإعادة' : ''}</small></span>
-      <div>{j.k === 'rec' && !url[k] && <button type="button" className="btn btn-ghost btn-sm" onClick={() => hear(j, w.student)}>استمعي</button>}<button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={() => act({ action: 't_ok', job: j.id, student: w.student }, 'سُجّل')}>تمام</button><button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={() => { setNote(''); setRedo(redo === k ? null : k) }}>يعيده</button></div>
-      {url[k] && <audio controls src={url[k]} />}
+    {j.wait.map((w) => { const k = `${j.id}-${w.student}`; return <div key={k} className="gp-w"><span><b>{w.name}</b><small className="muted"> {j.k === 'rec' ? `تسجيل ${clock(w.secs)}` : 'يقول إنه أنجزه في دفتره'}{w.again ? '، بعد الإعادة' : ''}{w.read ? w.read.why === 'errs' ? '، توقف بعد أكثر من ٥ أخطاء' : `، ${w.read.bad.length ? `أخطاء ${num(w.read.bad.length)}` : 'بلا أخطاء واضحة'}` : ''}</small></span>
+      <div>{j.k === 'rec' && !url[k] && <button type="button" className="btn btn-ghost btn-sm" onClick={() => hear(j, w.student)}>استمعي</button>}{(j.k !== 'rec' || (url[k] && !url[k].read)) && <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={() => act({ action: 't_ok', job: j.id, student: w.student }, 'سُجّل')}>تمام</button>}<button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={() => { setNote(''); setRedo(redo === k ? null : k) }}>يعيده</button></div>
+      {url[k] && <audio controls src={url[k].url} />}
+      {url[k]?.read && url[k].text && <ReadCheck r={url[k].read!} text={url[k].text!} en={url[k].en} busy={busy} onOk={(bad, mark) => act({ action: 't_ok', job: j.id, student: w.student, bad, mark }, 'اعتُمدت العلامة')} />}
       {redo === k && <form onSubmit={(e) => { e.preventDefault(); act({ action: 't_redo', job: j.id, student: w.student, note }, 'عاد إلى الطالب').then((ok) => ok && setRedo(null)) }}><input className="input" value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} aria-label="ملاحظة للطالب" placeholder="ماذا يصحّح؟ (اختياري)" /><button className="btn btn-primary btn-sm" disabled={busy}>أعيديه إليه</button></form>}</div> })}
     {j.k === 'book' && j.wait.length > 1 && <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={() => act({ action: 't_all', job: j.id }, 'سُجّلت كلها')}>رأيت الدفاتر كلها، تمام</button>}</details>)}{toast.node}</section>
+}
+interface Rec { url: string; read: Read | null; text: string | null; en: boolean }
+/** حكم المحرّك أمام المعلمة وهي تسمع: تضغط الكلمة لتغيّر حكمها، ثم تعتمد العلامة */
+function ReadCheck({ r, text, en, busy, onOk }: { r: Read; text: string; en: boolean; busy: boolean; onOk: (bad: number[], mark: number) => void }) {
+  const T = tokens(text), [bad, setBad] = useState(() => r.bad.map((x) => x.i)), [seen, setSeen] = useState<number[]>([]), [own, setOwn] = useState<number | null>(null)
+  const mark = own ?? markOf(T, r.reach, bad.length), flip = (i: number) => { setOwn(null); setSeen((s) => [...s, i]); setBad((b) => (b.includes(i) ? b.filter((x) => x !== i) : [...b, i])) }
+  return <div className="rt">
+    <p className="rt-t" dir={en ? 'ltr' : 'rtl'} lang={en ? 'en' : 'ar'}>{T.map((t) => { if (t.i >= r.reach || !t.say.length) return <span key={t.i} className="wait">{t.w}</span>; const c = bad.includes(t.i) ? 'e' : r.maybe.includes(t.i) && !seen.includes(t.i) ? 'maybe' : 'ok', h = r.bad.find((x) => x.i === t.i); return <button key={t.i} type="button" className={c} title={h ? h.st === 'miss' ? 'لم تُقرأ' : h.h ? `سُمعت: ${h.h}` : undefined : undefined} aria-label={`${t.w}: ${c === 'e' ? 'خطأ' : c === 'maybe' ? 'غير مؤكدة' : 'صحيحة'}`} onClick={() => flip(t.i)}>{t.w}</button> })}</p>
+    <small className="muted">اضغطي أي كلمة لتغيّري حكمها. المنقّطة غير مؤكدة، فاسمعيها، ولا تُحسب خطأ.{r.reach < T.length ? ` قرأ ${num(r.reach)} من ${num(T.length)} كلمة.` : ''}{r.tries > 1 ? ` هذه محاولته رقم ${num(r.tries)}.` : ''} الوقت {clock(r.secs)}.</small>
+    <div className="rt-ok"><span>الأخطاء <b>{num(bad.length)}</b></span><span className="rt-m"><button type="button" aria-label="أنقصي نصف علامة" onClick={() => setOwn(Math.max(0, mark - 0.5))}>−</button><b>{num(mark)} من {num(10)}</b><button type="button" aria-label="زيدي نصف علامة" onClick={() => setOwn(Math.min(10, mark + 0.5))}>+</button></span><button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={() => onOk(bad, mark)}>اعتمدي العلامة</button></div>
+  </div>
 }
 /** ما يراه الطالب من العمل، ومعه الجواب للمعلمة */
 const JobPreview = ({ id, cls, unit }: { id: string; cls: number; unit: number }) => <JobView body={{ action: 't_preview', job: id, class: cls, unit }} />

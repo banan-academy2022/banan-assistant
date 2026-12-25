@@ -15,25 +15,27 @@ export async function azureToken(): Promise<{ on: boolean; token?: string; regio
   if (data?.error) throw new Error(data.error)
   return data
 }
-/* ===== المحرّك العربي داخل الجهاز: يعرف النص سلفًا ويحكم على كل كلمة، ولا يخرج الصوت من الجهاز ===== */
+/* ===== المحرّك داخل الجهاز (عربي وإنجليزي): يعرف النص سلفًا ويحكم على كل كلمة، ولا يخرج الصوت من الجهاز ===== */
 const HOME = 'https://students.banan-academy.com/speech/', base = () => (/^(students\.|localhost)/.test(location.hostname) ? new URL('speech/', location.href).href : HOME)
-let W: Worker | null = null, ready: Promise<void> | null = null, say: (d: Any) => void = () => {}
-/** ينزل مرة واحدة (نحو ١٤٠ م.ب) ثم يبقى على الجهاز */
-export function loadOwn(progress: (p: number) => void): Promise<void> {
-  if (ready) return ready
+let W: Worker | null = null, ready: Promise<void> | null = null, lang = '', bar: (p: number) => void = () => {}, say: (d: Any) => void = () => {}
+/** ينزل مرة واحدة (العربي نحو ١٤٠ م.ب، والإنجليزي ٥٨) ثم يبقى على الجهاز. لغة واحدة في الذاكرة */
+export function loadOwn(progress: (p: number) => void, en = false): Promise<void> {
+  const l = en ? 'en' : 'ar'; bar = progress
+  if (ready && lang === l) return ready
+  W?.terminate(); W = null; lang = l
   const p = new Promise<void>((ok, no) => { try {
-    W = new Worker(URL.createObjectURL(new Blob([`import ${JSON.stringify(base() + 'read-ar.mjs')}`], { type: 'text/javascript' })), { type: 'module' })
-    const fail = () => { W?.terminate(); W = null; ready = null; no(new Error('تعذّر تنزيل المحرّك أو تشغيله على هذا الجهاز. تأكد من الإنترنت وحاول مرة أخرى.')) }
-    W.onerror = fail; W.onmessage = ({ data: d }) => { if (d.t === 'load') progress(d.p); else if (d.t === 'ready') { progress(100); W!.onmessage = ({ data }) => say(data); ok() } else if (d.t === 'error') fail() }
+    W = new Worker(URL.createObjectURL(new Blob([`import ${JSON.stringify(base() + 'read.mjs')}`], { type: 'text/javascript' })), { type: 'module' })
+    const me = W, fail = () => { me.terminate(); if (W === me) { W = null; ready = null }; no(new Error('تعذّر تنزيل المحرّك أو تشغيله على هذا الجهاز. تأكد من الإنترنت وحاول مرة أخرى.')) }
+    W.onerror = fail; W.onmessage = ({ data: d }) => { if (d.t === 'load') bar(d.p); else if (d.t === 'ready') { bar(100); W!.onmessage = ({ data }) => say(data); ok() } else if (d.t === 'error') fail() }
     // الاستيراد داخل العامل يسبق أول رسالة، والرسائل تنتظره
-    W.postMessage({ t: 'load' })
+    W.postMessage({ t: 'load', lang: l })
   } catch { ready = null; no(new Error('هذا المتصفح لا يشغّل المحرّك.')) } })
   return (ready = p)
 }
 /** إلى ١٦ ك.هرتز بمرشّح يمنع تشويش الترددات العالية */
 function down(x: Float32Array, rate: number) { if (rate === 16000) return x; const s = rate / 16000, n = Math.floor(x.length / s), y = new Float32Array(n), H = Math.ceil(8 * s); for (let i = 0; i < n; i++) { const c = i * s; let a = 0, w = 0; for (let k = Math.max(0, Math.ceil(c - H)); k <= Math.min(x.length - 1, c + H); k++) { const d = (k - c) / s, v = d === 0 ? 1 : (Math.sin(Math.PI * d) / (Math.PI * d)) * (0.5 + 0.5 * Math.cos((Math.PI * d) / 8)); a += x[k] * v; w += v } y[i] = a / w } return y }
-export async function ownEar({ ref, onOut, onFail }: { ref: string[]; onOut: (o: Out[], reach: number) => void; onFail: (m: string) => void }): Promise<Ear & { final: () => { out: Out[]; reach: number } | null }> {
-  await loadOwn(() => {})
+export async function ownEar({ ref, en, onOut, onFail }: { ref: string[]; en?: boolean; onOut: (o: Out[], reach: number) => void; onFail: (m: string) => void }): Promise<Ear & { final: () => { out: Out[]; reach: number } | null }> {
+  await loadOwn(() => {}, en)
   let st: MediaStream; try { st = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: true } }) } catch { throw new Error(MIC) }
   const save = keep(st), ac = new AudioContext(); await ac.resume().catch(() => {})
   const src = ac.createMediaStreamSource(st), node = ac.createScriptProcessor(4096, 1, 1), mute = ac.createGain(); mute.gain.value = 0
@@ -49,7 +51,7 @@ export const MIC = 'لم يُسمح باستخدام الميكروفون. اس�
 /** تسجيل للاستماع بعد القراءة، على الجهاز فقط */
 function keep(s: MediaStream) {
   let mr: MediaRecorder | null = null; const ch: Blob[] = []
-  try { mr = new MediaRecorder(s); mr.ondataavailable = (e) => { if (e.data.size) ch.push(e.data) }; mr.start(500) } catch { mr = null }
+  try { const m = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/aac'].find((x) => MediaRecorder.isTypeSupported?.(x)); mr = new MediaRecorder(s, m ? { mimeType: m, audioBitsPerSecond: 32000 } : undefined); mr.ondataavailable = (e) => { if (e.data.size) ch.push(e.data) }; mr.start(500) } catch { mr = null }
   return () => new Promise<string | null>((ok) => { const end = () => { s.getTracks().forEach((t) => t.stop()); ok(ch.length ? URL.createObjectURL(new Blob(ch, { type: mr?.mimeType })) : null) }; if (!mr || mr.state === 'inactive') return end(); mr.onstop = end; mr.stop() })
 }
 export async function deviceEar({ en, onHeard, onFail }: Opt): Promise<Ear> {

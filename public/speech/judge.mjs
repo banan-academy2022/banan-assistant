@@ -3,7 +3,7 @@
 // قيست على ٢٢٥ قراءة مصنّعة: كلمة مختلفة فعلًا تُحسب من ٧، وفرق حرف واحد يبقى «غير مؤكد» غالبًا لأنه كثيرًا ما يكون خطأ السماع لا القراءة
 export const HARD = 7, NEAR = 20, SOFT = 3
 const MARKS = /[\u0610-\u061A\u064B-\u0652\u0670\u0640]/g, V = ['أإآاٱ', 'ةهت', 'ىيا', 'ؤوئء', 'ئيء']
-export const clean = (w) => w.normalize('NFC').replace(MARKS, '').replace(/[^\p{L}\p{N}]/gu, '')
+export const clean = (w) => w.normalize('NFC').toLowerCase().replace(MARKS, '').replace(/[^\p{L}\p{N}]/gu, '')
 export const norm = (w) => clean(w).replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي')
 const same = (a, b) => a === b || V.some((v) => v.includes(a) && v.includes(b))
 export function vocab(txt) { const t = txt.split('\n').filter(Boolean).map((l) => l.slice(0, l.lastIndexOf(' '))); return { t, blank: t.length === 1025 ? 1024 : t.length - 1, memo: new Map() } }

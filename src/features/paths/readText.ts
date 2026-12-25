@@ -1,0 +1,63 @@
+/** نص القراءة: كلماته بأرقامها، وصوته النموذجي (ملفات public/read)، ونتيجة السبيد تيست. */
+import { isErr, norm } from './readAlign'
+import type { Out } from './readAlign'
+export interface Tok { i: number; line: number; /** رقمها في سطرها */ at: number; w: string; /** ما ينتظره المحرّك منها. فارغة: علامة أو رقم آية، لا يُحكم عليها */ say: string[] }
+/** نتيجة القراءة كما تصل إلى المعلمة. الأرقام أرقام الكلمات في النص */
+export interface Read { reach: number; bad: { i: number; st: 'sub' | 'miss'; h?: string }[]; maybe: number[]; why: 'errs' | 'time' | 'done' | 'user'; tries: number; secs: number; mark?: number | null }
+export function tokens(text: string): Tok[] {
+  const out: Tok[] = []
+  text.split('\n').forEach((l, line) => {
+    const W = l.split(/\s+/).filter(Boolean); let ref = false
+    W.forEach((w, at) => {
+      // مرجع الآية بين قوسين وفيه رقم: (السجدة: ١٦)
+      if (w[0] === '(') { const e = W.slice(at, at + 4).findIndex((x) => x.includes(')')); ref = e >= 0 && /\p{N}/u.test(W.slice(at, at + e + 1).join('')) }
+      out.push({ i: out.length, line, at, w, say: ref ? [] : w.includes('ﷺ') ? ['صلى', 'الله', 'عليه', 'وسلم'] : norm(w) ? [w] : [] })
+      if (w.includes(')')) ref = false
+    })
+  })
+  return out
+}
+export const refOf = (T: Tok[]) => T.flatMap((t) => t.say)
+/** حكم المحرّك على كلماته ← حكم على كلمات النص */
+export function spread(T: Tok[], out: Out[], reach: number): { out: Out[]; reach: number } {
+  const r: Out[] = []; let k = 0, end = 0
+  for (const t of T) { const n = t.say.length, l = out.slice(k, k + n); k += n
+    if (n && k <= reach) end = t.i + 1
+    r.push(!n ? { st: 'ok' } : n > 1 ? { st: l.some((x) => x?.st === 'ok') ? 'ok' : l.some((x) => !x || x.st === 'wait') ? 'wait' : 'maybe' } : l[0] ?? { st: 'wait' }) }
+  if (k <= reach) end = T.length
+  return { out: r, reach: end }
+}
+/** العلامة المقترحة من ١٠، من كلمات النص كلها */
+export const markOf = (T: Tok[], reach: number, bad: number) => { const n = T.filter((t) => t.say.length).length, r = T.filter((t) => t.say.length && t.i < reach).length; return n ? Math.max(0, Math.round(((r - bad) / n) * 20) / 2) : 0 }
+export const result = (o: Out[], reach: number, x: Pick<Read, 'why' | 'tries' | 'secs'>): Read => ({ reach, bad: o.flatMap((y, i) => (i < reach && isErr(y.st) ? [{ i, st: y.st === 'miss' ? 'miss' as const : 'sub' as const, ...(y.heard ? { h: y.heard } : {}) }] : [])), maybe: o.flatMap((y, i) => (i < reach && y.st === 'maybe' ? [i] : [])), ...x })
+
+/* ===== الصوت النموذجي ===== */
+const HOME = 'https://students.banan-academy.com/read/', base = () => (/^(students\.|localhost)/.test(location.hostname) ? new URL('read/', location.href).href : HOME)
+export interface Voice { f: string; t: ([number, number] | null)[]; w: ([number, number] | null)[] }
+const key = (t: string) => { let h = 5381; for (const c of t.replace(/\s+/g, ' ').trim()) h = (Math.imul(h, 33) + c.codePointAt(0)!) >>> 0; return h.toString(16) }
+let idx: Promise<Record<string, Voice>> | null = null
+const files = new Map<string, Promise<string>>()
+const file = (f: string) => { let p = files.get(f); if (!p) { p = fetch(base() + f).then((r) => { if (!r.ok) throw new Error(f); return r.blob() }).then((b) => URL.createObjectURL(b)); p.catch(() => files.delete(f)); files.set(f, p) } return p }
+export interface Voices { lines: Voice[]; src: string[]; words: string }
+/** أصوات أسطر النص كلها، أو null إن لم يُجهَّز لها صوت */
+export async function voices(text: string, en: boolean): Promise<Voices | null> {
+  try { const I = await (idx ??= fetch(base() + 'index.json').then((r) => { if (!r.ok) throw new Error('index'); return r.json() })), lines = text.split('\n').map((l) => I[key(l)]); if (lines.some((x) => !x)) return null
+    const [words, ...src] = await Promise.all([file(en ? 'w-en.mp3' : 'w-ar.mp3'), ...lines.map((x) => file(`${x.f}.mp3`))]); return { lines, src, words }
+  } catch { idx = null; return null }
+}
+/** عنصر صوت واحد يُفتح بضغطة الطالب، فلا يمنعه الآيباد بعد ذلك */
+export function player() {
+  const a = new Audio(); let raf = 0, me = 0
+  const stop = () => { me++; cancelAnimationFrame(raf); a.onended = null; a.pause() }
+  const from = (src: string, t: number, rate: number) => { const go = () => { a.currentTime = t; a.playbackRate = rate }; if (a.src !== src) { a.src = src; a.onloadedmetadata = go; a.load() } else go(); a.playbackRate = rate; return a.play() }
+  return { stop,
+    /** قطعة من ملف: كلمة واحدة */
+    clip(src: string, [s, e]: [number, number], rate = 1) { stop(); const k = me; from(src, s, rate).catch(() => {}); const w = () => { if (k !== me) return; if (a.currentTime > e + 0.12 && a.currentTime < e + 3) return stop(); raf = requestAnimationFrame(w) }; raf = requestAnimationFrame(w) },
+    /** النص كله سطرًا بعد سطر، ويخبر بالكلمة الحالية، و−١ عند الانتهاء */
+    all(v: Voices, rate: number, at: (line: number, word: number) => void) { stop(); const k = me
+      const line = (n: number) => { if (k !== me) return; if (n >= v.lines.length) { stop(); at(-1, -1); return }
+        const t = v.lines[n].t; let last = -2; a.onended = () => line(n + 1); from(v.src[n], 0, rate).catch(() => { if (k === me) { stop(); at(-1, -1) } })
+        const w = () => { if (k !== me) return; let c = -1; if (a.src === v.src[n]) for (let i = 0; i < t.length; i++) if (t[i] && t[i]![0] <= a.currentTime + 0.05) c = i; if (c !== last) { last = c; at(n, c) } raf = requestAnimationFrame(w) }; cancelAnimationFrame(raf); raf = requestAnimationFrame(w) }
+      line(0) },
+  }
+}
