@@ -4,7 +4,7 @@ import { hush, sentences, speak, whenVoice } from '../features/paths/speech'
 import { SND, sb } from './core'
 import { pilotLog } from './Paths'
 import { skillsCall, theme } from './Skills'
-import { ReadJob } from './Read'
+import { ReadJob } from '../features/paths/SpeedRead'
 import type { Read } from '../features/paths/readText'
 import './paths.css'
 
@@ -58,7 +58,7 @@ export function Job({ id, onExit }: { id: string; onExit: () => void }) {
   if (done || d.sent) return <div className={cls}><main className="pa-play pa-res"><h1>{d.k === 'book' ? 'أحسنت، سُجّل أنك أنجزته' : 'وصل تسجيلك إلى معلمتك'}</h1><p className="sk-name">{d.skill}</p><p>{d.k === 'book' ? 'اعرض دفترك على مشرفك.' : 'ستستمع إليه معلمتك.'}</p><div className="pa-row"><button type="button" className="pa-btn" onClick={onExit}>إلى واجباتي</button></div></main></div>
   const back = d.back && <p className="pa-note"><b>{d.back.by === 'sup' ? 'أعادها إليك مشرفك.' : 'أعادتها إليك معلمتك.'}</b> {d.back.note ? `ملاحظتها: ${d.back.note}` : d.back.by === 'sup' ? 'أكمل ما نقص في دفترك.' : 'حاول مرة أخرى.'}</p>
   // نص للقراءة: يتدرّب عليه ثم السبيد تيست. والتسجيل العادي لما ليس له نص، أو لجهاز لا يعمل عليه المحرّك
-  if (d.k === 'rec' && d.text && !plain) return <div className={cls}>{top}<main className="pa-play"><ReadJob text={d.text} en={d.en} title={d.skill} note={back} onPlain={() => setPlain(true)} onSend={async (b, secs, r) => { await upload(b, secs, r); SND.win(); setDone(true); window.scrollTo(0, 0) }} /></main></div>
+  if (d.k === 'rec' && d.text && !plain) return <div className={cls}>{top}<main className="pa-play"><ReadJob text={d.text} en={d.en} title={d.skill} note={back} log={pilotLog} onWin={SND.win} onPlain={() => setPlain(true)} onSend={async (b, secs, r) => { if (!b) return; await upload(b, secs, r); SND.win(); setDone(true); window.scrollTo(0, 0) }} /></main></div>
   const lines = d.text?.split('\n').map((x) => <p key={x}>{x}</p>), text = d.text && (d.hide ? <details className="pa-read"><summary>اضغط هنا ليقرأ لك زميلك</summary>{lines}</details> : <article className="pa-read" dir={d.en ? 'ltr' : 'rtl'} lang={d.en ? 'en' : 'ar'}>{lines}</article>)
   return (
     <div className={cls}>{top}<main className="pa-play">

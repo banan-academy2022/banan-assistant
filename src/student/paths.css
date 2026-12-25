@@ -60,3 +60,4 @@
 .rd .ln-w{display:inline-block;padding:0 3px;line-height:1.7}.rd p{line-height:2.15}.rd .ln-w.now{background:#dbe8db;box-shadow:0 0 0 2px #6c906c}.rd .ln-w.ok{background:#e1ede1;color:#2f5232}.rd .ln-w.bad{background:#f7dfb0;color:#5b3d05}.rd .ln-w.sel{box-shadow:0 0 0 2px #6c906c}
 .rd-top{position:sticky;top:8px;z-index:4;display:flex;justify-content:space-between;gap:12px;background:#fff;color:#2b2938;border-radius:18px;padding:13px 18px;font-size:18px;font-weight:700;box-shadow:0 12px 28px -14px #000a}
 .rd-dl{margin:0;background:#fff;color:#2b2938;border-radius:20px;padding:14px 18px;display:grid;gap:2px;font-size:17px;text-align:center}.ln-card small{font-size:17px}
+.sp-more-btn{width:100%;min-height:54px;border:0;border-radius:16px;background:#dfe8df;color:#2b2938;font:inherit;font-size:17px;font-weight:700;cursor:pointer;margin-bottom:10px}

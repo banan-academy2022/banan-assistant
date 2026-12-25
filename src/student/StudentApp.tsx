@@ -10,6 +10,8 @@ import logoMark from '../assets/logo-mark.webp'
 import { DEVICE, N, SND, api, emailOf, sb, setDevice } from './core'
 import { Lit } from './Lit'
 import { MentalMath } from './Mental'
+import { Reading, readList, readName } from './Reading'
+import type { RLang } from './Reading'
 import { Writing } from './Writing'
 import { stageOf } from '../features/mental/stages'
 import { LSEC_INFO } from '../features/lit/levels'
@@ -94,6 +96,7 @@ function Home() {
   const [pathU, setPathU] = useState<{ unit: number; station?: number; level?: string; then?: string } | null>(null)
   const [ready, setReady] = useState(false), [hello, setHello] = useState(!hasSeen('welcome'))
   const [skills, setSkills] = useState<SkillList | null>(null), [skill, setSkill] = useState<string | null>(null), [skJob, setSkJob] = useState<'book' | 'rec'>('book'), [skQuiz, setSkQuiz] = useState<{ id: number; part: string; title: string } | null>(null)
+  const [reads, setReads] = useState<RLang[]>([]), [rdg, setRdg] = useState<RLang | null>(null), loadReads = useCallback(() => { readList().then(setReads).catch(() => {}) }, [])
   const loadPaths = useCallback(() => { pathsCall<PList>({ action: 'list' }).then(async (x) => { setPilot(!!x.pilot); if (x.pilot) await skillsList().then(setSkills).catch(() => {}); setPaths(x) }).catch(() => {}).finally(() => setReady(true)) }, [])
   const [hw, setHw] = useState<{ on: boolean; list: Hw[] } | null>(null)
   const loadHw = useCallback(() => { api<{ on: boolean; list: Hw[] }>({ action: 'homework' }).then(setHw).catch(() => {}) }, [])
@@ -119,13 +122,15 @@ function Home() {
     loadHw()
     loadExtras()
     loadPaths()
+    loadReads()
     const t = setInterval(() => { if (!document.hidden) load() }, 12000) // تظهر أنشطة الحصة الجديدة تلقائيًا
     return () => clearInterval(t)
-  }, [load, loadExtras, loadPaths, loadHw])
+  }, [load, loadExtras, loadPaths, loadHw, loadReads])
   const pathKind = (l: string | null | undefined, unit: number | null): GKind => l === 'aloud' ? (paths.units.find((x) => x.id === unit)?.lang === 'en' ? 'aloudEn' : 'aloud') : l === 'learn' || l === 'quiz' ? l : 'round'
   const demo = !!paths.pilot // صفحة «المطلوب الآن» والدليل: للصف التجريبي أولًا
   const act = (kind: GKind, exit: () => void, el: JSX.Element) => demo ? <Act kind={kind} onExit={exit}>{el}</Act> : el
   const shut = { rec: () => { setRecOpen(null); loadExtras() }, mm: () => { setMm(false); loadPaths() }, sp: () => { setSp(false); loadPaths() }, wr: () => { setWr(false); loadPaths() }, talk: () => { setTalk(0); loadPaths() }, lit: () => { setLit(false); loadPaths() }, path: () => { setPathU(null); loadPaths() }, skill: () => { setSkill(null); setSkQuiz(null); loadPaths() }, open: () => { setOpen(null); load() } }
+  if (rdg) return act('reading', () => { setRdg(null); loadReads() }, <Reading l={rdg} onExit={() => { setRdg(null); loadReads() }} />)
   if (recOpen) return act('rec', shut.rec, <Recorder t={recOpen} onExit={shut.rec} />)
   if (mm) return act('mental', shut.mm, <MentalMath daily={typeof mm === 'string'} start={typeof mm === 'string' && mm !== 'day' ? Number(mm) : undefined} onExit={shut.mm} />)
   if (sp) return act('spelling', shut.sp, <Spelling onExit={shut.sp} />)
@@ -178,9 +183,13 @@ function Home() {
         : { id: `t${t.id}`, subj: t.kind === 'path' ? paths.units.find((x) => x.id === t.unit)?.subject ?? '' : t.kind === 'mental' ? 'الرياضيات' : t.kind === 'talk' ? 'اللغة الإنجليزية' : 'اللغة العربية', title: pilotName(t, paths, !!t.then), kind: t.kind === 'path' ? (t.then ? 'lesson' : pathKind(t.level, t.unit)) : t.kind, note: t.late ? 'باقٍ من يوم سابق' : undefined,
           run: () => { if (t.kind === 'mental') setMm(t.step || 'day'); else if (t.kind === 'lit') setLit(t.step || true); else if (t.kind === 'write') setWr(t.step || true); else if (t.kind === 'talk') setTalk(Number(t.step)); else if (t.kind === 'spelling') setSp(true); else setPathU({ unit: t.unit!, station: t.station!, level: t.level!, then: t.then }) } }),
     ]
+    // برنامج القراءة: درس واحد في اليوم مهمة، وما زاد عليه باختياره
+    const rdTodo = reads.filter((l) => l.place || (l.next && !l.today)).map((l): Todo => ({ id: `rd${l.lang}`, subj: l.lang === 'en' ? 'اللغة الإنجليزية' : 'اللغة العربية', title: l.place ? `${readName(l)}: من أين نبدأ؟` : `${readName(l)}: ${l.steps.find((x) => x.id === l.next)?.title ?? ''}`, kind: 'reading', note: l.steps.find((x) => x.id === l.next)?.back != null ? 'أعادته إليك معلمتك' : undefined, run: () => setRdg(l) }))
+    list0.push(...rdTodo)
     const list = [...list0.filter((t) => examIds.has(t.id)), ...list0.filter((t) => !examIds.has(t.id))]
     const fin: Done[] = [
       ...(skills?.lessons ?? []).flatMap((l): Done[] => [...(!nextGoal(l) && l.goals.some((g) => g.today) ? [{ id: `g${l.id}`, title: l.goals.every((g) => g.job) ? `أعمال الدرس: ${l.title}` : `ورقة عمل: ${l.title}` }] : []), ...(l.quiz === 'today' ? [{ id: `gq${l.id}`, title: `كويز: ${l.title}` }] : [])]),
+      ...reads.filter((l) => l.today > 0).map((l): Done => ({ id: `rd${l.lang}`, title: readName(l) })),
       ...P.done.filter((t) => t.kind !== 'path' || (!P.tasks.some((x) => x.station === t.station) && !(t.level === 'learn' && P.done.some((x) => x.station === t.station && x.level !== 'learn')))).map((t) => ({ id: `t${t.id}`, title: pilotName(t, paths, t.kind === 'path' && P.done.some((x) => x.station === t.station && x.level === 'learn')), undo: t.kind === 'homework' ? () => pathsCall({ action: 'pilot_tick', id: t.id, off: true }).then(loadPaths) : undefined })),
       ...(hw?.on ? hw.list.filter((h) => h.done && (!h.doneOn || h.doneOn === today)).map((h) => ({ id: `h${h.id}`, title: `${h.subject}: ${h.title}`, undo: () => pathsCall({ action: 'pilot_tick', hw: true, id: h.id, off: true }).then(loadHw) })) : []),
     ]
@@ -188,7 +197,7 @@ function Home() {
       live={live.map((i) => <button key={i.id} type="button" className="sp-live" onClick={() => go(i)}><span className="sp-pulse" /><b>{i.title}</b><small>الآن في الحصة، اضغط لتبدأ</small></button>)}
       feel={P.ask.slice(0, 1).map((t) => <PilotAsk key={t.id} t={t} name={pilotName(t, paths)} onDone={loadPaths} />)}
       prog={P.prog && <Progress week={P.prog.week} skills={[...P.prog.skills.map((s) => ({ name: { mental: 'الحساب الذهني', write: 'التعبير المتدرّج', talk: 'محادثة الإنجليزية' }[s.k] ?? '', what: { mental: 'درجة', write: 'محطات', talk: 'أيام' }[s.k] ?? '', done: s.done, total: s.total })), ...(skills?.progs ?? []).map((p) => ({ name: `مهارات ${p.subj}`, what: 'مهارة', done: p.done, total: p.total })), ...paths.units.filter((u) => !skills?.progs.some((p) => p.subj === u.subject)).map((u) => ({ name: `دروس ${u.subject}`, what: 'دروس', done: u.stations.filter((x) => x.quiz === 'done').length, total: u.stations.length }))]} />}
-      extra={<><NotesList list={notes} />{(paths.units.length > 0 || badges.some((b) => b.on)) && <details className="sp-more"><summary>أريد أن أتدرّب أكثر</summary><Tracks paths={paths} has={has} open={(k, v) => { SND.tap(); if (k === 'path') setPathU({ unit: v! }); else if (k === 'mental') setMm(true); else if (k === 'spelling') setSp(true); else if (k === 'write') setWr(true); else setLit(true) }} /><Badges list={badges} /></details>}</>} />
+      extra={<><NotesList list={notes} />{reads.filter((l) => l.today > 0 && l.next).map((l) => <button key={l.lang} type="button" className="sp-more-btn" onClick={() => { SND.tap(); setRdg(l) }}>{readName(l)}: أريد درسًا آخر</button>)}{(paths.units.length > 0 || badges.some((b) => b.on)) && <details className="sp-more"><summary>أريد أن أتدرّب أكثر</summary><Tracks paths={paths} has={has} open={(k, v) => { SND.tap(); if (k === 'path') setPathU({ unit: v! }); else if (k === 'mental') setMm(true); else if (k === 'spelling') setSp(true); else if (k === 'write') setWr(true); else setLit(true) }} /><Badges list={badges} /></details>}</>} />
   }
   return (
     <div className="sp-app">
@@ -232,6 +241,7 @@ function Home() {
                 </button>
               ))}
             </section>
+            {reads.length > 0 && <section><h2>القراءة</h2>{reads.map((l) => <button key={l.lang} type="button" className="sp-task" disabled={!l.place && !l.next} onClick={() => { SND.tap(); setRdg(l) }}><span className="sp-ic">📖</span><span className="sp-tx"><b>{readName(l)}</b><small>{l.place ? 'نقرأ قليلًا لنعرف من أين نبدأ' : l.next ? l.steps.find((x) => x.id === l.next)?.title : l.soon ? 'الدرس التالي قيد التجهيز' : 'أحسنت، انتهت قراءة اليوم'}</small></span><span className="sp-go">{l.place || l.next ? 'ابدأ' : '✓'}</span></button>)}</section>}
             {hw?.on && (
               <section>
                 <h2>📒 واجباتي الورقية</h2>

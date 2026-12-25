@@ -34,14 +34,14 @@ export function loadOwn(progress: (p: number) => void, en = false): Promise<void
 }
 /** إلى ١٦ ك.هرتز بمرشّح يمنع تشويش الترددات العالية */
 function down(x: Float32Array, rate: number) { if (rate === 16000) return x; const s = rate / 16000, n = Math.floor(x.length / s), y = new Float32Array(n), H = Math.ceil(8 * s); for (let i = 0; i < n; i++) { const c = i * s; let a = 0, w = 0; for (let k = Math.max(0, Math.ceil(c - H)); k <= Math.min(x.length - 1, c + H); k++) { const d = (k - c) / s, v = d === 0 ? 1 : (Math.sin(Math.PI * d) / (Math.PI * d)) * (0.5 + 0.5 * Math.cos((Math.PI * d) / 8)); a += x[k] * v; w += v } y[i] = a / w } return y }
-export async function ownEar({ ref, en, onOut, onFail }: { ref: string[]; en?: boolean; onOut: (o: Out[], reach: number) => void; onFail: (m: string) => void }): Promise<Ear & { final: () => { out: Out[]; reach: number } | null }> {
+export async function ownEar({ ref, en, lone, onOut, onFail }: { ref: string[]; en?: boolean; /** كلمات مفردة لا نص */ lone?: boolean; onOut: (o: Out[], reach: number) => void; onFail: (m: string) => void }): Promise<Ear & { final: () => { out: Out[]; reach: number } | null }> {
   await loadOwn(() => {}, en)
   let st: MediaStream; try { st = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: true } }) } catch { throw new Error(MIC) }
   const save = keep(st), ac = new AudioContext(); await ac.resume().catch(() => {})
   const src = ac.createMediaStreamSource(st), node = ac.createScriptProcessor(4096, 1, 1), mute = ac.createGain(); mute.gain.value = 0
   let end: { out: Out[]; reach: number } | null = null, done = () => {}
   say = (d) => { if (d.t === 'live') onOut(d.out, d.reach); else if (d.t === 'final') { end = d; done() } else if (d.t === 'error') onFail('توقف المحرّك. حاول مرة أخرى.') }
-  W!.postMessage({ t: 'start', ref })
+  W!.postMessage({ t: 'start', ref, lone: !!lone && !!en })
   node.onaudioprocess = (e) => { const p = down(e.inputBuffer.getChannelData(0), ac.sampleRate); W?.postMessage({ t: 'pcm', pcm: p === e.inputBuffer.getChannelData(0) ? p.slice() : p }) }
   src.connect(node); node.connect(mute); mute.connect(ac.destination)
   return { final: () => end, stop: async () => { await new Promise((r) => setTimeout(r, 250)); node.onaudioprocess = null; src.disconnect(); node.disconnect(); const u = await save(); ac.close().catch(() => {}); await new Promise<void>((ok) => { done = ok; setTimeout(ok, 12000); W?.postMessage({ t: 'stop' }) }); return u } }

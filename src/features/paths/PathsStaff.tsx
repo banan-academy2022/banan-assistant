@@ -13,6 +13,7 @@ import { GOAL_ONLY, ErrorRow, loadErrors, PilotBoard, ReadyPlan, TeacherInbox } 
 import type { ErrRow } from './Pilot'
 import { LoadPlan } from './LoadPlan'
 import { TeachProgress } from './TeachProgress'
+import { ReadPlan } from './ReadPlan'
 import { bare, speak } from './speech'
 import type { Gloss } from './speech'
 import './paths-staff.css'
@@ -37,17 +38,17 @@ async function q<T>(p: PromiseLike<{ data: T | null; error: { message: string } 
 const sb = () => supabase!
 
 /** مسارات بنان: لوحة التجربة (للإدارة)، والخطة (تسلسل الدروس)، وما يحتاج إلى شرح، ثم المحطات. */
-type PTab = 'board' | 'load' | 'inbox' | 'plan' | 'stations' | 'taught'
+type PTab = 'board' | 'load' | 'inbox' | 'plan' | 'stations' | 'taught' | 'read'
 /** only: «plan» بلا إعدادات التجربة والوقت (لكل منها مكانه)، أو شاشة واحدة منها. وبدونه كل التبويبات. */
 export function PathsStaff({ only }: { only?: 'plan' | 'board' | 'load' }) {
   const { user } = useAuth()
   const manager = user?.role === 'admin' || user?.role === 'assistant'
-  const [t, setT] = useState<PTab | null>(() => (location.hash.match(/^#paths-(inbox|plan|stations|taught)$/)?.[1] as PTab) ?? null), v = t ?? (only === 'load' ? 'load' : manager && only !== 'plan' ? 'board' : 'plan')
+  const [t, setT] = useState<PTab | null>(() => (location.hash.match(/^#paths-(inbox|plan|stations|taught|read)$/)?.[1] as PTab) ?? null), v = t ?? (only === 'load' ? 'load' : manager && only !== 'plan' ? 'board' : 'plan')
   const extra = manager && !only
   return (
     <>
-      {(only === undefined || only === 'plan') && <Tabs tabs={[...(extra ? [{ id: 'board' as const, label: 'لوحة التجربة' }] : []), { id: 'plan' as const, label: 'الخطة' }, ...(manager ? [{ id: 'taught' as const, label: 'تقدّم الشرح' }] : []), { id: 'inbox' as const, label: 'يحتاجون إلى شرح' }, { id: 'stations' as const, label: 'المحطات والمواد' }, ...(extra ? [{ id: 'load' as const, label: 'وقت الواجبات' }] : [])]} value={v} onChange={setT} />}
-      <div style={{ marginTop: 14 }}>{v === 'board' ? <PilotBoard onAloud={() => setT('stations')} /> : v === 'taught' && manager ? <TeachProgress /> : v === 'load' ? <LoadHome /> : v === 'inbox' ? <TeacherInbox onAloud={() => setT('stations')} /> : v === 'plan' ? <ReadyPlan manager={manager} onExam={() => setT('stations')} /> : <StationsView />}</div>
+      {(only === undefined || only === 'plan') && <Tabs tabs={[...(extra ? [{ id: 'board' as const, label: 'لوحة التجربة' }] : []), { id: 'plan' as const, label: 'الخطة' }, ...(manager ? [{ id: 'taught' as const, label: 'تقدّم الشرح' }] : []), { id: 'read' as const, label: 'برنامج القراءة' }, { id: 'inbox' as const, label: 'يحتاجون إلى شرح' }, { id: 'stations' as const, label: 'المحطات والمواد' }, ...(extra ? [{ id: 'load' as const, label: 'وقت الواجبات' }] : [])]} value={v} onChange={setT} />}
+      <div style={{ marginTop: 14 }}>{v === 'board' ? <PilotBoard onAloud={() => setT('stations')} /> : v === 'taught' && manager ? <TeachProgress /> : v === 'read' ? <ReadPlan /> : v === 'load' ? <LoadHome /> : v === 'inbox' ? <TeacherInbox onAloud={() => setT('stations')} /> : v === 'plan' ? <ReadyPlan manager={manager} onExam={() => setT('stations')} /> : <StationsView />}</div>
     </>
   )
 }

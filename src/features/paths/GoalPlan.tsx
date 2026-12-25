@@ -100,9 +100,9 @@ function Inbox({ jobs, busy, cls, unit, act }: { jobs: J[]; busy: boolean; cls: 
       {redo === k && <form onSubmit={(e) => { e.preventDefault(); act({ action: 't_redo', job: j.id, student: w.student, note }, 'عاد إلى الطالب').then((ok) => ok && setRedo(null)) }}><input className="input" value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} aria-label="ملاحظة للطالب" placeholder="ماذا يصحّح؟ (اختياري)" /><button className="btn btn-primary btn-sm" disabled={busy}>أعيديه إليه</button></form>}</div> })}
     {j.k === 'book' && j.wait.length > 1 && <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={() => act({ action: 't_all', job: j.id }, 'سُجّلت كلها')}>رأيت الدفاتر كلها، تمام</button>}</details>)}{toast.node}</section>
 }
-interface Rec { url: string; read: Read | null; text: string | null; en: boolean }
+export interface Rec { url: string; read: Read | null; text: string | null; en: boolean }
 /** حكم المحرّك أمام المعلمة وهي تسمع: تضغط الكلمة لتغيّر حكمها، ثم تعتمد العلامة */
-function ReadCheck({ r, text, en, busy, onOk }: { r: Read; text: string; en: boolean; busy: boolean; onOk: (bad: number[], mark: number) => void }) {
+export function ReadCheck({ r, text, en, busy, onOk }: { r: Read; text: string; en: boolean; busy: boolean; onOk: (bad: number[], mark: number) => void }) {
   const T = tokens(text), [bad, setBad] = useState(() => r.bad.map((x) => x.i)), [seen, setSeen] = useState<number[]>([]), [own, setOwn] = useState<number | null>(null)
   const mark = own ?? markOf(T, r.reach, bad.length), flip = (i: number) => { setOwn(null); setSeen((s) => [...s, i]); setBad((b) => (b.includes(i) ? b.filter((x) => x !== i) : [...b, i])) }
   return <div className="rt">

@@ -45,13 +45,13 @@ async function probs(pcm) {
 }
 /* القراءة الجارية. ما ثبت الحكم عليه لا يُعاد، فلا يطول العمل مع طول النص */
 let R = null
-const start = (ref) => { R = { ref, fixed: [], buf: new Float32Array(0), at: 0, skip: 0, seen: 0, end: false, busy: false, ms: 0, good: new Set(), bad: new Map() } }
+const start = (ref, lone) => { R = { ref, lone, fixed: [], buf: new Float32Array(0), at: 0, skip: 0, seen: 0, end: false, busy: false, ms: 0, good: new Set(), bad: new Map() } }
 function push(pcm) { if (!R || R.end) return; const b = new Float32Array(R.buf.length + pcm.length); b.set(R.buf); b.set(pcm, R.buf.length); R.buf = b; R.seen += pcm.length; tick() }
 async function tick() {
   const r = R; if (!r || r.busy || !S || (!r.end && r.seen < Math.max(12800, r.ms * 16 * 0.6)) || r.buf.length < 8000) { if (r?.end && !r.busy && !r.sent) finish(r); return }
   r.busy = true; r.seen = 0; const t0 = performance.now(), pcm = r.buf.slice(), last = r.end
   try {
-    const { L, T, K } = await probs(pcm), k0 = r.fixed.length, part = r.ref.slice(k0, k0 + Math.ceil(T / 2) + 8), j = judge(L, T, K, part, vc, true, r.skip)
+    const { L, T, K } = await probs(pcm), k0 = r.fixed.length, part = r.ref.slice(k0, k0 + Math.ceil(T / 2) + 8), j = judge(L, T, K, part, vc, true, r.skip, r.lone)
     // آخر ثانية قد تكون نصف كلمة: لا يُحكم عليها بخطأ قبل أن تكتمل
     const out = j.out.map((o) => (!last && (o.st === 'sub' || o.st === 'miss' || o.st === 'maybe') && o.t > T - 12 * X ? { st: 'wait' } : o))
     if (R !== r) return
@@ -73,6 +73,6 @@ let ready
 onmessage = async ({ data: d }) => {
   try {
     if (d.t === 'load') { ready ??= load(d.lang === 'en' ? 'en' : 'ar'); await ready; postMessage({ t: 'ready' }) }
-    else if (d.t === 'start') start(d.ref.map((w) => clean(w) || w)); else if (d.t === 'pcm') push(d.pcm); else if (d.t === 'stop' && R) { R.end = true; tick() }
+    else if (d.t === 'start') start(d.ref.map((w) => clean(w) || w), !!d.lone); else if (d.t === 'pcm') push(d.pcm); else if (d.t === 'stop' && R) { R.end = true; tick() }
   } catch (e) { if (d.t === 'load') ready = undefined; postMessage({ t: 'error', on: d.t, m: String(e?.message ?? e) }) }
 }
