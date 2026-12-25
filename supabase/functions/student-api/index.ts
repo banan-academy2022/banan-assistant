@@ -77,7 +77,7 @@ Deno.serve(async (req) => {
       const { data: hw } = await db.from('homework').select('id, title, details, kind, minutes, due_date, assigned_date, attachment_path, attachment_name, attachment_type, attachments, subjects(name)')
         .in('class_id', classIds).eq('status', 'active').gte('due_date', today).lte('assigned_date', today).order('due_date').limit(40)
       // واجب دفتر قالت المعلمة إنه لم يكتمل: يعود إلى قائمته حتى يكمله (آخر أسبوع)
-      const { data: ck } = pilot ? await db.from('homework_checks').select('homework_id, checked_at').eq('student_id', sid).in('status', ['not_done', 'partial']).gte('checked_at', new Date(Date.now() - 7 * 86400_000).toISOString()) : { data: [] }
+      const { data: ck } = pilot ? await db.from('homework_checks').select('homework_id, checked_at').eq('student_id', sid).in('status', ['not_done', 'redo']).gte('checked_at', new Date(Date.now() - 7 * 86400_000).toISOString()) : { data: [] }
       const miss = (ck ?? []).map((x) => x.homework_id).filter((i) => !hw?.some((h) => h.id === i))
       const { data: back0 } = miss.length ? await db.from('homework').select('id, title, details, kind, minutes, due_date, assigned_date, attachment_path, attachment_name, attachment_type, attachments, subjects(name)').in('id', miss).eq('status', 'active') : { data: [] }
       const every = [...(hw ?? []), ...(back0 ?? [])]

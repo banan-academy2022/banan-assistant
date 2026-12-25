@@ -10,18 +10,18 @@ import { Lab, hasLab, labName } from './Lab'
 import { NoteView } from './Note'
 import type { Note } from './Note'
 
-interface G { id: string; t: string; x: string; star: boolean; at: string | null; started: number; done: number; stuck: { student: number; name: string; ideas: string[] }[] }
-interface S { id: number; title: string; quizOpen: boolean; quizDone: number; quiz: { student: string; back: string[] }[]; goals: G[] }
-interface L { on: boolean; students: number; stations: S[] }
+export interface G { id: string; t: string; x: string; star: boolean; at: string | null; started: number; done: number; stuck: { student: number; name: string; ideas: string[] }[] }
+export interface S { id: number; title: string; quizOpen: boolean; quizDone: number; quiz: { student: string; back: string[] }[]; goals: G[] }
+export interface L { on: boolean; students: number; stations: S[] }
 /** عمل على الدفتر أو تسجيل صوتي ضمن أهداف الدرس */
 interface J { id: string; s: number; k: 'book' | 'rec'; t: string; x: string; ask: boolean; note: string | null; at: string | null; sent: number; back: number; /** دفاتر تنتظر تأكيد المشرف */ sup: number; wait: { student: number; name: string; secs: number; again: boolean }[] }
-interface Pv { goal: string; body: string; ex: string[]; ideas: { n: string; qs: { q: PItem; sol: unknown; e: string; why: [string, string][] }[] }[] }
+export interface Pv { goal: string; body: string; ex: string[]; ideas: { n: string; qs: { q: PItem; sol: unknown; e: string; why: [string, string][] }[] }[] }
 /** الوحدات التي لها أهداف جاهزة */
 export const GOAL_UNITS = [1, 2, 3, 4]
 /** أول درس في كل دالة من دوال الوحدة */
-const PARTS: Record<number, string[]> = { 1: ['1', '4'], 2: ['7', '9'], 3: ['11', '13'], 4: ['15', '16', '17', '18'] }
+export const PARTS: Record<number, string[]> = { 1: ['1', '4'], 2: ['7', '9'], 3: ['11', '13'], 4: ['15', '16', '17', '18'] }
 /** لكل درسين أو ثلاثة دالة (رقم الهدف يبدأ برقم الدرس)، كما في صفحة الطالب */
-const fn = (goal: string) => { if (goal[0] === 'd') return 'skills-tasks'; const n = parseInt(goal); return n <= 3 ? 'skills' : n <= 6 ? 'skills-b' : n <= 8 ? 'skills-c' : n <= 10 ? 'skills-d' : n <= 12 ? 'skills-e' : n <= 14 ? 'skills-f' : n === 15 ? 'skills-g' : n === 16 ? 'skills-h' : n === 17 ? 'skills-i' : 'skills-j' }
+export const fn = (goal: string) => { if (goal[0] === 'd') return 'skills-tasks'; const n = parseInt(goal); return n <= 3 ? 'skills' : n <= 6 ? 'skills-b' : n <= 8 ? 'skills-c' : n <= 10 ? 'skills-d' : n <= 12 ? 'skills-e' : n <= 14 ? 'skills-f' : n === 15 ? 'skills-g' : n === 16 ? 'skills-h' : n === 17 ? 'skills-i' : 'skills-j' }
 export async function call<T>(body: Record<string, unknown>, goal: string): Promise<T> {
   const { data, error } = await supabase!.functions.invoke(fn(goal), { body })
   if (error) throw new Error('تعذّر الاتصال. تأكد من الإنترنت وحاول مرة أخرى.')
@@ -105,6 +105,9 @@ export function JobView({ body }: { body: Record<string, unknown> }) {
   if (!p) return <LoadingState rows={2} />
   return <div className="gp-p"><ol>{p.steps.map((s) => <li key={s} dir="auto">{s}</li>)}</ol>{p.text && <div className="gp-q" dir={p.en ? 'ltr' : 'rtl'}>{p.text.split('\n').map((x) => <p key={x}>{x}</p>)}</div>}{!!p.sol.length && <div><b>الجواب (لا يظهر للطالب):</b>{p.sol.map((x) => <p key={x} dir="auto">{x}</p>)}</div>}</div>
 }
+const ans = (q: PItem, s: unknown) => q.kind === 'set' ? ((s as string[]).length ? `{${(s as string[]).join('، ')}}` : 'Ø') : q.kind === 'num' ? String(s).replace(/\d/g, (x) => '٠١٢٣٤٥٦٧٨٩'[+x]) : q.kind === 'text' ? String(s) : ''
+/** سؤال مع جوابه، كما يراه الطالب */
+export const QShow = ({ q, sol, en }: { q: PItem; sol: unknown; en: boolean }) => q.kind === 'set' || q.kind === 'num' || q.kind === 'text' ? <>{q.show && <div className="pt-show"><Venn names={q.show.names} at={q.show.at} /></div>}<p>الجواب: <b dir="auto">{ans(q, sol)}</b></p></> : <div dir={en ? 'ltr' : 'rtl'}><ItemView en={en} q={q} v={sol} set={() => {}} verdict={{ ok: true, solution: sol }} /></div>
 /** نماذج من أسئلة الهدف كما تصل إلى الطالب، ومعها الجواب وشرح الأخطاء المتوقعة. تتغيّر أرقامها كل مرة */
 function Preview({ goal, cls }: { goal: string; cls: number }) {
   const [nt, setNt] = useState<Note | null>(null)
@@ -114,12 +117,11 @@ function Preview({ goal, cls }: { goal: string; cls: number }) {
   const en = parseInt(goal) >= 11 && parseInt(goal) <= 14 // دروس الإنجليزي
   if (err) return <Notice tone="warn">{err}</Notice>
   if (!p) return <LoadingState rows={2} />
-  const ans = (q: PItem, s: unknown) => q.kind === 'set' ? ((s as string[]).length ? `{${(s as string[]).join('، ')}}` : 'Ø') : q.kind === 'num' ? String(s).replace(/\d/g, (x) => '٠١٢٣٤٥٦٧٨٩'[+x]) : q.kind === 'text' ? String(s) : ''
   return <div className="gp-p pt-light">
     <p><b>التذكير قبل الأسئلة:</b> <Tx t={p.body} /></p>
     {nt && <div><h4>في وسط المهارة، على الدفتر:</h4><NoteView n={nt} /></div>}
     {p.ideas.map((i) => <div key={i.n}><h4>{i.n}</h4>{i.qs.map((x, k) => <div key={`${n}${k}`} className="gp-q"><small className="muted">{['سؤال', 'الفكرة نفسها بشكل آخر', 'للمتقدّم'][k]}</small><b dir="auto"><Tx t={x.q.q} /></b>
-      {x.q.kind === 'set' || x.q.kind === 'num' || x.q.kind === 'text' ? <>{x.q.show && <div className="pt-show"><Venn names={x.q.show.names} at={x.q.show.at} /></div>}<p>الجواب: <b dir="auto">{ans(x.q, x.sol)}</b></p></> : <div dir={en ? 'ltr' : 'rtl'}><ItemView en={en} q={x.q} v={x.sol} set={() => {}} verdict={{ ok: true, solution: x.sol }} /></div>}
+      <QShow q={x.q} sol={x.sol} en={en} />
       {!!x.why.length && <ul>{x.why.map(([a, b]) => <li key={a}>إذا أجاب «<bdi><Tx t={a} /></bdi>»: <Tx t={b} /></li>)}</ul>}<p className="muted"><Tx t={x.e} /></p></div>)}</div>)}
     <button type="button" className="btn btn-ghost btn-sm" onClick={() => setN(n + 1)}>أرني أسئلة أخرى</button></div>
 }
