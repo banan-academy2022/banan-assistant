@@ -32,23 +32,25 @@ export const markOf = (T: Tok[], reach: number, bad: number) => { const n = T.fi
 export const result = (o: Out[], reach: number, x: Pick<Read, 'why' | 'tries' | 'secs'>): Read => ({ reach, bad: o.flatMap((y, i) => (i < reach && isErr(y.st) ? [{ i, st: y.st === 'miss' ? 'miss' as const : 'sub' as const, ...(y.heard ? { h: y.heard } : {}) }] : [])), maybe: o.flatMap((y, i) => (i < reach && y.st === 'maybe' ? [i] : [])), ...x })
 
 /* ===== الصوت النموذجي ===== */
+/** يُرفع مع كل تغيير في ملفات public/read حتى لا يختلط فهرس جديد بصوت قديم محفوظ في الجهاز */
+const VER = 4
 const HOME = 'https://students.banan-academy.com/read/', base = () => (/^(students\.|localhost)/.test(location.hostname) ? new URL('read/', location.href).href : HOME)
 export interface Voice { /** ملف كلماته المفردة */ wf?: string; f: string; t: ([number, number] | null)[]; w: ([number, number] | null)[] }
 const key = (t: string) => { let h = 5381; for (const c of t.replace(/\s+/g, ' ').trim()) h = (Math.imul(h, 33) + c.codePointAt(0)!) >>> 0; return h.toString(16) }
 let idx: Promise<Record<string, Voice>> | null = null
 const files = new Map<string, Promise<string>>()
-const file = (f: string) => { let p = files.get(f); if (!p) { p = fetch(base() + f).then((r) => { if (!r.ok) throw new Error(f); return r.blob() }).then((b) => URL.createObjectURL(b)); p.catch(() => files.delete(f)); files.set(f, p) } return p }
+const file = (f: string) => { let p = files.get(f); if (!p) { p = fetch(`${base()}${f}?v=${VER}`).then((r) => { if (!r.ok) throw new Error(f); return r.blob() }).then((b) => URL.createObjectURL(b)); p.catch(() => files.delete(f)); files.set(f, p) } return p }
 export interface Voices { lines: Voice[]; src: string[]; wsrc: string[] }
 /** أصوات أسطر النص كلها، أو null إن لم يُجهَّز لها صوت */
 export async function voices(text: string, en: boolean): Promise<Voices | null> {
-  try { const I = await (idx ??= fetch(base() + 'index.json').then((r) => { if (!r.ok) throw new Error('index'); return r.json() })), P = (await sounds()).l, lines = text.split('\n').map((l) => I[key(l)] ?? P[key(l)]); if (lines.some((x) => !x)) return null
+  try { const I = await (idx ??= fetch(`${base()}index.json?v=${VER}`).then((r) => { if (!r.ok) throw new Error('index'); return r.json() })), P = (await sounds()).l, lines = text.split('\n').map((l) => I[key(l)] ?? P[key(l)]); if (lines.some((x) => !x)) return null
     const src = await Promise.all(lines.map((x) => file(`${x.f}.mp3`))), wsrc = await Promise.all(lines.map((x) => file(`${x.wf ?? (en ? 'w-en' : 'w-ar')}.mp3`))); [...wsrc, ...src].forEach((x) => { pcm(x).catch(() => {}) }); return { lines, src, wsrc }
   } catch { idx = null; return null }
 }
 /* أصوات برنامج القراءة: u الحروف والكلمات (مفتاحها النص نفسه، و«/sh/» صوت الحرفين)، وl أسطر النصوص */
 interface Prog { u: Record<string, [string, number, number]>; l: Record<string, Voice> }
 let prog: Promise<Prog> | null = null
-export const sounds = (): Promise<Prog> => (prog ??= fetch(base() + 'p.json').then((r) => { if (!r.ok) throw new Error('p'); return r.json() as Promise<Prog> }).catch((e) => { prog = null; throw e }))
+export const sounds = (): Promise<Prog> => (prog ??= fetch(`${base()}p.json?v=${VER}`).then((r) => { if (!r.ok) throw new Error('p'); return r.json() as Promise<Prog> }).catch((e) => { prog = null; throw e }))
 /** يجهّز ملفات أصوات هذه الكلمات، ويعيد ما يشغّل أيًّا منها فورًا بعد ضغطة الطالب */
 export async function bank(list: string[], P: ReturnType<typeof player>): Promise<{ has: (t: string) => boolean; say: (t: string) => void }> {
   const S = await sounds(), src: Record<string, string> = {}
@@ -65,10 +67,10 @@ function pcm(src: string): Promise<Pcm> {
 }
 const LEAD = 0.3
 /** WAV: سكوت قصير يستيقظ فيه مكبّر الصوت، ثم الكلمة كاملة */
-function slice({ d, r }: Pcm, s: number, e: number) {
-  const a = Math.max(0, Math.floor((s - 0.06) * r)), z = Math.min(d.length, Math.ceil((e + 0.16) * r)), lead = Math.floor(LEAD * r), n = lead + z - a, b = new ArrayBuffer(44 + n * 2), v = new DataView(b), t = (o: number, x: string) => { for (let i = 0; i < x.length; i++) v.setUint8(o + i, x.charCodeAt(i)) }
+function slice({ d, r }: Pcm, s: number, e: number, tight: boolean) {
+  const a = Math.max(0, Math.floor((s - (tight ? 0 : 0.06)) * r)), z = Math.min(d.length, Math.ceil((e + (tight ? 0 : 0.16)) * r)), lead = Math.floor(LEAD * r), n = lead + z - a, b = new ArrayBuffer(44 + n * 2), v = new DataView(b), t = (o: number, x: string) => { for (let i = 0; i < x.length; i++) v.setUint8(o + i, x.charCodeAt(i)) }
   t(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); t(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, r, true); v.setUint32(28, r * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); t(36, 'data'); v.setUint32(40, n * 2, true)
-  new Int16Array(b, 44 + lead * 2, z - a).set(d.subarray(a, z)); return URL.createObjectURL(new Blob([b], { type: 'audio/wav' }))
+  const o = new Int16Array(b, 44 + lead * 2, z - a), f = Math.min(o.length >> 1, Math.floor(r * 0.012)); o.set(d.subarray(a, z)); for (let i = 0; i < f; i++) { o[i] *= i / f; o[o.length - 1 - i] *= i / f } return URL.createObjectURL(new Blob([b], { type: 'audio/wav' }))
 }
 /** عنصر صوت واحد يُفتح بضغطة الطالب، فلا يمنعه الآيباد بعد ذلك */
 export function player() {
@@ -77,7 +79,7 @@ export function player() {
   const from = (src: string, t: number, rate: number) => { const go = () => { a.currentTime = t; a.playbackRate = rate }; if (a.src !== src) { a.src = src; a.onloadedmetadata = go; a.load() } else go(); a.playbackRate = rate; return a.play() }
   return { stop,
     /** كلمة واحدة: ملف صغير مستقل أوله سكوت. القفز إلى وسط ملف طويل كان يبلع أول الحرف على الآيفون */
-    clip(src: string, [s, e]: [number, number], rate = 1) { stop(); const k = me, go = (p: Pcm) => { if (k !== me) return; if (one) URL.revokeObjectURL(one); one = slice(p, s, e); a.dataset.s = String(s); a.onloadedmetadata = null; a.src = one; a.playbackRate = rate; a.play().catch(() => {}) }; const p = ready.get(src); if (p) go(p); else pcm(src).then(go).catch(() => {}) },
+    clip(src: string, [s, e]: [number, number], rate = 1, /** من وسط جملة: بلا هامش، حتى لا يدخل طرف جارتها */ tight = false) { stop(); const k = me, go = (p: Pcm) => { if (k !== me) return; if (one) URL.revokeObjectURL(one); one = slice(p, s, e, tight); a.dataset.s = String(s); a.onloadedmetadata = null; a.src = one; a.playbackRate = rate; a.play().catch(() => {}) }; const p = ready.get(src); if (p) go(p); else pcm(src).then(go).catch(() => {}) },
     /** النص كله سطرًا بعد سطر، ويخبر بالكلمة الحالية، و−١ عند الانتهاء */
     all(v: Voices, rate: number, at: (line: number, word: number) => void) { stop(); const k = me
       const line = (n: number) => { if (k !== me) return; if (n >= v.lines.length) { stop(); at(-1, -1); return }

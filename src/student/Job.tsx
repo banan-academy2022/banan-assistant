@@ -26,7 +26,7 @@ export function Job({ id, onExit }: { id: string; onExit: () => void }) {
     try {
       const st = await navigator.mediaDevices.getUserMedia({ audio: true }), r = R.current; r.st = st
       const mime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/aac'].find((m) => typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported?.(m))
-      const rec = new MediaRecorder(st, mime ? { mimeType: mime, audioBitsPerSecond: 32000 } : undefined); r.rec = rec; r.chunks = []
+      const rec = new MediaRecorder(st, mime ? { mimeType: mime, audioBitsPerSecond: 64000 } : undefined); r.rec = rec; r.chunks = []
       rec.ondataavailable = (e) => { if (e.data.size) r.chunks.push(e.data) }
       rec.onstop = () => { st.getTracks().forEach((t) => t.stop()); r.blob = new Blob(r.chunks, { type: rec.mimeType || 'audio/webm' }); setUrl((u) => { if (u) URL.revokeObjectURL(u); return URL.createObjectURL(r.blob!) }); setPhase('review'); window.scrollTo(0, 0) }
       rec.start(); r.t0 = Date.now(); setSec(0); setPhase('rec')

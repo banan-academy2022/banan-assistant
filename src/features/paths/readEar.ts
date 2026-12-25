@@ -51,7 +51,7 @@ export const MIC = 'لم يُسمح باستخدام الميكروفون. اس�
 /** تسجيل للاستماع بعد القراءة، على الجهاز فقط */
 function keep(s: MediaStream) {
   let mr: MediaRecorder | null = null; const ch: Blob[] = []
-  try { const m = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/aac'].find((x) => MediaRecorder.isTypeSupported?.(x)); mr = new MediaRecorder(s, m ? { mimeType: m, audioBitsPerSecond: 32000 } : undefined); mr.ondataavailable = (e) => { if (e.data.size) ch.push(e.data) }; mr.start(500) } catch { mr = null }
+  try { const m = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/aac'].find((x) => MediaRecorder.isTypeSupported?.(x)); mr = new MediaRecorder(s, m ? { mimeType: m, audioBitsPerSecond: 64000 } : undefined); mr.ondataavailable = (e) => { if (e.data.size) ch.push(e.data) }; mr.start(500) } catch { mr = null }
   return () => new Promise<string | null>((ok) => { const end = () => { s.getTracks().forEach((t) => t.stop()); ok(ch.length ? URL.createObjectURL(new Blob(ch, { type: mr?.mimeType })) : null) }; if (!mr || mr.state === 'inactive') return end(); mr.onstop = end; mr.stop() })
 }
 export async function deviceEar({ en, onHeard, onFail }: Opt): Promise<Ear> {

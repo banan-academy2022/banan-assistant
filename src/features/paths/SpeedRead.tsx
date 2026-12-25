@@ -21,7 +21,7 @@ export function ReadJob({ text, en, title, note, onPlain, onSend, lim: LIM = 5, 
   const halt = useCallback(() => { P.stop(); hush(); setPlay(false); setCur(-1) }, [P])
   const first = (n: number) => T.find((t) => t.line === n)!.i
   const hear = (s: boolean) => { setW(null); setPlay(true); if (v) P.all(v, s ? 0.72 : 1, (l, k) => { if (l < 0) { setPlay(false); setCur(-1) } else setCur(k < 0 ? -1 : first(l) + k) }); else speak([text], s ? 0.62 : 0.9, (i) => { if (i < 0) setPlay(false) }, () => setPlay(false)) }
-  const clip = (i: number) => { const t = T[i]; if (say) return say(t.w); const c = v?.lines[t.line].w[t.at]; if (v && c) P.clip(v.wsrc[t.line], c, 0.9); else if (v?.lines[t.line].t[t.at]) P.clip(v.src[t.line], v.lines[t.line].t[t.at]!, 0.85); /* لا قطعة مفردة لها */
+  const clip = (i: number) => { const t = T[i]; if (say) return say(t.w); const c = v?.lines[t.line].w[t.at]; if (v && c) P.clip(v.wsrc[t.line], c, 0.9); else if (v?.lines[t.line].t[t.at]) P.clip(v.src[t.line], v.lines[t.line].t[t.at]!, 0.85, true); /* لا قطعة مفردة لها */
     else if (en && dev) speak([bare(t.w)], 0.75) }
   /** كلمة بلا صوت: آية كريمة. لا تُقرأ بصوت آلي */
   const holy = (i: number) => !en && !!v && !v.lines[T[i].line].w[T[i].at] && !v.lines[T[i].line].t[T[i].at]
