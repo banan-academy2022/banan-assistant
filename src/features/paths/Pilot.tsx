@@ -17,6 +17,7 @@ import { TrackPlan, trackClasses } from './TrackPlan'
 import { GOAL_UNITS, GoalPlan } from './GoalPlan'
 import { Watch } from './Watch'
 import { PeriodDesk } from './PeriodDesk'
+import { ReadTest } from './ReadTest'
 import type { PlanTrack } from './TrackPlan'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -203,7 +204,7 @@ export function PilotBoard({ onAloud }: { onAloud: () => void }) {
       {creds && <section className="ps-st"><div className="ps-sth"><h3>بيانات الدخول</h3><button type="button" className="btn btn-ghost btn-sm" onClick={() => setCreds(null)}>حفظتها، أخفها</button></div><p className="muted">الدخول من students.banan-academy.com</p>
         <div className="ps-scroll"><table className="pi-cred"><thead><tr><th>الطالب</th><th>اسم المستخدم</th><th>كلمة السر</th></tr></thead><tbody>{creds.map((c) => <tr key={c.studentId}><td>{c.name}</td><td dir="ltr">{c.username ?? '—'}</td><td dir="ltr">{c.password ?? c.error}</td></tr>)}</tbody></table></div></section>}
 
-      <DeskDemo /><WatchDemo />
+      <ReadDemo /><DeskDemo /><WatchDemo />
 
       <div className="pi-day"><button type="button" className="btn btn-ghost btn-sm" onClick={() => setDay(addDays(day, -1))}>اليوم السابق</button><b>{day === today() ? 'اليوم، ' : ''}{dateAr(day)}</b><button type="button" className="btn btn-ghost btn-sm" onClick={() => setDay(addDays(day, 1))}>اليوم التالي</button>{day !== today() && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setDay(today())}>عد إلى اليوم</button>}</div>
       <Summary day={day} tasks={dayT.filter((t) => t.kind !== 'homework' || t.done_at || t.day <= today())} ps={x.ps} levels={x.levels} errs={x.errs} issues={x.issues} nameOf={(i) => stud(i)?.fullName ?? ''} subjU={subjU} />
@@ -238,6 +239,11 @@ export function PilotBoard({ onAloud }: { onAloud: () => void }) {
 function WatchDemo() {
   const [on, setOn] = useState(false)
   return <section className="ps-st"><div className="ps-sth"><h3>شاشة المشرف</h3><button type="button" className="btn btn-ghost btn-sm" aria-expanded={on} onClick={() => setOn(!on)}>{on ? 'أخفها' : 'افتحها وجرّبها'}</button></div><p className="muted">كما يراها المشرف في صفحة «اليوم». وما تؤكده هنا يُسجَّل للطالب التجريبي.</p>{on && <Watch title="طلاب السابع التجريبي" />}</section>
+}
+/** قبل أن تصل إلى أي طالب: الإدارة والطاقم يجرّبون القراءة بأصواتهم */
+function ReadDemo() {
+  const [on, setOn] = useState(false)
+  return <section className="ps-st"><div className="ps-sth"><h3>تجربة القراءة بالصوت</h3><button type="button" className="btn btn-ghost btn-sm" aria-expanded={on} onClick={() => setOn(!on)}>{on ? 'أخفها' : 'افتحها وجرّبها'}</button></div><p className="muted">للكبار فقط الآن. تقرأ النص، فيتابعك كلمة كلمة ويتوقف إذا زادت الأخطاء. لا يُحفظ شيء.</p>{on && <ReadTest />}</section>
 }
 /** الإدارة تجرّب شاشة المعلمة بعد الحصة على حصص هذا الأسبوع */
 function DeskDemo() {
