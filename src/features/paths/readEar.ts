@@ -1,6 +1,6 @@
 /** أذن القراءة أثناء الكلام. device: تعرّف الجهاز المجاني (Safari وChrome). azure: خدمة تقييم اللفظ، ولا تعمل إلا بعد وضع المفتاح في Supabase. */
 import { supabase } from '../../lib/supabase'
-import type { Heard } from './readAlign'
+import type { Heard, Out } from './readAlign'
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Any = any
 export interface Ear { stop: () => Promise<string | null> }
@@ -15,8 +15,37 @@ export async function azureToken(): Promise<{ on: boolean; token?: string; regio
   if (data?.error) throw new Error(data.error)
   return data
 }
+/* ===== المحرّك العربي داخل الجهاز: يعرف النص سلفًا ويحكم على كل كلمة، ولا يخرج الصوت من الجهاز ===== */
+const HOME = 'https://students.banan-academy.com/speech/', base = () => (/^(students\.|localhost)/.test(location.hostname) ? new URL('speech/', location.href).href : HOME)
+let W: Worker | null = null, ready: Promise<void> | null = null, say: (d: Any) => void = () => {}
+/** ينزل مرة واحدة (نحو ١٤٠ م.ب) ثم يبقى على الجهاز */
+export function loadOwn(progress: (p: number) => void): Promise<void> {
+  if (ready) return ready
+  const p = new Promise<void>((ok, no) => { try {
+    W = new Worker(URL.createObjectURL(new Blob([`import ${JSON.stringify(base() + 'read-ar.mjs')}`], { type: 'text/javascript' })), { type: 'module' })
+    const fail = () => { W?.terminate(); W = null; ready = null; no(new Error('تعذّر تنزيل المحرّك أو تشغيله على هذا الجهاز. تأكد من الإنترنت وحاول مرة أخرى.')) }
+    W.onerror = fail; W.onmessage = ({ data: d }) => { if (d.t === 'load') progress(d.p); else if (d.t === 'ready') { progress(100); W!.onmessage = ({ data }) => say(data); ok() } else if (d.t === 'error') fail() }
+    // الاستيراد داخل العامل يسبق أول رسالة، والرسائل تنتظره
+    W.postMessage({ t: 'load' })
+  } catch { ready = null; no(new Error('هذا المتصفح لا يشغّل المحرّك.')) } })
+  return (ready = p)
+}
+/** إلى ١٦ ك.هرتز بمرشّح يمنع تشويش الترددات العالية */
+function down(x: Float32Array, rate: number) { if (rate === 16000) return x; const s = rate / 16000, n = Math.floor(x.length / s), y = new Float32Array(n), H = Math.ceil(8 * s); for (let i = 0; i < n; i++) { const c = i * s; let a = 0, w = 0; for (let k = Math.max(0, Math.ceil(c - H)); k <= Math.min(x.length - 1, c + H); k++) { const d = (k - c) / s, v = d === 0 ? 1 : (Math.sin(Math.PI * d) / (Math.PI * d)) * (0.5 + 0.5 * Math.cos((Math.PI * d) / 8)); a += x[k] * v; w += v } y[i] = a / w } return y }
+export async function ownEar({ ref, onOut, onFail }: { ref: string[]; onOut: (o: Out[], reach: number) => void; onFail: (m: string) => void }): Promise<Ear & { final: () => { out: Out[]; reach: number } | null }> {
+  await loadOwn(() => {})
+  let st: MediaStream; try { st = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: true } }) } catch { throw new Error(MIC) }
+  const save = keep(st), ac = new AudioContext(); await ac.resume().catch(() => {})
+  const src = ac.createMediaStreamSource(st), node = ac.createScriptProcessor(4096, 1, 1), mute = ac.createGain(); mute.gain.value = 0
+  let end: { out: Out[]; reach: number } | null = null, done = () => {}
+  say = (d) => { if (d.t === 'live') onOut(d.out, d.reach); else if (d.t === 'final') { end = d; done() } else if (d.t === 'error') onFail('توقف المحرّك. حاول مرة أخرى.') }
+  W!.postMessage({ t: 'start', ref })
+  node.onaudioprocess = (e) => { const p = down(e.inputBuffer.getChannelData(0), ac.sampleRate); W?.postMessage({ t: 'pcm', pcm: p === e.inputBuffer.getChannelData(0) ? p.slice() : p }) }
+  src.connect(node); node.connect(mute); mute.connect(ac.destination)
+  return { final: () => end, stop: async () => { await new Promise((r) => setTimeout(r, 250)); node.onaudioprocess = null; src.disconnect(); node.disconnect(); const u = await save(); ac.close().catch(() => {}); await new Promise<void>((ok) => { done = ok; setTimeout(ok, 12000); W?.postMessage({ t: 'stop' }) }); return u } }
+}
 const split = (t: string, fin: boolean): Heard[] => t.split(/\s+/).filter(Boolean).map((w) => ({ w, fin }))
-const MIC = 'لم يُسمح باستخدام الميكروفون. اسمح به من إعدادات المتصفح ثم حاول مرة أخرى.'
+export const MIC = 'لم يُسمح باستخدام الميكروفون. اسمح به من إعدادات المتصفح ثم حاول مرة أخرى.'
 /** تسجيل للاستماع بعد القراءة، على الجهاز فقط */
 function keep(s: MediaStream) {
   let mr: MediaRecorder | null = null; const ch: Blob[] = []

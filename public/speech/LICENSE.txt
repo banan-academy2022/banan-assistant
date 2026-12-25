@@ -31,3 +31,8 @@ Runtime: onnxruntime-web, (c) Microsoft Corporation, MIT License.
 ctc.onnx, ctc-tokens.txt: stt_en_conformer_ctc_small (NVIDIA NeMo), ONNX int8 export by the sherpa-onnx project (k2-fsa), distributed under the Apache License 2.0.
 https://registry.ngc.nvidia.com/orgs/nvidia/teams/nemo/models/stt_en_conformer_ctc_small
 https://www.apache.org/licenses/LICENSE-2.0
+
+ar-00, ar-01, ar-tokens.txt
+  NVIDIA stt_ar_fastconformer_hybrid_large_pc_v1.0 (https://huggingface.co/nvidia/stt_ar_fastconformer_hybrid_large_pc_v1.0)
+  License: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Credit: NVIDIA; ONNX export: OpenVoiceOS.
+  Changes: CTC head exported to ONNX and quantized to int8 by others (github.com/damt-xyz/eqho-models, arabic-fastconformer-v1, sha256 912732c8bc49e389ecd9e9223d258d70b879a2acebc8cd6e443e9f888bf50401); here the convolution weights were rewritten from int8 to uint8 with the same values, and the file split into two.
