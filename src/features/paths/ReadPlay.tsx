@@ -123,7 +123,7 @@ function Line({ text, en, hide }: { text: string; en: boolean; hide?: boolean })
   const P = useMemo(() => player(), []), [v, setV] = useState<Voices | null>(null), [cur, setCur] = useState(-1)
   useEffect(() => { let on = true; voices(text, en).then((x) => { if (on) setV(x) }); return () => { on = false; P.stop() } }, [text, en, P])
   const all = () => { if (v) P.all(v, 0.9, (l, k) => setCur(l < 0 ? -1 : k)) }
-  return <><Ear big on={all} />{!hide && <p className="rp-line" dir={en ? 'ltr' : 'rtl'}>{text.split(' ').map((w, k) => <button key={k} type="button" className={k === cur ? 'now' : ''} onClick={() => { const c = v?.lines[0].w[k]; setCur(-1); if (c) P.clip(v!.wsrc[0], c, 0.9) }}>{w}</button>)}</p>}</>
+  return <><Ear big on={all} />{!hide && <p className="rp-line" dir={en ? 'ltr' : 'rtl'}>{text.split(' ').map((w, k) => <button key={k} type="button" className={k === cur ? 'now' : ''} onClick={() => { const c = v?.lines[0].w[k], t = v?.lines[0].t[k]; setCur(-1); if (c) P.clip(v!.wsrc[0], c, 0.9); else if (t) P.clip(v!.src[0], t, 0.85) }}>{w}</button>)}</p>}</>
 }
 function Sents({ l, en, onDone }: { l: RLesson; en: boolean; onDone: () => void; log?: (m: string) => void }) {
   const [i, setI] = useState(-1), S = l.sents!
