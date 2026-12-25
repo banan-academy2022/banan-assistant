@@ -42,7 +42,7 @@ export interface Voices { lines: Voice[]; src: string[]; wsrc: string[] }
 /** أصوات أسطر النص كلها، أو null إن لم يُجهَّز لها صوت */
 export async function voices(text: string, en: boolean): Promise<Voices | null> {
   try { const I = await (idx ??= fetch(base() + 'index.json').then((r) => { if (!r.ok) throw new Error('index'); return r.json() })), P = (await sounds()).l, lines = text.split('\n').map((l) => I[key(l)] ?? P[key(l)]); if (lines.some((x) => !x)) return null
-    const src = await Promise.all(lines.map((x) => file(`${x.f}.mp3`))), wsrc = await Promise.all(lines.map((x) => file(`${x.wf ?? (en ? 'w-en' : 'w-ar')}.mp3`))); return { lines, src, wsrc }
+    const src = await Promise.all(lines.map((x) => file(`${x.f}.mp3`))), wsrc = await Promise.all(lines.map((x) => file(`${x.wf ?? (en ? 'w-en' : 'w-ar')}.mp3`))); [...wsrc, ...src].forEach((x) => { pcm(x).catch(() => {}) }); return { lines, src, wsrc }
   } catch { idx = null; return null }
 }
 /* أصوات برنامج القراءة: u الحروف والكلمات (مفتاحها النص نفسه، و«/sh/» صوت الحرفين)، وl أسطر النصوص */
@@ -52,17 +52,32 @@ export const sounds = (): Promise<Prog> => (prog ??= fetch(base() + 'p.json').th
 /** يجهّز ملفات أصوات هذه الكلمات، ويعيد ما يشغّل أيًّا منها فورًا بعد ضغطة الطالب */
 export async function bank(list: string[], P: ReturnType<typeof player>): Promise<{ has: (t: string) => boolean; say: (t: string) => void }> {
   const S = await sounds(), src: Record<string, string> = {}
-  await Promise.all([...new Set(list.flatMap((t) => (S.u[t] ? [S.u[t][0]] : [])))].map(async (f) => { src[f] = await file(`${f}.mp3`) }))
+  await Promise.all([...new Set(list.flatMap((t) => (S.u[t] ? [S.u[t][0]] : [])))].map(async (f) => { src[f] = await file(`${f}.mp3`); await pcm(src[f]) }))
   return { has: (t) => !!S.u[t], say: (t) => { const u = S.u[t]; if (u && src[u[0]]) P.clip(src[u[0]], [u[1], u[2]]) } }
+}
+interface Pcm { d: Int16Array; r: number }
+const ready = new Map<string, Pcm>(), work = new Map<string, Promise<Pcm>>()
+/** يفكّ ملف الصوت مرة واحدة، فتُؤخذ منه الكلمة بدقة */
+function pcm(src: string): Promise<Pcm> {
+  let p = work.get(src)
+  if (!p) { p = fetch(src).then((r) => r.arrayBuffer()).then((b) => new OfflineAudioContext(1, 1, 24000).decodeAudioData(b)).then((b) => { const x = b.getChannelData(0), d = new Int16Array(x.length); for (let i = 0; i < x.length; i++) d[i] = Math.max(-1, Math.min(1, x[i] * 1.45)) * 32767; const o = { d, r: b.sampleRate }; ready.set(src, o); return o }); p.catch(() => work.delete(src)); work.set(src, p) }
+  return p
+}
+const LEAD = 0.3
+/** WAV: سكوت قصير يستيقظ فيه مكبّر الصوت، ثم الكلمة كاملة */
+function slice({ d, r }: Pcm, s: number, e: number) {
+  const a = Math.max(0, Math.floor((s - 0.06) * r)), z = Math.min(d.length, Math.ceil((e + 0.16) * r)), lead = Math.floor(LEAD * r), n = lead + z - a, b = new ArrayBuffer(44 + n * 2), v = new DataView(b), t = (o: number, x: string) => { for (let i = 0; i < x.length; i++) v.setUint8(o + i, x.charCodeAt(i)) }
+  t(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); t(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, r, true); v.setUint32(28, r * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); t(36, 'data'); v.setUint32(40, n * 2, true)
+  new Int16Array(b, 44 + lead * 2, z - a).set(d.subarray(a, z)); return URL.createObjectURL(new Blob([b], { type: 'audio/wav' }))
 }
 /** عنصر صوت واحد يُفتح بضغطة الطالب، فلا يمنعه الآيباد بعد ذلك */
 export function player() {
-  const a = new Audio(); let raf = 0, me = 0
+  const a = new Audio(); let raf = 0, me = 0, one = ''
   const stop = () => { me++; cancelAnimationFrame(raf); a.onended = null; a.pause() }
   const from = (src: string, t: number, rate: number) => { const go = () => { a.currentTime = t; a.playbackRate = rate }; if (a.src !== src) { a.src = src; a.onloadedmetadata = go; a.load() } else go(); a.playbackRate = rate; return a.play() }
   return { stop,
-    /** قطعة من ملف: كلمة واحدة */
-    clip(src: string, [s, e]: [number, number], rate = 1) { stop(); const k = me; from(src, s, rate).catch(() => {}); const w = () => { if (k !== me) return; if (a.currentTime > e + 0.12 && a.currentTime < e + 3) return stop(); raf = requestAnimationFrame(w) }; raf = requestAnimationFrame(w) },
+    /** كلمة واحدة: ملف صغير مستقل أوله سكوت. القفز إلى وسط ملف طويل كان يبلع أول الحرف على الآيفون */
+    clip(src: string, [s, e]: [number, number], rate = 1) { stop(); const k = me, go = (p: Pcm) => { if (k !== me) return; if (one) URL.revokeObjectURL(one); one = slice(p, s, e); a.dataset.s = String(s); a.onloadedmetadata = null; a.src = one; a.playbackRate = rate; a.play().catch(() => {}) }; const p = ready.get(src); if (p) go(p); else pcm(src).then(go).catch(() => {}) },
     /** النص كله سطرًا بعد سطر، ويخبر بالكلمة الحالية، و−١ عند الانتهاء */
     all(v: Voices, rate: number, at: (line: number, word: number) => void) { stop(); const k = me
       const line = (n: number) => { if (k !== me) return; if (n >= v.lines.length) { stop(); at(-1, -1); return }
