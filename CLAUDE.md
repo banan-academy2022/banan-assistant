@@ -116,6 +116,7 @@ cd ../banan-academy && git pull && cp ../banan-academy-/dist/index.html index.ht
 ## التكليف والجدول مصدر واحد
 - `teaching_assignments` هو المصدر، والمشغّل `tt_sync_assign` ينقل كل إضافة أو إنهاء أو نقل إلى `tt_loads` (`20270106_assign_to_timetable.sql`). مادة جديدة تأخذ عدد الحصص الأكثر تكرارًا لها، ومن بقيت بلا معلمة تبقى حصصها محجوزة حتى تُسند أو تُلغى (`ttApi.removeLoad`).
 - الأسابيع القائمة لا تتغيّر وحدها: صندوق «تغيّرت التكليفات» (`SyncBox.tsx`، و`pending`/`syncWeek` في `src/features/timetable/sync.ts`) يعرض ما تغيّر بعد `report.at` ويطابق الجدول بأقل تغيير بعد الموافقة.
+- دمج صفين ليوم واحد: زر «ادمج صفين ليوم» (`MergeDialog.tsx`، والقاعدة `20270119_merge_classes.sql`). `tt_merges` (host يبقى جدوله، وguest ينضم إليه، و`saved` حصصه قبل الدمج)، والمشغّلات تنسخ حصص host إلى guest (`tt_entries.mirror`) وتهمل أي كتابة مباشرة على guest، فيبقى الدمج بعد «إعادة الإنشاء». في الواجهة: `workEntries` للحساب والتعديل (خانات guest مشغولة بلا معلمة)، و`joined` لاسم الصفين، و`plainEntries` للنسخ إلى أسبوع آخر. لا تُحسب حصة `mirror` للمعلمة مرتين.
 - `teachingApi.move` ينقل المادة إلى معلمة أخرى (من نموذج التكليف أو من تبويب «الحصص»).
 
 ## قائمة اليوم الواضحة (السابع التجريبي، `class_load.simple`)
