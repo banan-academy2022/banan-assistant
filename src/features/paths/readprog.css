@@ -33,3 +33,5 @@
 /* الطاقم */
 .rpl-l{list-style:none;margin:0;padding:0;display:grid;gap:8px}.rpl-l li{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 14px;border-top:1px solid #e4ece4;padding:9px 0}.rpl-l li>span{min-width:0}.rpl-l small{display:block}.rpl-k{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.rpl-bar{height:8px;border-radius:8px;background:#dfe6df;overflow:hidden;width:150px}.rpl-bar i{display:block;height:100%;background:#6c906c}
 @media (prefers-reduced-motion:reduce){.rp *{transition:none!important}}
+
+.rp-mic{display:grid;justify-items:center;gap:12px;font-size:20px;font-weight:700;color:#3a374b}.rp-mic i{width:84px;height:84px;border-radius:50%;background:#4b7550;box-shadow:0 0 0 calc(4px + var(--v)*26px) #6c906c55;transition:box-shadow .08s}

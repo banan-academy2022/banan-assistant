@@ -1,7 +1,7 @@
 /** مقارنة ما سمعه الجهاز بالنص كلمة كلمة، أثناء القراءة وبعدها. الخطأ هو الواضح فقط، والمشكوك فيه يُعرض ولا يُحسب. */
 export interface Heard { w: string; /** نهائي من الخدمة، لا تخمين مؤقت */ fin: boolean; /** دقة اللفظ من ١٠٠ إن وُجدت */ acc?: number }
 export type St = 'wait' | 'ok' | 'maybe' | 'sub' | 'miss' | 'bad'
-export interface Out { st: St; heard?: string }
+export interface Out { st: St; heard?: string; /** الكلمة صحيحة، وحركة هذا الحرف سُمعت مختلفة. تنبيه لا خطأ */ har?: number }
 export const isErr = (s: St) => s === 'sub' || s === 'miss' || s === 'bad'
 export const words = (t: string) => t.split(/\s+/).filter((w) => norm(w))
 export const norm = (w: string) => w.toLowerCase().normalize('NFKC').replace(/[\u064B-\u0652\u0670\u0640\u0610-\u061A]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي').replace(/[^\p{L}\p{N}]/gu, '')

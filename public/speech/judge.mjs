@@ -50,7 +50,7 @@ const GHOST = new Set('a the and as at an or they you i it la li lo us'.split(' 
 export function judge(L, T, K, ref, vc, free = true, skip = 0, lone = false) {
   const R = ref.map(norm), G = greedy(L, T, K, vc).filter((g) => g.a >= skip && !(lone && GHOST.has(g.w) && !R.includes(g.w))), { ops, reach } = align(R, G.map((g) => norm(g.w)), free), out = ref.map(() => ({ st: 'wait' })), anchors = []
   for (const [x, i, j] of ops) {
-    if (x === 1 || x === 3) { out[j] = { st: 'ok' }; anchors.push({ j, end: G[i + (x === 3 ? 1 : 0)].b, next: G[i + (x === 3 ? 2 : 1)]?.a ?? T }) } else if (x === 4) out[j] = out[j + 1] = { st: 'ok' }
+    if (x === 1 || x === 3) { out[j] = { st: 'ok' }; anchors.push({ j, from: i > 0 ? G[i - 1].b + 1 : skip, start: G[i].a, end: G[i + (x === 3 ? 1 : 0)].b, next: G[i + (x === 3 ? 2 : 1)]?.a ?? T }) } else if (x === 4) out[j] = out[j + 1] = { st: 'ok' }
     else if (x === 2 || x === 5) { const a = i > 0 ? G[i - 1].b + 1 : skip, nx = i + (x === 2 ? 1 : 0), b = Math.max(a + 1, nx < G.length ? G[nx].a : T), d = fit(L, K, a, b, x === 2 ? [G[i].w] : [], vc) - fit(L, K, a, b, [clean(ref[j])], vc), h = x === 2 ? G[i].w : '', hard = h && lev(norm(h), R[j]) <= 1 ? NEAR : HARD
       out[j] = { st: d > hard ? (x === 2 ? 'sub' : 'miss') : d > SOFT ? 'maybe' : 'ok', d, heard: h, t: b } } }
   return { out, reach, anchors, heard: G }

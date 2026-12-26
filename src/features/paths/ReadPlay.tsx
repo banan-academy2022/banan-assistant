@@ -1,15 +1,17 @@
 /** درس من برنامج القراءة: يتعلّم ← يسمع ويختار ← يركّب ← يكتب ← يقرأ بصوته. شاشة واحدة لكل مطلوب، وما يخطئ فيه يعود إليه حتى يصيب. */
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { ReactNode } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import { bank, player, voices } from './readText'
 import type { Read, Voices } from './readText'
+import { HK, hearOne, openHaraka } from './harakaEar'
+import type { Said } from './harakaEar'
 import { ReadJob } from './SpeedRead'
 import './readprog.css'
 
 export interface RLesson { id: string; stage: number; kind: 'sound' | 'syl' | 'word' | 'sent' | 'para'; title: string; tip?: string; noread?: boolean; letters?: { l: string; w: string; e: string }[]; units?: string[]; mix?: string[][]; parts?: Record<string, string[]>; sents?: string[]; text?: string; qs?: [string, string, string, string][]; say?: string }
 export interface Done { pct: number; weak: string[]; read: 'ok' | 'weak' | 'none'; sent: boolean }
 export interface PlayApi { /** يحفظ النتيجة ويقول هل أتقن */ done: (d: Done) => Promise<boolean>; /** يرسل التسجيل إلى المعلمة */ send: (b: Blob, secs: number, r?: Read) => Promise<void>; log?: (m: string) => void; ok?: () => void; no?: () => void; win?: () => void }
-type Step = 'learn' | 'pick' | 'start' | 'build' | 'trace' | 'dict' | 'read' | 'text' | 'qs' | 'say' | 'end'
+type Step = 'learn' | 'pick' | 'start' | 'build' | 'trace' | 'voice' | 'dict' | 'read' | 'text' | 'qs' | 'say' | 'end'
 const mixUp = <T,>(a: T[]) => a.map((x) => ({ x, r: Math.random() })).sort((p, q) => p.r - q.r).map((y) => y.x)
 export const STAGES: Record<'ar' | 'en', string[]> = {
   ar: ['أصوات الحروف', 'المدود والمقاطع', 'كلماتي الأولى', 'الشدّة واللام والتاء', 'الجمل', 'فقرات قصيرة', 'الطلاقة', 'القراءة الإبداعية'],
@@ -26,7 +28,7 @@ export function ReadPlay({ l, gate, api, note, onExit }: { l: RLesson; gate: boo
   const all = useMemo(() => [...(l.units ?? []), ...(l.mix ?? []).flat(), ...(l.letters ?? []).map((x) => x.w), ...(en ? (l.units ?? []).flatMap((w) => cutUp(w, l, true)).map((x) => `/${x}/`) : (l.units ?? []).flatMap((w) => cutUp(w, l, false))), ...(l.letters ?? []).map((x) => `/${x.l}/`)], [l, en])
   useEffect(() => { let on = true; bank(all, P).then((b) => { if (on) setB(b) }).catch(() => { if (on) setErr('تعذّر تنزيل الأصوات. تأكد من الإنترنت وحاول مرة أخرى.') }); return () => { on = false; P.stop() } }, [all, P])
   const units = useMemo(() => (l.units ?? []).filter((u) => !B || B.has(u) || B.has(`/${u}/`)), [l, B])
-  const steps = useMemo<Step[]>(() => l.kind === 'sound' ? ['learn', 'pick', 'start', 'trace'] : l.kind === 'syl' ? ['learn', 'pick', ...(l.id === 'a1.8' ? [] : ['build' as const])] : l.kind === 'word' ? ['learn', 'pick', 'build', ...((en || l.stage >= 3) && !l.noread ? ['read' as const] : []), ...(en || l.stage >= 3 ? ['dict' as const] : [])] : l.kind === 'sent' ? ['learn', 'build', 'read'] : ['text', 'qs', ...(l.say ? ['say' as const] : [])], [l, en])
+  const steps = useMemo<Step[]>(() => l.kind === 'sound' ? ['learn', 'pick', 'start', ...(en ? [] : ['voice' as const]), 'trace'] : l.kind === 'syl' ? ['learn', 'pick', ...(l.id === 'a1.8' ? [] : ['build' as const])] : l.kind === 'word' ? ['learn', 'pick', 'build', ...((en || l.stage >= 3) && !l.noread ? ['read' as const] : []), ...(en || l.stage >= 3 ? ['dict' as const] : [])] : l.kind === 'sent' ? ['learn', 'build', 'read'] : ['text', 'qs', ...(l.say ? ['say' as const] : [])], [l, en])
   const [at, setAt] = useState(0), S = useRef({ right: 0, total: 0, weak: new Set<string>(), read: 'none' as Done['read'], sent: false }), [res, setRes] = useState<boolean | null>(null), [busy, setBusy] = useState(false)
   const score = (ok: boolean, w: string) => { S.current.total++; if (ok) S.current.right++; else S.current.weak.add(w) }
   const finish = async () => { const s = S.current; setBusy(true); setErr(''); try { const ok = await api.done({ pct: s.total ? Math.round((s.right / s.total) * 100) : 100, weak: [...s.weak].map(plain), read: s.read, sent: s.sent }); setRes(ok); if (ok) api.win?.() } catch (e) { setErr((e as Error).message) } finally { setBusy(false) } }
@@ -51,6 +53,7 @@ export function ReadPlay({ l, gate, api, note, onExit }: { l: RLesson; gate: boo
     {step === 'build' && l.kind !== 'sent' && <Build items={mixUp(units.filter((u) => cutUp(u, l, en).length > 1)).slice(0, 6).map((w) => ({ w, p: cutUp(w, l, en).map(bit) }))} extra={units.flatMap((u) => cutUp(u, l, en).map(bit))} en={en} say={say} score={score} api={api} onDone={next} />}
     {step === 'build' && l.kind === 'sent' && <Order sents={mixUp(l.sents!).slice(0, 4)} en={en} score={score} api={api} onDone={next} />}
     {step === 'trace' && <Trace letters={l.letters!.map((x) => x.l)} en={en} say={say} onDone={next} />}
+    {step === 'voice' && <Haraka units={units} say={say} log={api.log} api={api} onDone={next} />}
     {step === 'dict' && <Dict words={mixUp(units).slice(0, 4)} en={en} say={say} onDone={next} />}
     {step === 'read' && l.kind === 'word' && <ReadJob key="r" {...speed} title="اقرأ الكلمات بصوتك" text={units.join('\n')} quick lone lim={2} pace={4} say={say} note={null} />}
     {step === 'read' && l.kind === 'sent' && <ReadJob key="r" {...speed} title="اقرأ الجمل بصوتك" text={l.sents!.join('\n')} quick lim={3} pace={1.8} note={null} />}
@@ -107,6 +110,25 @@ function Build({ items, extra, en, say, score, api, onDone }: { items: { w: stri
     <div className="rp-tiles" dir={en ? 'ltr' : 'rtl'}>{tiles.map((p, k) => <button key={k} type="button" disabled={put.includes(k) || !!st} onClick={() => { const l = [...put, k]; setPut(l); check(l) }}>{p}</button>)}</div>
     {st === 'no' && <div className="rp-say no" role="status">الكلمة هكذا: <bdi>{x.w}</bdi></div>}
     {st === 'ok' ? <button type="button" className="rp-go" onClick={() => { setPut([]); setSt(''); setN(0); setI(i + 1) }}>التالي</button> : st === 'no' ? <button type="button" className="rp-go" onClick={() => { setPut([]); setSt('') }}>ركّبها مرة أخرى</button> : <button type="button" className="rp-low" disabled={!put.length} onClick={() => setPut(put.slice(0, -1))}>امسح آخر حرف</button>}<small>{num(i + 1)} من {num(items.length)}</small></div>
+}
+/** يقول الحرف بحركته، والجهاز يسمع الحركة. لا تُحسب في النتيجة لأن الجهاز قد يخطئ، ولا يتوقف عندها أحد */
+function Haraka({ units, say, log, api, onDone }: { units: string[]; say: (t: string) => void; log?: (m: string) => void; api: PlayApi; onDone: () => void }) {
+  const Q = useMemo(() => { const u = mixUp(units.filter((x) => HK.some((h) => x.includes(h)))), by = HK.map((h) => u.filter((x) => x.includes(h))); return mixUp(by.flatMap((l) => l.slice(0, 2))) }, [units])
+  const [i, setI] = useState(0), [st, setSt] = useState<'' | 'wait' | 'on'>(''), [r, setR] = useState<Said | null>(null), [n, setN] = useState(0), [lv, setLv] = useState(0), [err, setErr] = useState(''), live = useRef(true), me = useRef<HTMLAudioElement | null>(null), w = Q[i], k = HK.findIndex((h) => w?.includes(h))
+  useEffect(() => { live.current = true; openHaraka().catch(() => { log?.('الحركات: لم تنزل على هذا الجهاز'); if (live.current) onDone() }); return () => { live.current = false; me.current?.pause() } }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => { if (r?.url) URL.revokeObjectURL(r.url) }, [r])
+  if (!w) return null
+  const go = async () => { me.current?.pause(); setErr(''); setR(null); setSt('wait'); try { const x = await hearOne(k, (v) => { if (live.current) { setSt('on'); setLv(v) } }, () => live.current); if (!live.current) return; setSt(''); setR(x); setN(n + 1); if (x.got === -1) api.ok?.() } catch (e) { if (live.current) { setSt(''); setErr((e as Error).message); setN(9) } } }
+  const next = () => { me.current?.pause(); if (i + 1 < Q.length) { setI(i + 1); setR(null); setN(0); setErr('') } else onDone() }, mine = () => { if (r?.url) { me.current?.pause(); me.current = new Audio(r.url); me.current.play().catch(() => {}) } }
+  const heard = r && r.got !== null && r.got >= 0 ? w.replace(HK[k], HK[r.got]) : ''
+  return <div className="rp-c"><p className="rp-do">قُل هذا الصوت، وانتبه إلى حركته</p>
+    <button type="button" className="rp-word" dir="rtl" disabled={st !== ''} onClick={() => say(w)}>{w}</button>
+    {st ? <div className="rp-mic on" role="status" style={{ '--v': lv } as CSSProperties}><i />{st === 'on' ? 'قُلها الآن' : 'لحظة…'}</div> : r?.got === -1 ? <div className="rp-say ok" role="status">أحسنت، الحركة صحيحة</div>
+      : heard ? <div className="rp-say no" role="status">سمعتُ <button type="button" onClick={() => say(heard)}><bdi>{heard}</bdi></button> والمطلوب <button type="button" onClick={() => say(w)}><bdi>{w}</bdi></button></div> : r ? <div className="rp-say no" role="status">لم أسمعك جيدًا. قرّب الجهاز وارفع صوتك.</div> : null}
+    {err && <p className="rp-err">{err}</p>}
+    {!st && r?.url && <button type="button" className="rp-low" onClick={mine}>اسمع صوتك</button>}
+    {!st && <div className="rp-row">{r?.got === -1 ? <button type="button" className="rp-go" onClick={next}>التالي</button> : <><button type="button" className="rp-go" onClick={go}>{n ? 'قُلها مرة أخرى' : 'ابدأ وقُلها'}</button>{n >= 2 && <button type="button" className="rp-low" onClick={next}>التالي</button>}</>}</div>}
+    <small>{num(i + 1)} من {num(Q.length)}</small></div>
 }
 /** الجملة: يسمعها كاملة، ثم يرتّب كلماتها */
 function Order({ sents, en, score, api, onDone }: { sents: string[]; en: boolean; score: (ok: boolean, w: string) => void; api: PlayApi; onDone: () => void }) {
