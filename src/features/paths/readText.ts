@@ -33,7 +33,7 @@ export const result = (o: Out[], reach: number, x: Pick<Read, 'why' | 'tries' | 
 
 /* ===== الصوت النموذجي ===== */
 /** يُرفع مع كل تغيير في ملفات public/read حتى لا يختلط فهرس جديد بصوت قديم محفوظ في الجهاز */
-const VER = 4
+const VER = 5
 const HOME = 'https://students.banan-academy.com/read/', base = () => (/^(students\.|localhost)/.test(location.hostname) ? new URL('read/', location.href).href : HOME)
 export interface Voice { /** ملف كلماته المفردة */ wf?: string; f: string; t: ([number, number] | null)[]; w: ([number, number] | null)[] }
 const key = (t: string) => { let h = 5381; for (const c of t.replace(/\s+/g, ' ').trim()) h = (Math.imul(h, 33) + c.codePointAt(0)!) >>> 0; return h.toString(16) }
