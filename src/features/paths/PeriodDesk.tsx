@@ -12,22 +12,27 @@ import { Tx } from './item'
 import './paths-staff.css'
 
 type Kind = 'lesson' | 'review' | 'test' | 'none'
-interface Row { class: number; real: number; cname: string; subject: number; sname: string; week: number; day: string; period: number; exam: boolean; log: { kind: Kind; goals: string[]; note: string | null; at: string } | null; from: number; to: number }
+export interface Row { class: number; real: number; cname: string; subject: number; sname: string; week: number; day: string; period: number; exam: boolean; log: { kind: Kind; goals: string[]; note: string | null; at: string } | null; from: number; to: number }
 interface Test { id: number; kind: 'daily' | 'unit'; title: string; after: string; held: string | null; given: string | null; marked: string | null; due: string | null; max: number | null; ready: boolean; marks: Record<string, number | null> }
 interface Kid { id: number; name: string; n: number }
 interface Hw { id: number; title: string; due: string; said: number[] }
 interface Info { unit: number | null; next: string; students: Kid[]; tests: Test[]; extra: { id: number; title: string; max: number; n: number }[]; given: { id: number; title: string; due: string }[]; hw: Hw[] }
-interface Open { id: number; title: string; class: number; subject: number; cname: string; sname: string; held: string; late: boolean }
+export interface Open { id: number; title: string; class: number; subject: number; cname: string; sname: string; held: string; late: boolean }
 type HwSt = 'done' | 'partial' | 'redo' | 'not_done'
 
 /** تُفتح قبل نهاية الحصة بكذا دقيقة، وتبقى بعدها كذا */
-const EARLY = 5, AFTER = 10
-const rpc = async <T,>(f: string, a: Record<string, unknown> = {}): Promise<T> => { const { data, error } = await supabase!.rpc(f, a); if (error) throw new Error(/fetch|network/i.test(error.message) ? 'تعذّر الاتصال. تأكد من الإنترنت وحاول مرة أخرى.' : error.message); return data as T }
+// eslint-disable-next-line react-refresh/only-export-components
+export const EARLY = 5, AFTER = 10
+// eslint-disable-next-line react-refresh/only-export-components
+export const rpc = async <T,>(f: string, a: Record<string, unknown> = {}): Promise<T> => { const { data, error } = await supabase!.rpc(f, a); if (error) throw new Error(/fetch|network/i.test(error.message) ? 'تعذّر الاتصال. تأكد من الإنترنت وحاول مرة أخرى.' : error.message); return data as T }
 const ar = (s: string) => s.replace(/\d/g, (x) => num(+x))
-const clock = (m: number) => ar(`${((Math.floor(m / 60) + 11) % 12) + 1}:${String(m % 60).padStart(2, '0')}`)
-const wd = (d: string) => { const x = parseLocal(d); return `${x.toLocaleDateString('ar', { weekday: 'long' })} ${num(x.getDate())}/${num(x.getMonth() + 1)}` }
+// eslint-disable-next-line react-refresh/only-export-components
+export const clock = (m: number) => ar(`${((Math.floor(m / 60) + 11) % 12) + 1}:${String(m % 60).padStart(2, '0')}`)
+// eslint-disable-next-line react-refresh/only-export-components
+export const wd = (d: string) => { const x = parseLocal(d); return `${x.toLocaleDateString('ar', { weekday: 'long' })} ${num(x.getDate())}/${num(x.getMonth() + 1)}` }
 const dayT = (d: string) => d === todayISO() ? 'اليوم' : wd(d)
-const ORD = ['', 'الأولى', 'الثانية', 'الثالثة', 'الرابعة', 'الخامسة', 'السادسة', 'السابعة', 'الثامنة', 'التاسعة', 'العاشرة']
+// eslint-disable-next-line react-refresh/only-export-components
+export const ORD = ['', 'الأولى', 'الثانية', 'الثالثة', 'الرابعة', 'الخامسة', 'السادسة', 'السابعة', 'الثامنة', 'التاسعة', 'العاشرة']
 const key = (r: Row) => `${r.day}|${r.period}|${r.class}`
 const min = (t: string) => +t.slice(0, 2) * 60 + +t.slice(3, 5)
 /** علامة مكتوبة بأرقام عربية أو إنجليزية */
@@ -46,8 +51,10 @@ function times(S: any, w: any, r: { day: string; period: number; real: number })
     t += len + (br || (g ? 0 : S.passing_minutes ?? 0))
   }
 }
-async function board(from: string, to: string): Promise<Row[]> {
-  const l = (await rpc<Omit<Row, 'from' | 'to'>[]>('period_board', { p_from: from, p_to: to })).filter((r) => !r.exam); if (!l.length) return []
+const board = async (from: string, to: string): Promise<Row[]> => withTimes((await rpc<Omit<Row, 'from' | 'to'>[]>('period_board', { p_from: from, p_to: to })).filter((r) => !r.exam))
+// eslint-disable-next-line react-refresh/only-export-components
+export async function withTimes<T extends { week: number; day: string; period: number; real: number }>(l: T[]): Promise<(T & { from: number; to: number })[]> {
+  if (!l.length) return []
   const [s, w] = await Promise.all([supabase!.from('tt_settings').select('*').eq('id', 1).maybeSingle(), supabase!.from('tt_weeks').select('id, week_start, day_starts, day_events, special').in('id', [...new Set(l.map((r) => r.week))])])
   if (s.error || w.error || !s.data) throw new Error('تعذّر تحميل أوقات الحصص.')
   return l.flatMap((r) => { const k = (w.data as any[]).find((x) => x.id === r.week); if (!k) return []; const [a, b] = times(s.data, k, r); return [{ ...r, from: a, to: b }] })
@@ -106,7 +113,7 @@ function Idea({ st, cls, onDone }: { st: S[]; cls: number; onDone?: (g: string, 
 }
 
 const NONE: [Kind, string][] = [['review', 'مراجعة'], ['test', 'اختبار'], ['none', 'لم تُعطَ']]
-function Fill({ r, head, onDone, onBack }: { r: Row; head: string; onDone: () => void; onBack?: () => void }) {
+export function Fill({ r, head, onDone, onBack }: { r: Row; head: string; onDone: () => void; onBack?: () => void }) {
   const toast = useToast(), [i, setI] = useState<Info | null>(null), [st, setSt] = useState<S[] | null>(null), [err, setErr] = useState(''), [busy, setBusy] = useState(false)
   const [pick, setPick] = useState<string[]>([]), [kind, setKind] = useState<Kind | null>(null), [note, setNote] = useState(r.log?.note ?? ''), [more, setMore] = useState(0), [add, setAdd] = useState<'mark' | 'hw' | null>(null), [edit, setEdit] = useState(false)
   const load = useCallback(async () => { try { const x = await rpc<Info>('period_info', { p_class: r.class, p_subject: r.subject, p_day: r.day }); setI(x); setSt(x.unit ? await goals(x.unit, r.class) : []); setErr('') } catch (e) { setErr((e as Error).message) } }, [r.class, r.subject, r.day])
@@ -162,7 +169,7 @@ function Tests({ r, i, busy, run }: { r: Row; i: Info; busy: boolean; run: (f: (
         : now}</div> })}</>
 }
 /** علامات اختبار من قائمة «بانتظارك»، دون فتح حصة */
-function TestMarks({ o, onClose }: { o: Open; onClose: () => void }) {
+export function TestMarks({ o, onClose }: { o: Open; onClose: () => void }) {
   const toast = useToast(), [i, setI] = useState<Info | null>(null), [err, setErr] = useState(''), [busy, setBusy] = useState(false)
   useEffect(() => { rpc<Info>('period_info', { p_class: o.class, p_subject: o.subject, p_day: o.held }).then(setI).catch((e) => setErr(e.message)) }, [o.class, o.subject, o.held])
   return <><div className="ps-say pd-h"><button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>رجوع</button><b>{ar(o.title)}</b><p>{o.cname}، {o.sname}، أُعطي {wd(o.held)}</p></div>

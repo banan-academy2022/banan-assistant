@@ -4,6 +4,8 @@ import { EmptyState, LoadingState, Notice } from '../../components/ui'
 import { num } from '../../lib/dates'
 import { supabase } from '../../lib/supabase'
 import { useToast } from '../../pages/admin/shared'
+import { SkillPlan, useSkillTabs } from './Pilot'
+import type { SkillTab } from './Pilot'
 import { ReadPlan } from './ReadPlan'
 import { PNAME, PSTAGES, ProgPlace, ProgPlay, progFn } from './ProgPlay'
 import type { PLesson, PStep, Prog, ProgApi } from './ProgPlay'
@@ -18,10 +20,13 @@ async function call<T>(g: Prog, body: Record<string, unknown>): Promise<T> {
   if (data?.error) throw new Error(data.error)
   return data as T
 }
-/** تبويب «البرامج»: القراءة والكتابة والإملاء والقواعد */
-export function Programs() {
-  const [v, setV] = useState<'read' | Prog>('read')
-  return <><div className="chips pg-top">{([['read', 'القراءة'], ['w', 'الكتابة'], ['d', 'الإملاء'], ['g', 'القواعد']] as const).map(([k, t]) => <button key={k} type="button" className="mg-pick mg-chip" aria-pressed={v === k} onClick={() => setV(k)}>{t}</button>)}</div>{v === 'read' ? <ReadPlan /> : <ProgPlan key={v} g={v} />}</>
+type PView = 'read' | Prog | SkillTab
+/** تبويب «البرامج»: كل ما هو خارج دروس الكتاب، في مكان واحد */
+export function Programs({ manager, first = 'read' }: { manager: boolean; first?: PView }) {
+  const [v, setV] = useState<PView>(first), { d, tabs, has } = useSkillTabs(manager)
+  const chip = (k: PView, t: string) => <button key={k} type="button" className="mg-pick mg-chip" aria-pressed={v === k} onClick={() => setV(k)}>{t}</button>
+  return <><div className="chips pg-top">{chip('read', 'القراءة')}{chip('w', 'الكتابة')}{chip('d', 'الإملاء')}{chip('g', 'القواعد')}{tabs.map(([k, t]) => chip(k, t))}</div>
+    {v === 'read' ? <ReadPlan /> : v === 'w' || v === 'd' || v === 'g' ? <ProgPlan key={v} g={v} /> : d && tabs.some(([k]) => k === v) ? <SkillPlan k={v} d={d} manager={manager} access={v !== 'talk' && v !== 'course' && has(v)} /> : <LoadingState rows={3} />}</>
 }
 function ProgPlan({ g }: { g: Prog }) {
   const toast = useToast(), [h, setH] = useState<Home | null>(null), [err, setErr] = useState(''), [cid, setCid] = useState(0), [c, setC] = useState<Cls | null>(null), [busy, setBusy] = useState(false), [play, setPlay] = useState<PLesson | null>(null), [place, setPlace] = useState(false), [stage, setStage] = useState(0), [note, setNote] = useState(''), [redo, setRedo] = useState(''), [move, setMove] = useState(0)

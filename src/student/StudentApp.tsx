@@ -12,7 +12,7 @@ import { Lit } from './Lit'
 import { MentalMath } from './Mental'
 import { Reading, readList, readName } from './Reading'
 import type { RLang } from './Reading'
-import { Program, progList, progStep } from './Programs'
+import { Program, progList, progStep, todayPrograms } from './Programs'
 import type { PLang } from './Programs'
 import { Writing } from './Writing'
 import { stageOf } from '../features/mental/stages'
@@ -188,9 +188,11 @@ function Home() {
     ]
     // برنامج القراءة: درس واحد في اليوم مهمة، وما زاد عليه باختياره
     const rdTodo = reads.filter((l) => l.place || (l.next && !l.today)).map((l): Todo => ({ id: `rd${l.lang}`, subj: l.lang === 'en' ? 'اللغة الإنجليزية' : 'اللغة العربية', title: l.place ? `${readName(l)}: من أين نبدأ؟` : `${readName(l)}: ${l.steps.find((x) => x.id === l.next)?.title ?? ''}`, kind: 'reading', note: l.steps.find((x) => x.id === l.next)?.back != null ? 'أعادته إليك معلمتك' : undefined, run: () => setRdg(l) }))
-    list0.push(...rdTodo)
+    // سقف اليوم أربع مهام: البرامج تملأ ما بقي منها، وواحد على الأقل كل يوم دوام
+    const lang: { id: string; back: boolean; t: Todo }[] = rdTodo.map((t) => ({ id: t.id, back: !!t.note, t }))
     // الكتابة والإملاء والقواعد: درس واحد في اليوم من أحدها
-    list0.push(...progs.filter((l) => l.turn).map((l): Todo => { const x = progStep(l); return { id: `pg${l.prog}`, subj: 'اللغة العربية', title: l.place ? `${l.name}: من أين نبدأ؟` : `${l.name}: ${x?.title ?? ''}`, kind: `prog${l.prog}`, note: x?.back != null ? 'أعادته إليك معلمتك' : undefined, run: () => setPrg(l) } }))
+    lang.push(...progs.filter((l) => l.turn).map((l) => { const t = ((): Todo => { const x = progStep(l); return { id: `pg${l.prog}`, subj: 'اللغة العربية', title: l.place ? `${l.name}: من أين نبدأ؟` : `${l.name}: ${x?.title ?? ''}`, kind: `prog${l.prog}`, note: x?.back != null ? 'أعادته إليك معلمتك' : undefined, run: () => setPrg(l) } })(); return { id: t.id, back: !!t.note, t } }))
+    const progDone = reads.filter((l) => l.today > 0).length + progs.filter((l) => l.today > 0).length
     const list = [...list0.filter((t) => examIds.has(t.id)), ...list0.filter((t) => !examIds.has(t.id))]
     const fin: Done[] = [
       ...(skills?.lessons ?? []).flatMap((l): Done[] => [...(!nextGoal(l) && l.goals.some((g) => g.today) ? [{ id: `g${l.id}`, title: l.goals.every((g) => g.job) ? `أعمال الدرس: ${l.title}` : `ورقة عمل: ${l.title}` }] : []), ...(l.quiz === 'today' ? [{ id: `gq${l.id}`, title: `كويز: ${l.title}` }] : [])]),
@@ -199,11 +201,12 @@ function Home() {
       ...P.done.filter((t) => t.kind !== 'path' || (!P.tasks.some((x) => x.station === t.station) && !(t.level === 'learn' && P.done.some((x) => x.station === t.station && x.level !== 'learn')))).map((t) => ({ id: `t${t.id}`, title: pilotName(t, paths, t.kind === 'path' && P.done.some((x) => x.station === t.station && x.level === 'learn')), undo: t.kind === 'homework' ? () => pathsCall({ action: 'pilot_tick', id: t.id, off: true }).then(loadPaths) : undefined })),
       ...(hw?.on ? hw.list.filter((h) => h.done && (!h.doneOn || h.doneOn === today)).map((h) => ({ id: `h${h.id}`, title: `${h.subject}: ${h.title}`, undo: () => pathsCall({ action: 'pilot_tick', hw: true, id: h.id, off: true }).then(loadHw) })) : []),
     ]
+    list.push(...todayPrograms(lang, list.length + fin.length - progDone, progDone, today).map((x) => x.t))
     return <Day name={me.name.split(' ').slice(0, 2).join(' ')} cls={me.className} todo={list} done={fin} later={later.map((h) => `${h.subject}: ${h.title}، للتسليم ${dayName(h.due)}`)} err={err} onWelcome={() => setHello(true)}
       live={live.map((i) => <button key={i.id} type="button" className="sp-live" onClick={() => go(i)}><span className="sp-pulse" /><b>{i.title}</b><small>الآن في الحصة، اضغط لتبدأ</small></button>)}
       feel={P.ask.slice(0, 1).map((t) => <PilotAsk key={t.id} t={t} name={pilotName(t, paths)} onDone={loadPaths} />)}
       prog={P.prog && <Progress week={P.prog.week} skills={[...P.prog.skills.map((s) => ({ name: { mental: 'الحساب الذهني', write: 'التعبير المتدرّج', talk: 'محادثة الإنجليزية' }[s.k] ?? '', what: { mental: 'درجة', write: 'محطات', talk: 'أيام' }[s.k] ?? '', done: s.done, total: s.total })), ...(skills?.progs ?? []).map((p) => ({ name: `مهارات ${p.subj}`, what: 'مهارة', done: p.done, total: p.total })), ...paths.units.filter((u) => !skills?.progs.some((p) => p.subj === u.subject)).map((u) => ({ name: `دروس ${u.subject}`, what: 'دروس', done: u.stations.filter((x) => x.quiz === 'done').length, total: u.stations.length }))]} />}
-      extra={<><NotesList list={notes} />{reads.filter((l) => l.today > 0 && l.next).map((l) => <button key={l.lang} type="button" className="sp-more-btn" onClick={() => { SND.tap(); setRdg(l) }}>{readName(l)}: أريد درسًا آخر</button>)}{!progs.some((x) => x.turn) && progs.filter((l) => l.next || l.place).map((l) => <button key={l.prog} type="button" className="sp-more-btn" onClick={() => { SND.tap(); setPrg(l) }}>{l.name}: أريد درسًا آخر</button>)}{(paths.units.length > 0 || badges.some((b) => b.on)) && <details className="sp-more"><summary>أريد أن أتدرّب أكثر</summary><Tracks paths={paths} has={has} open={(k, v) => { SND.tap(); if (k === 'path') setPathU({ unit: v! }); else if (k === 'mental') setMm(true); else if (k === 'spelling') setSp(true); else if (k === 'write') setWr(true); else setLit(true) }} /><Badges list={badges} /></details>}</>} />
+      extra={<><NotesList list={notes} />{reads.filter((l) => l.next && !list.some((t) => t.id === `rd${l.lang}`)).map((l) => <button key={l.lang} type="button" className="sp-more-btn" onClick={() => { SND.tap(); setRdg(l) }}>{readName(l)}: أريد درسًا آخر</button>)}{!list.some((t) => t.id.startsWith('pg')) && progs.filter((l) => l.next || l.place).map((l) => <button key={l.prog} type="button" className="sp-more-btn" onClick={() => { SND.tap(); setPrg(l) }}>{l.name}: أريد درسًا آخر</button>)}{(paths.units.length > 0 || badges.some((b) => b.on)) && <details className="sp-more"><summary>أريد أن أتدرّب أكثر</summary><Tracks paths={paths} has={has} open={(k, v) => { SND.tap(); if (k === 'path') setPathU({ unit: v! }); else if (k === 'mental') setMm(true); else if (k === 'spelling') setSp(true); else if (k === 'write') setWr(true); else setLit(true) }} /><Badges list={badges} /></details>}</>} />
   }
   return (
     <div className="sp-app">

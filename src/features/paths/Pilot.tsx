@@ -327,7 +327,6 @@ export function ReadyPlan({ manager, onExam }: { manager: boolean; onExam: () =>
   const { user } = useAuth()
   const [units, setUnits] = useState<Unit[] | null>(null), [err, setErr] = useState(''), [uid, setUid] = useState(0), [cid, setCid] = useState(0)
   const [rows, setRows] = useState<SeqRow[] | null>(null), [busy, setBusy] = useState(false), [order, setOrder] = useState(false), [undo, setUndo] = useState<{ s: SeqRow; step: Step } | null>(null)
-  const tracks = useTracks(), [tr, setTr] = useState<PlanTrack | 'course' | 'talk' | null>(null)
   const [prog, setProg] = useState<Record<number, string>>({}) // أين وصل الصف في كل مادة
   const [noGoals, setNoGoals] = useState<string[]>([]), [gProg, setGProg] = useState<Record<string, string>>({}) // صفوف على الخطة السابقة، وتقدّم الأهداف
   useEffect(() => { q<Unit[]>(sb().from('path_units').select('id, title, subject_id, grade_level, sort').order('sort')).then((u) => { setUnits(u); setUid(u[0]?.id ?? 0) }).catch((e) => setErr(e.message)) }, [])
@@ -344,13 +343,7 @@ export function ReadyPlan({ manager, onExam }: { manager: boolean; onExam: () =>
   useEffect(() => { setRows(null); load() }, [load])
   if (err) return <Notice tone="warn">{err}</Notice>
   if (!units || !d) return <LoadingState rows={4} />
-  const general = ([['mental', '🧠 الحساب الذهني'], ['write', '✍️ التعبير المتدرّج'], ['lit', '🏆 لغتي المتقدّمة']] as const).filter(([k]) => manager || trackClasses(k, d, false, user?.id, k !== 'write' && !!tracks?.has(k)).length > 0)
-  const g7 = manager || (general.some(([k]) => k === 'write' || k === 'mental') && d.classes.some((c) => c.gradeLevel === 7 && d.teaching.some((t) => t.teacherId === user?.id && t.classId === c.id && !t.endDate)))
-  const talk = talkClasses(d, manager, user?.id).length > 0, at = tr ?? (!u ? general[0]?.[0] : null)
-  const heads = <div className="chips">{units.filter((y) => !GOAL_ONLY.includes(y.id) || manager || d.classes.some((c) => isDemo(c.name))).map((y) => <button key={y.id} type="button" className="mg-cat" aria-selected={!at && y.id === uid} onClick={() => { setTr(null); setUid(y.id) }}>{d.subjects.find((s) => s.id === y.subject_id)?.name}: {y.title}{u && prog[y.id] && y.grade_level === u.grade_level ? ` (${gProg[`${cls}-${y.id}`] ?? prog[y.id]})` : ''}</button>)}{g7 && <button type="button" className="mg-cat" aria-selected={at === 'course'} onClick={() => setTr('course')}>📅 جدول المهارات</button>}{general.map(([k, n]) => <button key={k} type="button" className="mg-cat" aria-selected={at === k} onClick={() => setTr(k)}>{n}</button>)}{talk && <button type="button" className="mg-cat" aria-selected={at === 'talk'} onClick={() => setTr('talk')}>🗣️ محادثة الإنجليزية</button>}</div>
-  if (at === 'talk') return <div className="ps">{heads}<TalkPlan d={d} manager={manager} /></div>
-  if (at === 'course') return <div className="ps">{heads}<CoursePlan d={d} manager={manager} me={user?.id} /></div>
-  if (at) return <div className="ps">{heads}<TrackPlan key={at} track={at} d={d} manager={manager} access={at !== 'write' && !!tracks?.has(at)} /></div>
+  const heads = <div className="chips">{units.filter((y) => !GOAL_ONLY.includes(y.id) || manager || d.classes.some((c) => isDemo(c.name))).map((y) => <button key={y.id} type="button" className="mg-cat" aria-selected={y.id === uid} onClick={() => setUid(y.id)}>{d.subjects.find((s) => s.id === y.subject_id)?.name}: {y.title}{u && prog[y.id] && y.grade_level === u.grade_level ? ` (${gProg[`${cls}-${y.id}`] ?? prog[y.id]})` : ''}</button>)}</div>
   if (!u) return <EmptyState title="لا توجد وحدات جاهزة لموادك بعد" />
   const act = async (f: () => PromiseLike<{ data: unknown; error: { message: string } | null }>, ok: string) => { setBusy(true); try { await q(f()); toast.ok(ok); await load() } catch (e) { toast.fail(e) } finally { setBusy(false) } }
   const step = (s: SeqRow, k: Step, on: boolean) => act(() => sb().rpc('path_step', { p_class: cls, p_station: s.station_id, p_step: k, p_on: on }), on ? (k === 'taught' ? 'فُتح الدرس للطلاب، ويصل إليهم ضمن مهامهم' : k === 'quiz' ? 'فُتح الكويز، ويصل إلى من أنهى التدريب' : 'فُتح التسجيل الصوتي') : 'تم التراجع')
@@ -381,3 +374,19 @@ export function ReadyPlan({ manager, onExam }: { manager: boolean; onExam: () =>
 }
 type Step = 'taught' | 'aloud' | 'quiz'
 export const Tick = ({ on, label, note, busy, hint, go }: { on: boolean; label: string; note: string; busy: boolean; hint?: boolean; go: () => void }) => <button type="button" role="checkbox" aria-checked={on} className={'sq-t' + (hint ? ' hint' : '')} disabled={busy} onClick={go}><i aria-hidden="true">{on ? '✓' : ''}</i><span><b>{label}</b><small>{hint ? 'الكل جاهز، افتحه الآن' : note}</small></span></button>
+
+type Academic = Awaited<ReturnType<typeof loadAcademic>>
+/** المهارات اليومية في تبويب «البرامج»: ما يحقّ لهذا الحساب أن يراه منها */
+export type SkillTab = PlanTrack | 'course' | 'talk'
+// eslint-disable-next-line react-refresh/only-export-components
+export function useSkillTabs(manager: boolean): { d: Academic | null; tabs: [SkillTab, string][]; has: (k: PlanTrack) => boolean } {
+  const { data: d } = useLoader(loadAcademic), { user } = useAuth(), tracks = useTracks()
+  if (!d) return { d: null, tabs: [], has: () => false }
+  const general = ([['mental', 'الحساب الذهني'], ['write', 'التعبير المتدرّج'], ['lit', 'لغتي المتقدّمة']] as [PlanTrack, string][]).filter(([k]) => manager || trackClasses(k, d, false, user?.id, k !== 'write' && !!tracks?.has(k)).length > 0)
+  const g7 = manager || (general.some(([k]) => k === 'write' || k === 'mental') && d.classes.some((c) => c.gradeLevel === 7 && d.teaching.some((t) => t.teacherId === user?.id && t.classId === c.id && !t.endDate)))
+  return { d, tabs: [...(talkClasses(d, manager, user?.id).length ? [['talk', 'محادثة الإنجليزية']] : []), ...general, ...(g7 ? [['course', 'جدول المهارات']] : [])] as [SkillTab, string][], has: (k) => k !== 'write' && !!tracks?.has(k) }
+}
+export function SkillPlan({ k, d, manager, access }: { k: SkillTab; d: Academic; manager: boolean; access: boolean }) {
+  const { user } = useAuth()
+  return k === 'talk' ? <div className="ps"><TalkPlan d={d} manager={manager} /></div> : k === 'course' ? <div className="ps"><CoursePlan d={d} manager={manager} me={user?.id} /></div> : <div className="ps"><TrackPlan key={k} track={k} d={d} manager={manager} access={access} /></div>
+}

@@ -43,12 +43,12 @@ type PTab = 'board' | 'load' | 'inbox' | 'plan' | 'stations' | 'taught' | 'read'
 export function PathsStaff({ only }: { only?: 'plan' | 'board' | 'load' }) {
   const { user } = useAuth()
   const manager = user?.role === 'admin' || user?.role === 'assistant'
-  const [t, setT] = useState<PTab | null>(() => (location.hash.match(/^#paths-(inbox|plan|stations|taught|read)$/)?.[1] as PTab) ?? null), v = t ?? (only === 'load' ? 'load' : manager && only !== 'plan' ? 'board' : 'plan')
+  const [t, setT] = useState<PTab | null>(() => (location.hash.match(/^#paths-(inbox|plan|stations|taught|read|write)$/)?.[1].replace('write', 'read') as PTab) ?? null), v = t ?? (only === 'load' ? 'load' : manager && only !== 'plan' ? 'board' : 'plan')
   const extra = manager && !only
   return (
     <>
-      {(only === undefined || only === 'plan') && <Tabs tabs={[...(extra ? [{ id: 'board' as const, label: 'لوحة التجربة' }] : []), { id: 'plan' as const, label: 'الخطة' }, ...(manager ? [{ id: 'taught' as const, label: 'تقدّم الشرح' }] : []), { id: 'read' as const, label: 'البرامج' }, { id: 'inbox' as const, label: 'يحتاجون إلى شرح' }, { id: 'stations' as const, label: 'المحطات والمواد' }, ...(extra ? [{ id: 'load' as const, label: 'وقت الواجبات' }] : [])]} value={v} onChange={setT} />}
-      <div style={{ marginTop: 14 }}>{v === 'board' ? <PilotBoard onAloud={() => setT('stations')} /> : v === 'taught' && manager ? <TeachProgress /> : v === 'read' ? <Programs /> : v === 'load' ? <LoadHome /> : v === 'inbox' ? <TeacherInbox onAloud={() => setT('stations')} /> : v === 'plan' ? <ReadyPlan manager={manager} onExam={() => setT('stations')} /> : <StationsView />}</div>
+      {(only === undefined || only === 'plan') && <Tabs tabs={[...(extra ? [{ id: 'board' as const, label: 'لوحة التجربة' }] : []), { id: 'plan' as const, label: 'الخطة' }, { id: 'read' as const, label: 'البرامج' }, { id: 'inbox' as const, label: 'يحتاجون إلى شرح' }, ...(manager ? [{ id: 'taught' as const, label: 'تقدّم الشرح' }] : []), { id: 'stations' as const, label: 'المحطات والمواد' }, ...(extra ? [{ id: 'load' as const, label: 'وقت الواجبات' }] : [])]} value={v} onChange={setT} />}
+      <div style={{ marginTop: 14 }}>{v === 'board' ? <PilotBoard onAloud={() => setT('stations')} /> : v === 'taught' && manager ? <TeachProgress /> : v === 'read' ? <Programs manager={manager} first={location.hash === '#paths-write' ? 'write' : 'read'} /> : v === 'load' ? <LoadHome /> : v === 'inbox' ? <TeacherInbox onAloud={() => setT('stations')} /> : v === 'plan' ? <ReadyPlan manager={manager} onExam={() => setT('stations')} /> : <StationsView />}</div>
     </>
   )
 }

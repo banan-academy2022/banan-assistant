@@ -14,6 +14,14 @@ async function call<T>(g: Prog, body: Record<string, unknown>): Promise<T> {
 }
 export const progList = async () => (await Promise.all((['w', 'd', 'g'] as Prog[]).map((g) => call<PLang & { on: boolean }>(g, { action: 'list' }).catch(() => null)))).filter((x): x is PLang & { on: boolean } => !!x?.on)
 export const progStep = (l: PLang) => l.steps.find((x) => x.id === l.next)
+/** كم برنامجًا في اليوم: أربع مهام على الأكثر مع الواجبات والدروس، وواحد على الأقل. يدور الدور بالأيام، والجمعة والأحد راحة.
+ *  القاعدة نفسها في skills-tasks/watch.ts (شاشة المشرف). ما أعادته المعلمة يظهر دائمًا. */
+export function todayPrograms<T extends { id: string; back: boolean }>(open: T[], others: number, done: number, today: string): T[] {
+  const t = Date.parse(today + 'T12:00:00Z'), wd = new Date(t).getUTCDay(), off = wd === 5 || wd === 0, back = open.filter((x) => x.back)
+  const K = ['rdar', 'pg', 'rden'], at = Math.floor(t / 86400_000) % 3, rank = (id: string) => (K.indexOf(id.startsWith('pg') ? 'pg' : id) - at + 3) % 3
+  const seats = off ? 0 : Math.max(0, Math.max(1, 4 - others) - done - back.length)
+  return [...back, ...open.filter((x) => !x.back).sort((a, b) => rank(a.id) - rank(b.id)).slice(0, seats)]
+}
 export function Program({ l, onExit }: { l: PLang; onExit: () => void }) {
   const [d, setD] = useState<{ lesson: PLesson; note: string | null; parts: Record<string, string> | null; sent: boolean } | null>(null), [err, setErr] = useState(''), g = l.prog
   useEffect(() => { if (!l.place && l.next) call<NonNullable<typeof d>>(g, { action: 'get', lesson: l.next }).then(setD).catch((e) => setErr(e.message)) }, [g, l.place, l.next])
