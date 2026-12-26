@@ -5,7 +5,7 @@ import { num } from '../../lib/dates'
 import { supabase } from '../../lib/supabase'
 import { useToast } from '../../pages/admin/shared'
 import { ReadPlan } from './ReadPlan'
-import { PFN, PNAME, PSTAGES, ProgPlace, ProgPlay } from './ProgPlay'
+import { PNAME, PSTAGES, ProgPlace, ProgPlay, progFn } from './ProgPlay'
 import type { PLesson, PStep, Prog, ProgApi } from './ProgPlay'
 
 interface Home { mgr: boolean; lessons: { id: string; stage: number; title: string }[]; classes: { id: number; name: string; on: boolean }[] }
@@ -13,7 +13,7 @@ interface Kid { id: number; name: string; start: string | null; now: { id: strin
 interface Cls { on: boolean; kids: Kid[]; wait: { student: number; name: string; lesson: string; parts: { l: string; t: string }[] }[] }
 const API: ProgApi = { done: async (d) => d.pct >= 80, text: async () => {} }
 async function call<T>(g: Prog, body: Record<string, unknown>): Promise<T> {
-  const { data, error } = await supabase!.functions.invoke(PFN[g], { body })
+  const { data, error } = await supabase!.functions.invoke(progFn(g, body), { body })
   if (error) throw new Error('تعذّر الاتصال. تأكد من الإنترنت وحاول مرة أخرى.')
   if (data?.error) throw new Error(data.error)
   return data as T

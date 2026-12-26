@@ -15,7 +15,9 @@ export type PStep =
   | { k: 'essay'; ask: string; f: { k: string; l: string; s?: string; m: number }[]; see: string[]; model: string }
 export interface PLesson { id: string; stage: number; title: string; steps: PStep[] }
 export type Prog = 'w' | 'd' | 'g'
-export const PFN: Record<Prog, string> = { w: 'prog-write', d: 'prog-spell', g: 'prog-gram' }
+const PFN: Record<Prog, string> = { w: 'prog-write', d: 'prog-spell', g: 'prog-gram' }, PARTS: Record<Prog, number> = { w: 4, d: 4, g: 2 }
+/** محتوى كل برنامج موزّع على دوال بحسب الدرجة (pack.ts)، وما لا يخصّ درسًا يذهب إلى الأولى */
+export const progFn = (g: Prog, b: Record<string, unknown>) => { const s = typeof b.lesson === 'string' && b.action !== 't_start' ? +b.lesson[1] : /probe$/.test(String(b.action)) ? Number(b.stage) : 1, k = Math.floor((s - 1) / PARTS[g]); return PFN[g] + (k ? '-' + 'abcd'[k] : '') }
 export interface ProgApi { done: (d: { pct: number; weak: string[] }) => Promise<boolean>; text: (parts: Record<string, string>, send: boolean) => Promise<void>; ok?: () => void; no?: () => void; win?: () => void; tap?: () => void }
 export const PNAME: Record<Prog, string> = { w: 'الكتابة', d: 'الإملاء', g: 'القواعد' }
 export const PSTAGES: Record<Prog, string[]> = {

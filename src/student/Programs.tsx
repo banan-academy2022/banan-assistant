@@ -1,13 +1,13 @@
 /** ✍️ برامج الكتابة والإملاء والقواعد عند الطالب: أول مرة أسئلة قصيرة تحدد البداية، ثم درس بعد درس. */
 import { useEffect, useState } from 'react'
-import { PFN, ProgPlace, ProgPlay } from '../features/paths/ProgPlay'
+import { ProgPlace, ProgPlay, progFn } from '../features/paths/ProgPlay'
 import type { PLesson, PStep, Prog, ProgApi } from '../features/paths/ProgPlay'
 import { SND, sb } from './core'
 
 export interface PLang { prog: Prog; name: string; place: boolean; grade: number; next: string | null; today: number; /** دوره اليوم: البرامج تتناوب */ turn: boolean; steps: { id: string; stage: number; title: string; st: 'done' | 'skip' | 'open' | 'lock'; back: string | null }[] }
 async function call<T>(g: Prog, body: Record<string, unknown>): Promise<T> {
   if (!sb) throw new Error('الموقع غير متصل.')
-  const { data, error } = await sb.functions.invoke(PFN[g], { body })
+  const { data, error } = await sb.functions.invoke(progFn(g, body), { body })
   if (error) throw new Error('تعذّر الاتصال. تأكد من الإنترنت وحاول مرة أخرى.')
   if (data?.error) throw new Error(data.error)
   return data as T
