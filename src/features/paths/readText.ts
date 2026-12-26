@@ -33,7 +33,7 @@ export const result = (o: Out[], reach: number, x: Pick<Read, 'why' | 'tries' | 
 
 /* ===== الصوت النموذجي ===== */
 /** يُرفع مع كل تغيير في ملفات public/read حتى لا يختلط فهرس جديد بصوت قديم محفوظ في الجهاز */
-const VER = 6
+const VER = 7
 const HOME = 'https://students.banan-academy.com/read/', base = () => (/^(students\.|localhost)/.test(location.hostname) ? new URL('read/', location.href).href : HOME)
 export interface Voice { /** ملف كلماته المفردة */ wf?: string; f: string; t: ([number, number] | null)[]; w: ([number, number] | null)[] }
 const key = (t: string) => { let h = 5381; for (const c of t.replace(/\s+/g, ' ').trim()) h = (Math.imul(h, 33) + c.codePointAt(0)!) >>> 0; return h.toString(16) }
@@ -65,6 +65,11 @@ function pcm(src: string): Promise<Pcm> {
   if (!p) { p = fetch(src).then((r) => r.arrayBuffer()).then((b) => new OfflineAudioContext(1, 1, 24000).decodeAudioData(b)).then((b) => { const x = b.getChannelData(0), d = new Int16Array(x.length); for (let i = 0; i < x.length; i++) d[i] = Math.max(-1, Math.min(1, x[i] * 1.45)) * 32767; const o = { d, r: b.sampleRate }; ready.set(src, o); return o }); p.catch(() => work.delete(src)); work.set(src, p) }
   return p
 }
+/** خط النسخ لتعليم الكتابة: من ملفات القراءة نفسها، فلا يحتاجه كل تطبيق في خطوطه */
+let nk: Promise<void> | null = null
+export const naskh = (): Promise<void> => (nk ??= new FontFace('Banan Naskh', `url(${base()}naskh.woff2)`, { weight: '600' }).load().then((f) => { document.fonts.add(f) }).catch(() => { nk = null }))
+/** أعلى الشاشة: الصفحة نفسها، أو نافذة «جرّبه» عند الطاقم */
+export const toTop = () => { window.scrollTo(0, 0); document.querySelector('.rpl-full')?.scrollTo(0, 0) }
 const LEAD = 0.3
 /** WAV: سكوت قصير يستيقظ فيه مكبّر الصوت، ثم الكلمة كاملة */
 function slice({ d, r }: Pcm, s: number, e: number, tight: boolean) {

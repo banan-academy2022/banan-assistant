@@ -13,7 +13,7 @@ import { GOAL_ONLY, ErrorRow, loadErrors, PilotBoard, ReadyPlan, TeacherInbox } 
 import type { ErrRow } from './Pilot'
 import { LoadPlan } from './LoadPlan'
 import { TeachProgress } from './TeachProgress'
-import { ReadPlan } from './ReadPlan'
+import { Programs } from './ProgPlan'
 import { bare, speak } from './speech'
 import type { Gloss } from './speech'
 import './paths-staff.css'
@@ -47,8 +47,8 @@ export function PathsStaff({ only }: { only?: 'plan' | 'board' | 'load' }) {
   const extra = manager && !only
   return (
     <>
-      {(only === undefined || only === 'plan') && <Tabs tabs={[...(extra ? [{ id: 'board' as const, label: 'لوحة التجربة' }] : []), { id: 'plan' as const, label: 'الخطة' }, ...(manager ? [{ id: 'taught' as const, label: 'تقدّم الشرح' }] : []), { id: 'read' as const, label: 'برنامج القراءة' }, { id: 'inbox' as const, label: 'يحتاجون إلى شرح' }, { id: 'stations' as const, label: 'المحطات والمواد' }, ...(extra ? [{ id: 'load' as const, label: 'وقت الواجبات' }] : [])]} value={v} onChange={setT} />}
-      <div style={{ marginTop: 14 }}>{v === 'board' ? <PilotBoard onAloud={() => setT('stations')} /> : v === 'taught' && manager ? <TeachProgress /> : v === 'read' ? <ReadPlan /> : v === 'load' ? <LoadHome /> : v === 'inbox' ? <TeacherInbox onAloud={() => setT('stations')} /> : v === 'plan' ? <ReadyPlan manager={manager} onExam={() => setT('stations')} /> : <StationsView />}</div>
+      {(only === undefined || only === 'plan') && <Tabs tabs={[...(extra ? [{ id: 'board' as const, label: 'لوحة التجربة' }] : []), { id: 'plan' as const, label: 'الخطة' }, ...(manager ? [{ id: 'taught' as const, label: 'تقدّم الشرح' }] : []), { id: 'read' as const, label: 'البرامج' }, { id: 'inbox' as const, label: 'يحتاجون إلى شرح' }, { id: 'stations' as const, label: 'المحطات والمواد' }, ...(extra ? [{ id: 'load' as const, label: 'وقت الواجبات' }] : [])]} value={v} onChange={setT} />}
+      <div style={{ marginTop: 14 }}>{v === 'board' ? <PilotBoard onAloud={() => setT('stations')} /> : v === 'taught' && manager ? <TeachProgress /> : v === 'read' ? <Programs /> : v === 'load' ? <LoadHome /> : v === 'inbox' ? <TeacherInbox onAloud={() => setT('stations')} /> : v === 'plan' ? <ReadyPlan manager={manager} onExam={() => setT('stations')} /> : <StationsView />}</div>
     </>
   )
 }

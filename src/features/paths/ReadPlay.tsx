@@ -1,7 +1,7 @@
 /** درس من برنامج القراءة: يتعلّم ← يسمع ويختار ← يركّب ← يكتب ← يقرأ بصوته. شاشة واحدة لكل مطلوب، وما يخطئ فيه يعود إليه حتى يصيب. */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
-import { bank, player, voices } from './readText'
+import { bank, player, voices, toTop } from './readText'
 import type { Read, Voices } from './readText'
 import { HK, hearOne, openHaraka } from './harakaEar'
 import type { Said } from './harakaEar'
@@ -32,7 +32,7 @@ export function ReadPlay({ l, gate, api, note, onExit }: { l: RLesson; gate: boo
   const [at, setAt] = useState(0), S = useRef({ right: 0, total: 0, weak: new Set<string>(), read: 'none' as Done['read'], sent: false }), [res, setRes] = useState<boolean | null>(null), [busy, setBusy] = useState(false)
   const score = (ok: boolean, w: string) => { S.current.total++; if (ok) S.current.right++; else S.current.weak.add(w) }
   const finish = async () => { const s = S.current; setBusy(true); setErr(''); try { const ok = await api.done({ pct: s.total ? Math.round((s.right / s.total) * 100) : 100, weak: [...s.weak].map(plain), read: s.read, sent: s.sent }); setRes(ok); if (ok) api.win?.() } catch (e) { setErr((e as Error).message) } finally { setBusy(false) } }
-  const next = () => { P.stop(); window.scrollTo(0, 0); if (at + 1 < steps.length) setAt(at + 1); else { setAt(steps.length); finish() } }
+  const next = () => { P.stop(); toTop(); if (at + 1 < steps.length) setAt(at + 1); else { setAt(steps.length); finish() } }
   const say = (t: string) => B?.say(B.has(t) ? t : `/${t}/`)
   const step = steps[at]
   const top = <header className="rp-top"><button type="button" onClick={onExit}>→ رجوع</button><span className="rp-dots" aria-label={`الخطوة ${at + 1} من ${steps.length}`}>{steps.map((s, i) => <i key={s} className={i < at ? 'on' : i === at ? 'now' : ''} />)}</span><b dir="auto">{l.title}</b></header>
@@ -93,7 +93,7 @@ function Pick({ title, items, en, say, score, api, onDone, text }: { title: stri
   const [Q, setQ] = useState(() => items.map((x) => ({ ...x, first: true }))), [i, setI] = useState(0), [got, setGot] = useState<string | null>(null), x = Q[i], ok = got === x.a, t = useRef(0)
   useEffect(() => { if (!x.q) t.current = window.setTimeout(() => say(x.t), 250); return () => clearTimeout(t.current) }, [i]) // eslint-disable-line react-hooks/exhaustive-deps
   const pick = (o: string) => { if (got) return; setGot(o); const good = o === x.a; if (x.first) score(good, x.q ? '' : x.t); if (good) api.ok?.(); else { api.no?.(); if (!x.q) { t.current = window.setTimeout(() => say(x.t), 500); setQ([...Q, { ...x, o: mixUp(x.o), first: false }]) } } }
-  const go = () => { clearTimeout(t.current); setGot(null); if (i + 1 < Q.length) { setI(i + 1); window.scrollTo(0, 0) } else onDone() }
+  const go = () => { clearTimeout(t.current); setGot(null); if (i + 1 < Q.length) { setI(i + 1); toTop() } else onDone() }
   return <div className="rp-c">{x.q ? <><h2 dir="auto">{x.q}</h2>{text && <details className="rp-back"><summary>ارجع إلى النص</summary><div dir={en ? 'ltr' : 'rtl'}>{text.split('\n').map((p) => <p key={p}>{p}</p>)}</div></details>}</> : <><p className="rp-do">{title}</p>{x.e && <span className="rp-emo" aria-hidden="true">{x.e}</span>}<Ear big on={() => say(x.t)} /></>}
     <div className={'rp-opts' + (x.q ? ' long' : '')} dir={en ? 'ltr' : 'rtl'}>{x.o.map((o) => <button key={o} type="button" disabled={!!got} className={got ? (o === x.a ? 'ok' : o === got ? 'no' : '') : ''} onClick={() => pick(o)}>{o}</button>)}</div>
     {got && <div className={'rp-say ' + (ok ? 'ok' : 'no')} role="status">{ok ? 'صحيح' : x.q ? <>الجواب: <bdi>{x.a}</bdi></> : x.e ? <>تبدأ بـ <bdi>{x.a}</bdi></> : <>هذه <bdi>{x.a}</bdi>، وأنت اخترت <button type="button" onClick={() => say(got)}><bdi>{got}</bdi></button></>}</div>}
@@ -190,7 +190,7 @@ export function ReadPlace({ en, grade, get, onDone, onExit, api }: { en: boolean
   const P = useMemo(() => player(), []), [go, setGo] = useState(false), [d, setD] = useState<Probe | null>(null), [B, setB] = useState<Awaited<ReturnType<typeof bank>> | null>(null), [part, setPart] = useState<'pick' | 'read'>('pick'), [err, setErr] = useState(''), [fin, setFin] = useState(false)
   const R = useRef({ right: 0, total: 0, log: [] as { stage: number; pct: number; errs: number | null }[], up: false })
   const end = async (stage: number) => { setD(null); setFin(true); try { await onDone(stage, R.current.log) } catch (e) { setErr((e as Error).message) } }
-  const load = async (s: number) => { setD(null); setErr(''); try { const p = await get(s); R.current.right = R.current.total = 0; setB(await bank(p.items.flatMap((x) => [x.t, ...x.o]).flatMap((t) => [t, `/${t}/`]), P)); setPart(p.items.length ? 'pick' : 'read'); setD(p); window.scrollTo(0, 0) } catch (e) { setErr((e as Error).message || 'تعذّر التحميل. حاول مرة أخرى.') } }
+  const load = async (s: number) => { setD(null); setErr(''); try { const p = await get(s); R.current.right = R.current.total = 0; setB(await bank(p.items.flatMap((x) => [x.t, ...x.o]).flatMap((t) => [t, `/${t}/`]), P)); setPart(p.items.length ? 'pick' : 'read'); setD(p); toTop() } catch (e) { setErr((e as Error).message || 'تعذّر التحميل. حاول مرة أخرى.') } }
   const judge = (errs: number | null) => { const r = R.current, pct = r.total ? Math.round((r.right / r.total) * 100) : 100, s = d!.stage, ok = pct >= 75 && (errs === null || errs <= d!.lim); r.log.push({ stage: s, pct, errs }); if (ok) { r.up = true; if (s >= 7) end(8); else load(s + 1) } else if (!r.up && s > 1) load(s - 1 || 1); else end(ok ? s + 1 : s) }
   // نزل درجة وأصاب فيها: بدايته الدرجة التي بعدها
   const settle = (errs: number | null) => { const r = R.current, low = r.log.at(-1); if (!r.up && low && d!.stage < low.stage) { const pct = r.total ? Math.round((r.right / r.total) * 100) : 100, ok = pct >= 75 && (errs === null || errs <= d!.lim); r.log.push({ stage: d!.stage, pct, errs }); if (ok) end(d!.stage + 1); else if (d!.stage > 1) load(d!.stage - 1); else end(1) } else judge(errs) }

@@ -33,7 +33,7 @@ export function ReadPlan() {
   const open = async (id: string) => { setBusy(true); try { setPlay((await call<{ lesson: RLesson }>({ action: 't_lesson', lesson: id })).lesson); window.scrollTo(0, 0) } catch (e) { toast.fail(e) } finally { setBusy(false) } }
   if (err) return <Notice tone="warn">{err}</Notice>
   if (!h) return <LoadingState rows={4} />
-  if (play) return <div className="ps"><Notice tone="info">تجربة: ترى الدرس كما يراه الطالب، ولا يُحفظ شيء.</Notice><div className="rpl-try"><ReadPlay key={play.id} l={play} gate={false} api={{ done: async (d) => d.pct >= 80 && d.read !== 'weak', send: async () => {} }} onExit={() => setPlay(null)} /></div></div>
+  if (play) return <div className="ps"><div className="rpl-full rpl-try"><p className="rpl-tag">تجربة: ترى الدرس كما يراه الطالب، ولا يُحفظ شيء</p><ReadPlay key={play.id} l={play} gate={false} api={{ done: async (d) => d.pct >= 80 && d.read !== 'weak', send: async () => {} }} onExit={() => setPlay(null)} /></div></div>
   if (!h.classes.length) return <EmptyState title="لم يُشغَّل برنامج القراءة لصفوفك بعد" />
   const T = (id: string) => h.lessons[g].find((l) => l.id === id)?.title ?? id, sn = (s: number) => `الدرجة ${num(s)}: ${STAGES[g][s - 1]}`
   return <div className="ps">
