@@ -61,3 +61,5 @@
 .rd-top{position:sticky;top:8px;z-index:4;display:flex;justify-content:space-between;gap:12px;background:#fff;color:#2b2938;border-radius:18px;padding:13px 18px;font-size:18px;font-weight:700;box-shadow:0 12px 28px -14px #000a}
 .rd-dl{margin:0;background:#fff;color:#2b2938;border-radius:20px;padding:14px 18px;display:grid;gap:2px;font-size:17px;text-align:center}.ln-card small{font-size:17px}
 .sp-more-btn{width:100%;min-height:54px;border:0;border-radius:16px;background:#dfe8df;color:#2b2938;font:inherit;font-size:17px;font-weight:700;cursor:pointer;margin-bottom:10px}
+.sk-pick{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}.sk-pick button{min-height:52px;min-width:84px;padding:0 18px;border-radius:16px;border:3px solid var(--ln);background:#fff;color:#2b2938;font:inherit;font-size:19px;font-weight:700}.sk-pick button[aria-pressed=true]{background:#dfe8df;border-color:#4b7550}
+.sk-q{white-space:pre-line}
