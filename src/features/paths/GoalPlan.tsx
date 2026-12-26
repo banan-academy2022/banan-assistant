@@ -21,9 +21,9 @@ export interface Pv { goal: string; body: string; ex: string[]; ideas: { n: stri
 /** الوحدات التي لها أهداف جاهزة */
 export const GOAL_UNITS = [1, 2, 3, 4]
 /** أول درس في كل دالة من دوال الوحدة */
-export const PARTS: Record<number, string[]> = { 1: ['1', '4'], 2: ['7', '9'], 3: ['11', '13'], 4: ['15', '16', '17', '18'] }
+export const PARTS: Record<number, string[]> = { 1: ['1', '4', '6'], 2: ['7', '9'], 3: ['11', '13'], 4: ['15', '16', '17', '18'] }
 /** لكل درسين أو ثلاثة دالة (رقم الهدف يبدأ برقم الدرس)، كما في صفحة الطالب */
-export const fn = (goal: string) => { if (goal[0] === 'd') return 'skills-tasks'; const n = parseInt(goal); return n <= 3 ? 'skills' : n <= 6 ? 'skills-b' : n <= 8 ? 'skills-c' : n <= 10 ? 'skills-d' : n <= 12 ? 'skills-e' : n <= 14 ? 'skills-f' : n === 15 ? 'skills-g' : n === 16 ? 'skills-h' : n === 17 ? 'skills-i' : 'skills-j' }
+export const fn = (goal: string) => { if (goal[0] === 'd') return 'skills-tasks'; const n = parseInt(goal); return n <= 3 ? 'skills' : n <= 5 ? 'skills-b' : n === 6 ? 'skills-k' : n <= 8 ? 'skills-c' : n <= 10 ? 'skills-d' : n <= 12 ? 'skills-e' : n <= 14 ? 'skills-f' : n === 15 ? 'skills-g' : n === 16 ? 'skills-h' : n === 17 ? 'skills-i' : 'skills-j' }
 export async function call<T>(body: Record<string, unknown>, goal: string): Promise<T> {
   const { data, error } = await supabase!.functions.invoke(fn(goal), { body })
   if (error) throw new Error('تعذّر الاتصال. تأكد من الإنترنت وحاول مرة أخرى.')
@@ -136,7 +136,7 @@ function Preview({ goal, cls }: { goal: string; cls: number }) {
   return <div className="gp-p pt-light">
     <p><b>التذكير قبل الأسئلة:</b> <Tx t={p.body} /></p>
     {nt && <div><h4>في وسط المهارة، على الدفتر:</h4><NoteView n={nt} /></div>}
-    {p.ideas.map((i) => <div key={i.n}><h4>{i.n}</h4>{i.qs.map((x, k) => <div key={`${n}${k}`} className="gp-q"><small className="muted">{['سؤال', 'الفكرة نفسها بشكل آخر', 'للمتقدّم', 'في الخلطة'][k]}</small><b dir="auto"><Tx t={x.q.q} /></b>
+    {p.ideas.map((i) => <div key={i.n}><h4>{i.n}</h4>{i.qs.map((x, k) => <div key={`${n}${k}`} className="gp-q"><small className="muted">{['سؤال', 'الفكرة نفسها بشكل آخر', 'للمتقدّم', 'في الخلطة', 'في خلطة المتقدّم'][k]}</small><b dir="auto"><Tx t={x.q.q} /></b>
       <QShow q={x.q} sol={x.sol} en={en} />
       {!!x.why.length && <ul>{x.why.map(([a, b]) => <li key={a}>إذا أجاب «<bdi><Tx t={a} /></bdi>»: <Tx t={b} /></li>)}</ul>}<p className="muted"><Tx t={x.e} /></p></div>)}</div>)}
     <button type="button" className="btn btn-ghost btn-sm" onClick={() => setN(n + 1)}>أرني أسئلة أخرى</button></div>

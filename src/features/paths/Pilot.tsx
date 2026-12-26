@@ -147,6 +147,12 @@ function NewAccounts({ ids, demo, busy, create }: { ids: number[]; demo: number[
     {demo.length > 0 && <><p>حسابات تجريبية بلا دخول: {num(demo.length)}. اكتب كلمة سر واحدة لها كلها، من ٦ أرقام على الأقل.</p><div className="ps-row"><label>كلمة السر الموحّدة<input className="input" dir="ltr" inputMode="numeric" autoComplete="off" maxLength={12} value={v} onChange={(e) => setV(e.target.value.replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 1632)).replace(/\D/g, ''))} /></label><button type="button" className="btn btn-primary" disabled={busy || !ok} onClick={() => create(demo, v)}>أنشئ الحسابات التجريبية</button></div></>}
     <div className="ps-row"><button type="button" className="btn btn-ghost" disabled={busy} onClick={() => create(ids)}>أنشئ بكلمات سر عشوائية ({num(ids.length)})</button></div><small className="muted">الكلمات العشوائية تظهر مرة واحدة، فاحفظها.</small></section>
 }
+/** تغيير كلمة سر الحسابات التجريبية كلها دفعة واحدة. الخادم يرفضها لغير التجريبية */
+function DemoPass({ n, busy, save }: { n: number; busy: boolean; save: (v: string) => void }) {
+  const [v, setV] = useState('')
+  return <section className="ps-st"><h3>كلمة سر الحسابات التجريبية</h3><p>اكتب كلمة سر جديدة، فتصير هي نفسها لكل الحسابات التجريبية ({num(n)}). من ٦ أرقام على الأقل.</p>
+    <form className="ps-row" onSubmit={(e) => { e.preventDefault(); if (/^\d{6,12}$/.test(v)) { save(v); setV('') } }}><label>كلمة السر الجديدة<input className="input" dir="ltr" inputMode="numeric" autoComplete="off" maxLength={12} value={v} onChange={(e) => setV(e.target.value.replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 1632)).replace(/\D/g, ''))} /></label><button className="btn btn-primary" disabled={busy || !/^\d{6,12}$/.test(v)}>غيّرها للكل</button></form></section>
+}
 /** حساب معلمة تجريبي: الإدارة تكتب كلمة السر، والنظام يربطها بالصف التجريبي وكل مواده */
 function DemoTeacher({ staff, teaching, busy, act, big }: { staff: { id: string; fullName: string; role: string }[]; teaching: { teacherId: string; classId: number; endDate?: string | null }[]; busy: boolean; act: (f: () => Promise<unknown>, ok?: string) => void; big: boolean }) {
   const [v, setV] = useState(''), t = staff.find((s) => s.role === 'teacher' && isDemo(s.fullName)), on = !!t && teaching.some((x) => x.teacherId === t.id && !x.endDate)
@@ -201,6 +207,7 @@ export function PilotBoard({ onAloud }: { onAloud: () => void }) {
     <div className="ps pi">
       {noAcc.length > 0 && <NewAccounts ids={noAcc} demo={noAcc.filter((i) => isDemo(stud(i)?.fullName))} busy={busy} create={(ids, fixed) => act(async () => setCreds(await accountsApi.create(ids, fixed)))} />}
       <DemoTeacher big staff={d.staff} teaching={d.teaching} busy={busy} act={(f, ok) => act(async () => { try { await f() } finally { await reloadD() } }, ok)} />
+      {(() => { const l = x.ps.map((p) => p.student_id).filter((i) => isDemo(stud(i)?.fullName) && !noAcc.includes(i)); return l.length > 0 && <DemoPass n={l.length} busy={busy} save={(v) => act(async () => setCreds(await accountsApi.reset(l, v)))} /> })()}
       {creds && <section className="ps-st"><div className="ps-sth"><h3>بيانات الدخول</h3><button type="button" className="btn btn-ghost btn-sm" onClick={() => setCreds(null)}>حفظتها، أخفها</button></div><p className="muted">الدخول من students.banan-academy.com</p>
         <div className="ps-scroll"><table className="pi-cred"><thead><tr><th>الطالب</th><th>اسم المستخدم</th><th>كلمة السر</th></tr></thead><tbody>{creds.map((c) => <tr key={c.studentId}><td>{c.name}</td><td dir="ltr">{c.username ?? '—'}</td><td dir="ltr">{c.password ?? c.error}</td></tr>)}</tbody></table></div></section>}
 

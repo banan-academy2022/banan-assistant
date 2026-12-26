@@ -15,10 +15,10 @@ export interface SkillGoal { id: string; skill: string; star: boolean; status: '
 export interface SkillLesson { id: number; title: string; subj: string; en: boolean; goals: SkillGoal[]; quiz: 'open' | 'today' | 'done' | null }
 export interface SkillList { on: boolean; lessons: SkillLesson[]; /** تقدّم كل مادة */ progs: { subj: string; done: number; total: number }[] }
 /** لكل درسين أو ثلاثة دالة (رقم الهدف يبدأ برقم الدرس). تعطّل واحدة لا يُخفي باقي المواد */
-export const skillFn = (goal: string) => { if (goal[0] === 'd') return 'skills-tasks'; const n = parseInt(goal); return n <= 3 ? 'skills' : n <= 6 ? 'skills-b' : n <= 8 ? 'skills-c' : n <= 10 ? 'skills-d' : n <= 12 ? 'skills-e' : n <= 14 ? 'skills-f' : n === 15 ? 'skills-g' : n === 16 ? 'skills-h' : n === 17 ? 'skills-i' : 'skills-j' }
+export const skillFn = (goal: string) => { if (goal[0] === 'd') return 'skills-tasks'; const n = parseInt(goal); return n <= 3 ? 'skills' : n <= 5 ? 'skills-b' : n === 6 ? 'skills-k' : n <= 8 ? 'skills-c' : n <= 10 ? 'skills-d' : n <= 12 ? 'skills-e' : n <= 14 ? 'skills-f' : n === 15 ? 'skills-g' : n === 16 ? 'skills-h' : n === 17 ? 'skills-i' : 'skills-j' }
 export async function skillsList(): Promise<SkillList> {
   type Part = { on: boolean; subj?: string; lessons: SkillLesson[]; prog?: { done: number; total: number } }
-  const l = await Promise.all(['1', '4', '7', '9', '11', '13', '15', '16', '17', '18', 'd'].map((g) => skillsCall<Part>({ action: 'list' }, g).catch(() => ({ on: false, lessons: [] }) as Part)))
+  const l = await Promise.all(['1', '4', '6', '7', '9', '11', '13', '15', '16', '17', '18', 'd'].map((g) => skillsCall<Part>({ action: 'list' }, g).catch(() => ({ on: false, lessons: [] }) as Part)))
   const progs: SkillList['progs'] = []
   for (const x of l) if (x.on && x.prog && x.subj) { const o = progs.find((y) => y.subj === x.subj); if (o) { o.done += x.prog.done; o.total += x.prog.total } else progs.push({ subj: x.subj, ...x.prog }) }
   // مهام الدفتر والتسجيل تأتي بعد مهارات الدرس نفسه
@@ -55,7 +55,7 @@ function SetBox({ v, set, num, text, setText, off, items }: { /** أسماء ج�
       <div className="sk-line" aria-live="polite"><b aria-hidden="true">{'{'}</b>{l.map((x, i) => <button key={i} type="button" disabled={off} aria-label={`احذف ${x}`} onClick={() => set(l.length > 1 ? l.filter((_, k) => k !== i) : undefined)}>{x}</button>)}{!l.length && <span>{Array.isArray(v) ? 'مجموعة خالية' : ''}</span>}<b aria-hidden="true">{'}'}</b></div>
       {!off && items && <div className="sk-pick">{items.map((x) => <button key={x} type="button" aria-pressed={l.includes(x)} onClick={() => { SND.tap(); const n = l.includes(x) ? l.filter((y) => y !== x) : [...l, x]; set(n.length ? n : undefined) }}>{x}</button>)}</div>}
       {!off && <>{!items && <form className="sk-add" onSubmit={(e) => { e.preventDefault(); add() }}><input ref={box} value={text} onChange={(e) => setText(e.target.value)} inputMode={num ? 'numeric' : 'text'} autoComplete="off" aria-label="اكتب عنصرًا" placeholder="اكتب عنصرًا" maxLength={30} /><button type="submit" className="pa-btn g">أضف</button></form>}
-        <div className="sk-low"><small>{items ? 'اضغط على كل اسم مطلوب.' : l.length ? 'اضغط على العنصر لتحذفه.' : 'اكتب كل عنصر ثم اضغط «أضف».'}</small><button type="button" aria-pressed={Array.isArray(v) && !l.length} onClick={() => { SND.tap(); setText(''); set([]) }}>{items ? 'لا أحد: Ø' : 'لا يوجد أي عنصر: Ø'}</button></div></>}
+        <div className="sk-low"><small>{items ? (num ? 'اضغط على كل عدد مطلوب.' : 'اضغط على كل اسم مطلوب.') : l.length ? 'اضغط على العنصر لتحذفه.' : 'اكتب كل عنصر ثم اضغط «أضف».'}</small><button type="button" aria-pressed={Array.isArray(v) && !l.length} onClick={() => { SND.tap(); setText(''); set([]) }}>{items && !num ? 'لا أحد: Ø' : 'لا يوجد أي عنصر: Ø'}</button></div></>}
     </div>
   )
 }
