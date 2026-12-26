@@ -48,8 +48,8 @@ async function tick() {
     if (R !== r) return
     // كلمة سُمعت صحيحة مرة تبقى صحيحة. والخطأ لا يظهر أثناء القراءة إلا إذا تكرر في سماعين
     const keep = (l, live) => l.forEach((o, q) => { const k = k0 + q; if (r.good.has(k)) { if (o.st !== 'wait') l[q] = { st: 'ok' } } else if (o.st === 'ok') r.good.add(k); else if (live && (o.st === 'sub' || o.st === 'miss')) { const n = (r.bad.get(k) ?? 0) + 1; r.bad.set(k, n); if (n < 2) l[q] = { st: 'wait' } } })
-    // أين قيلت كل كلمة صحيحة، بالعيّنات من أول التسجيل
-    if (r.full) for (const a of j.anchors) r.span.set(k0 + a.j, [a.from, a.start, a.end + 1, a.next].map((x) => r.cut + x * FR))
+    // أين قيلت كل كلمة، بالعيّنات من أول التسجيل
+    if (r.full) j.out.forEach((o, q) => { if (o.span) r.span.set(k0 + q, o.span.map((x) => r.cut + x * FR)) })
     keep(j.out, false); keep(out, !last)
     postMessage({ t: 'live', out: [...r.fixed, ...out].map(({ st, heard }) => ({ st, heard })), reach: k0 + j.reach })
     r.last = { out, reach: k0 + j.reach }
@@ -61,14 +61,14 @@ async function tick() {
   } catch (e) { postMessage({ t: 'error', m: String(e?.message ?? e) }) } finally { r.ms = performance.now() - t0; r.busy = false }
   if (last) finish(r); else if (R === r) tick()
 }
-/** الحركات بعد انتهاء القراءة: كل كلمة صحيحة وحدها، وحدّها أهدأ موضع بينها وبين جارتها */
+/** الحركات بعد انتهاء القراءة: كل كلمة لم تُحسب خطأ وحدها، وحدّها أهدأ موضع بينها وبين جارتها */
 function marks(r, out) {
   if (!r.full || !r.span.size) return
   try {
     const n = r.all.reduce((a, x) => a + x.length, 0), p = new Float32Array(n); let at = 0; for (const x of r.all) { p.set(x, at); at += x.length }
     const { F, T } = mel(p), e = new Float32Array(T); for (let t = 0; t < T; t++) for (let m = 0; m < 60; m++) e[t] += F[m * T + t]
     const quiet = (a, b, last) => { a = Math.max(0, Math.min(T - 1, a)); b = Math.max(a, Math.min(T - 1, b)); let q = a; for (let t = a; t <= b; t++) if (last ? e[t] <= e[q] : e[t] < e[q]) q = t; return q }
-    for (const [k, s] of r.span) { if (out[k]?.st !== 'ok' || !r.full[k]) continue; const [f, a, b, x] = s.map((v) => Math.round(v / HOP)), h = haraka(F, T, quiet(Math.max(f, a - 60), a, true), quiet(b, Math.min(x, b + 60), false) + 1, r.full[k]); if (h >= 0) out[k].har = h }
+    for (const [k, s] of r.span) { if ((out[k]?.st !== 'ok' && out[k]?.st !== 'maybe') || !r.full[k]) continue; const [f, a, b, x] = s.map((v) => Math.round(v / HOP)), h = haraka(F, T, quiet(Math.max(f, a - 60), a, true), quiet(b, Math.min(x, b + 60), false) + 1, r.full[k]); if (h >= 0) out[k].har = h }
   } catch { /* تنبيه إضافي فقط */ }
 }
 function finish(r) { if (r.sent) return; r.sent = true; const o = r.last ?? { out: [], reach: 0 }; const out = [...r.fixed, ...o.out].map(({ st, heard }) => ({ st, heard })); marks(r, out); postMessage({ t: 'final', out, reach: o.reach, ms: Math.round(r.ms) }) }

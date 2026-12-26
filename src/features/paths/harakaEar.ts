@@ -2,7 +2,7 @@
 import { down, home, MIC } from './readEar'
 interface Mod { open: () => Promise<void>; one: (p: Float32Array) => number[] | null }
 let mod: Promise<Mod> | null = null
-export const openHaraka = (): Promise<Mod> => (mod ??= (import(/* @vite-ignore */ `${home()}haraka.mjs?v=1`) as Promise<Mod>).then(async (m) => { await m.open(); return m }).catch((e) => { mod = null; throw e }))
+export const openHaraka = (): Promise<Mod> => (mod ??= (import(/* @vite-ignore */ `${home()}haraka.mjs?v=2`) as Promise<Mod>).then(async (m) => { await m.open(); return m }).catch((e) => { mod = null; throw e }))
 export const HK = ['َ', 'ُ', 'ِ']
 export interface Said { /** رقم الحركة المسموعة إن اختلفت بوضوح، و-1 إن كانت صحيحة، وnull إن لم يُسمع شيء */ got: number | null; url: string }
 /** الضمة القصيرة قد يسمعها الجهاز كسرة، فلا يُنبَّه عليها إلا بفارق أكبر */

@@ -67,4 +67,4 @@ export function one(pcm) {
 }
 let ready
 /** تنزيل الشبكة (نحو ١٠٠ ك.ب) */
-export const open = () => (ready ??= Promise.all(['haraka.bin', 'haraka.json'].map((f, i) => fetch(new URL(`${f}?v=1`, import.meta.url)).then((r) => { if (!r.ok) throw new Error(f); return i ? r.json() : r.arrayBuffer() }))).then(([b, j]) => setup(b, j)).catch((e) => { ready = null; throw e }))
+export const open = () => (ready ??= Promise.all(['haraka.bin', 'haraka.json'].map((f, i) => fetch(new URL(`${f}?v=2`, import.meta.url)).then((r) => { if (!r.ok) throw new Error(f); return i ? r.json() : r.arrayBuffer() }))).then(([b, j]) => setup(b, j)).catch((e) => { ready = null; throw e }))
