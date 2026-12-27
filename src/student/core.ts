@@ -19,7 +19,11 @@ async function ended() {
   try { const { error } = await sb.auth.getUser(); if (error && (error.status === 401 || error.status === 403 || error.name === 'AuthSessionMissingError')) { try { sessionStorage.setItem(OUT, '1') } catch { /* */ } await sb.auth.signOut({ scope: 'local' }) } } catch { /* */ } finally { asking = false }
 }
 export const sb = url && key ? createClient(url, key, { auth: { storageKey: 'banan-student-auth' }, global: { fetch: watch } }) : null
-export const emailOf = (u: string) => `${u.trim().toLowerCase()}@students.banan.academy`
+/** أرقام عربية وفارسية إلى إنجليزية، وبلا مسافات ولا علامات اتجاه خفية تأتي مع النسخ */
+export const plain = (x: string) => x.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x660)).replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x6f0)).replace(/[\s\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '')
+/** اسم الدخول كما كتبه الطالب: 1052 أو ب1052 أو B-1052 أو البريد كاملًا، كلها b1052 */
+export const loginName = (u: string) => { const x = plain(u).toLowerCase().replace(/@.*$/, '').replace(/^ب/, 'b').replace(/^b[-_.]+/, 'b'); return /^\d+$/.test(x) ? 'b' + x : x }
+export const emailOf = (u: string) => `${loginName(u)}@students.banan.academy`
 export const N = (x: number | string) => Number(x).toLocaleString('ar-EG')
 /** جهاز الصف كما تختاره المعلمة: آيباد (لوحات لمس كبيرة) أو لاب توب (كيبورد وماوس وتخطيط عريض) */
 export let DEVICE: 'tablet' | 'laptop' = (() => { try { return localStorage.getItem('banan-device') === 'laptop' ? 'laptop' : 'tablet' } catch { return 'tablet' } })()

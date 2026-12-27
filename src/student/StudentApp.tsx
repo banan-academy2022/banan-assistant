@@ -7,7 +7,7 @@ import type { JSX } from 'react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import logoMark from '../assets/logo-mark.webp'
 
-import { DEVICE, N, SND, api, emailOf, sb, setDevice, OUT, lux } from './core'
+import { DEVICE, N, SND, api, emailOf, sb, setDevice, OUT, loginName, lux, plain } from './core'
 import { Lit } from './Lit'
 import { MentalMath } from './Mental'
 import { Reading, readList, readName } from './Reading'
@@ -48,7 +48,7 @@ export default function StudentApp() {
   const [session, setSession] = useState<Session | null | undefined>(undefined)
   useEffect(() => {
     if (!sb) { setSession(null); return }
-    sb.auth.getSession().then(({ data }) => setSession(data.session))
+    sb.auth.getSession().then(({ data }) => setSession(data.session)).catch(() => setSession(null))
     const { data: sub } = sb.auth.onAuthStateChange((_e, s) => setSession(s))
     return () => sub.subscription.unsubscribe()
   }, [])
@@ -65,14 +65,19 @@ function Login() {
   const [out] = useState(() => { try { const x = sessionStorage.getItem(OUT); sessionStorage.removeItem(OUT); return !!x } catch { return false } })
   const [busy, setBusy] = useState(false)
   const [show, setShow] = useState(false)
-  const latin = (x: string) => x.replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!sb) return setErr('الموقع غير متصل بقاعدة البيانات.')
+    const name = loginName(u)
+    if (!/^b\d{4}$/.test(name)) return setErr('اسم المستخدم حرف b وبعده أربعة أرقام، مثل b1002. راجع بطاقتك.')
     setBusy(true); setErr('')
-    const { error } = await sb.auth.signInWithPassword({ email: emailOf(latin(u)), password: latin(p.trim()) })
+    let msg = ''
+    try {
+      const r = await Promise.race([sb.auth.signInWithPassword({ email: emailOf(u), password: plain(p) }), new Promise<null>((ok) => setTimeout(() => ok(null), 20000))])
+      msg = r === null ? 'slow' : r.error ? r.error.message : ''
+    } catch { msg = 'network' }
     setBusy(false)
-    if (error) setErr(/fetch|network/i.test(error.message) ? 'لا يوجد إنترنت. تأكد من الاتصال، ثم حاول مرة أخرى.' : 'لم يفتح الحساب. راجع الاسم وكلمة السر على بطاقتك حرفًا حرفًا. وإن لم يفتح، فاطلب المساعدة من معلمتك.')
+    if (msg) setErr(msg === 'slow' ? 'الإنترنت بطيء. حاول مرة أخرى.' : /fetch|network|load failed/i.test(msg) ? 'لا يوجد إنترنت. تأكد من الاتصال، ثم حاول مرة أخرى.' : /rate|too many/i.test(msg) ? 'محاولات كثيرة. انتظر دقيقة، ثم حاول مرة أخرى.' : `لم يفتح الحساب ${name}. راجع الاسم وكلمة السر على بطاقتك. وإن لم يفتح، فاطلب المساعدة من معلمتك.`)
   }
   return (
     <div className="sp-login">
@@ -93,7 +98,8 @@ function Login() {
 function Home() {
   const [me, setMe] = useState<Me | null>(null)
   const [items, setItems] = useState<Item[] | null>(null)
-  const [err, setErr] = useState('')
+  const [err, setErr] = useState(''), [slow, setSlow] = useState(false)
+  useEffect(() => { const t = setTimeout(() => setSlow(true), 15000); return () => clearTimeout(t) }, [])
   const [open, setOpen] = useState<Item | null>(null)
   const [ask, setAsk] = useState<Item | null>(null)
   const [mm, setMm] = useState<boolean | string>(false)
@@ -179,7 +185,7 @@ function Home() {
   const has = (t: string) => !!me?.tracks?.includes(t)
   const live = (items ?? []).filter((i) => i.state === 'open' && i.mode === 'live' && !i.submitted)
   const todo = (items ?? []).filter((i) => i.state !== 'closed' && !i.submitted && !(i.mode === 'live' && i.state === 'open'))
-  if (!ready || !items || !me) return <div className="sp-center" style={{ minHeight: '100vh' }}>{err ? <div style={{ display: 'grid', gap: 14, justifyItems: 'center', padding: 20 }}><div className="sp-err">{err}</div><button type="button" className="sp-btn" onClick={() => location.reload()}>حاول مرة أخرى</button><button type="button" className="sp-eye" onClick={() => sb?.auth.signOut({ scope: 'local' })}>ادخل باسم آخر</button></div> : <span className="sp-spin" />}</div>
+  if (!ready || !items || !me) return <div className="sp-center" style={{ minHeight: '100vh' }}>{err || slow ? <div style={{ display: 'grid', gap: 14, justifyItems: 'center', padding: 20 }}><div className="sp-err">{err || 'التحميل تأخر. اضغط «حاول مرة أخرى».'}</div><button type="button" className="sp-btn" onClick={() => location.reload()}>حاول مرة أخرى</button><button type="button" className="sp-eye" onClick={() => sb?.auth.signOut({ scope: 'local' })}>ادخل باسم آخر</button></div> : <span className="sp-spin" />}</div>
   // بعد التسليم تختفي المهمة من عند الطالب نهائيًا؛ النتائج عند المعلمة والإدارة فقط
   if (paths.pilot) {
     const first = me.name.split(' ')[0], P = paths.pilot, late = (x?: boolean) => x ? 'فات موعده، أنجزه الآن' : undefined
