@@ -8,8 +8,8 @@ import { N, SND, sb } from './core'
 import { pathsCall } from './Paths'
 
 export interface Todo { id: string; subj: string; title: string; kind: GKind | 'paper'; /** بدل شرح النوع */ tip?: string; note?: string; more?: ReactNode; label?: string; run: () => unknown }
-/** المهام الثلاث الثابتة: مكانها ورقمها لا يتغيّران. none: لا شيء فيها اليوم، فلا تُحسب */
-export interface Fixed { id: string; title: string; st: 'done' | 'todo' | 'none'; say?: string; todo?: Todo; undo?: () => Promise<unknown> }
+/** مهام اليوم بأقسامها (الدروس، الواجبات، مهارتي): مكانها ورقمها لا يتغيّران. none: لا شيء فيها اليوم، فلا تُحسب */
+export interface Fixed { id: string; sec: string; title: string; st: 'done' | 'todo' | 'none'; say?: string; todo?: Todo; undo?: () => Promise<unknown> }
 export interface Done { id: string; title: string; undo?: () => Promise<unknown> }
 const count = (n: number) => n === 1 ? 'مهمة واحدة' : n === 2 ? 'مهمتان' : `${N(n)} ${n <= 10 ? 'مهام' : 'مهمة'}`
 
@@ -29,11 +29,11 @@ export function Day({ fixed, name, cls, todo, done, live, feel, prog, extra, lat
         {err && <p className="dy-err">{err}</p>}
         {live}
         <div className="dy-h"><h1>مهام اليوم</h1>
-          <p>{!all ? 'لا مهام عليك اليوم.' : !now ? `أنجزت مهامك كلها، وعددها ${N(all)}.` : done.length ? `${won ? 'أحسنت! ' : ''}أنجزت ${N(done.length)} من ${N(all)}` : `عليك ${count(all)}. ابدأ بالأولى.`}</p>
+          <p>{!all ? 'لا مهام عليك اليوم.' : !now ? `أنجزت مهامك كلها، وعددها ${N(all)}.` : done.length ? `${won ? 'أحسنت! ' : ''}أنجزت ${N(done.length)} من ${N(all)}` : `عليك اليوم ${count(all)}. ابدأ بالأولى.`}</p>
           {all > 0 && <div className="dy-seg" aria-hidden="true">{Array.from({ length: all }, (_, i) => <i key={i} className={i < done.length ? 'on' : i === done.length ? 'at' : ''} />)}</div>}</div>
-        {fixed && <ol className="dy-day">{fixed.map((f, i) => f.todo && f.todo === now ? <li key={f.id} className="n"><i>{N(i + 1)}</i><Next key={now.id} t={now} /></li>
-          : f.st === 'todo' && f.todo ? <li key={f.id}><i>{N(i + 1)}</i><button type="button" className="dy-l" onClick={() => { SND.tap(); setWon(false); setPick(f.todo!.id); window.scrollTo({ top: 0, behavior: 'smooth' }) }}><b dir="auto">{f.title}</b><small>{f.todo.subj}</small></button></li>
-          : <li key={f.id} className={f.st === 'done' ? 'd' : 'z'}><i aria-label={f.st === 'done' ? 'أنجزتها' : 'لا شيء اليوم'}>{f.st === 'done' ? '✓' : N(i + 1)}</i><div className="dy-l"><b dir="auto">{f.title}{f.say && <small>{f.say}</small>}</b>{f.undo && <Undo go={f.undo} />}</div></li>)}</ol>}
+        {fixed && [...new Set(fixed.map((f) => f.sec))].map((sec) => { const own = fixed.filter((f) => f.sec === sec), n = own.filter((f) => f.st !== 'none').length, ok = own.filter((f) => f.st === 'done').length; return <section key={sec} className="dy-sec"><h2>{sec}{n > 0 && <small>{ok === n ? 'أنجزتها ✓' : ok ? `أنجزت ${N(ok)} من ${N(n)}` : count(n)}</small>}</h2><ol className="dy-day">{own.map((f) => { const i = fixed.filter((x) => x.st !== 'none').indexOf(f); return f.todo && f.todo === now ? <li key={f.id} className="n"><i>{N(i + 1)}</i><Next key={now.id} t={now} /></li>
+          : f.st === 'todo' && f.todo ? <li key={f.id}><i>{N(i + 1)}</i><button type="button" className="dy-l" onClick={() => { SND.tap(); setWon(false); setPick(f.todo!.id); setTimeout(() => document.querySelector('.dy-day .n')?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 60) }}><b dir="auto">{f.title}</b><small>{f.todo.subj}</small></button></li>
+          : <li key={f.id} className={f.st === 'done' ? 'd' : 'z'}><i aria-label={f.st === 'done' ? 'أنجزتها' : 'لا شيء اليوم'}>{f.st === 'done' ? '✓' : '–'}</i><div className="dy-l"><b dir="auto">{f.title}{f.say && <small>{f.say}</small>}</b>{f.undo && <Undo go={f.undo} />}</div></li> })}</ol></section> })}
         {!fixed && <ol className="dy-day">
           {done.map((d) => <li key={d.id} className="d"><i aria-label="أنجزتها">✓</i><div className="dy-l"><b dir="auto">{d.title}</b>{d.undo && <Undo go={d.undo} />}</div></li>)}
           {now && <li className="n"><i>{N(done.length + 1)}</i><Next key={now.id} t={now} /></li>}

@@ -10,7 +10,7 @@ import { Hear, Steps } from '../features/paths/WordAsk'
 import type { Help } from '../features/paths/WordAsk'
 
 export interface RQ { n: number; goal: string; ok: boolean | null; skill: string | null }
-export interface RecallDay { on: boolean; off: boolean; /** كم مهمة في اليوم، تحدده الإدارة */ max: number; /** النظام العلاجي لليوم */ skill: { skill: string; step: string | null; done: boolean } | null; demo: boolean; recall: RQ[]; train: RQ[]; /** أسئلة مخلوطة من أهداف اليوم، بعد إنهائها */ mix?: RQ[]; note: { goal: string; n: Note; done: boolean } | null; prog: { kept: number; total: number }; today: string[] }
+export interface RecallDay { on: boolean; off: boolean; /** الأقسام الظاهرة: الدروس، والواجبات، ومهارتي */ max: number; /** الأنظمة العلاجية لليوم */ skills?: { skill: string; step: string | null; done: boolean }[]; skill: { skill: string; step: string | null; done: boolean } | null; demo: boolean; recall: RQ[]; train: RQ[]; /** أسئلة مخلوطة من أهداف اليوم، بعد إنهائها */ mix?: RQ[]; note: { goal: string; n: Note; done: boolean } | null; prog: { kept: number; total: number }; today: string[] }
 export const recallCall = (action: string, x: Record<string, unknown> = {}) => skillsCall<RecallDay>({ action, ...x }, 'b')
 export const unit = (g: string) => g[0] === 'b' ? basicUnit(g) : unitAt(parseInt(g)), SUB = (g: string) => unit(g).subj
 interface One { help?: Help | null; q: SQ; skill: string; en: boolean; passage: Pass | null; done: boolean }
