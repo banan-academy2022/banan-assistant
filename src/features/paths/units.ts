@@ -12,12 +12,12 @@ export const UNITS: GoalUnit[] = [
   { id: 8, subj: M, th: 'math', from: 31, to: 33, grade: 3, parts: ['31'] },
   { id: 9, subj: A, th: 'ar', from: 34, to: 37, grade: 3, parts: ['34'] },
   { id: 10, subj: E, th: 'en', from: 38, to: 40, grade: 3, parts: ['38'] },
-  { id: 11, subj: A, th: 'ar', from: 41, to: 44, grade: 5, parts: ['41'] },
+  { id: 11, subj: A, th: 'ar', from: 41, to: 44, grade: 5, parts: ['41', '42'] },
   { id: 12, subj: E, th: 'en', from: 45, to: 48, grade: 5, parts: ['45'] },
 ]
 /** وحدة الدرس من رقمه */
 export const unitAt = (lesson: number) => UNITS.find((u) => lesson >= u.from && lesson <= u.to) ?? UNITS[0]
-const FN: [number, string][] = [[2, ''], [3, '-t'], [5, '-b'], [6, '-k'], [7, '-c'], [8, '-u'], [10, '-d'], [12, '-e'], [14, '-f'], [15, '-g'], [16, '-h'], [17, '-i'], [18, '-j'], [22, '-l'], [26, '-m'], [30, '-n'], [33, '-o'], [37, '-p'], [40, '-q'], [44, '-r'], [48, '-s']]
+const FN: [number, string][] = [[2, ''], [3, '-t'], [5, '-b'], [6, '-k'], [7, '-c'], [8, '-u'], [10, '-d'], [12, '-e'], [14, '-f'], [15, '-g'], [16, '-h'], [17, '-i'], [18, '-j'], [22, '-l'], [26, '-m'], [30, '-n'], [33, '-o'], [37, '-p'], [40, '-q'], [41, '-r'], [43, '-v'], [44, '-r'], [48, '-s']]
 /** هل يدرس الصف هذه الوحدة؟ grade: الصف المسجّل لها */
 export const unitIn = (id: number, grade: number, own: number) => own === grade || !!UNITS.find((u) => u.id === id)?.also?.includes(grade)
 /** رقم الهدف يبدأ برقم الدرس، وعليه تُختار الدالة */

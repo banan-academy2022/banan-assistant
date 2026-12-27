@@ -9,7 +9,7 @@ import type { Read } from '../features/paths/readText'
 import { Tx } from '../features/paths/item'
 import './paths.css'
 
-interface D { k: 'book' | 'rec'; en: boolean; skill: string; steps: string[]; text: string | null; ask: string | null; hide?: boolean; back: { note: string; by: 'sup' | 'teacher' } | null; sent: boolean; max: number }
+interface D { ask5?: [string, string, string][] | null; texts?: string[] | null; k: 'book' | 'rec' | 'story'; en: boolean; skill: string; steps: string[]; text: string | null; ask: string | null; hide?: boolean; back: { note: string; by: 'sup' | 'teacher' } | null; sent: boolean; max: number }
 const clock = (x: number) => `${Math.floor(x / 60)}:${String(Math.floor(x % 60)).padStart(2, '0')}`.replace(/\d/g, (d) => '٠١٢٣٤٥٦٧٨٩'[+d])
 
 export function Job({ id, onExit }: { id: string; onExit: () => void }) {
@@ -54,10 +54,11 @@ export function Job({ id, onExit }: { id: string; onExit: () => void }) {
       SND.win(); setDone(true); window.scrollTo(0, 0)
     } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
   }
-  const cls = theme(id), top = <header className="pa-top"><button type="button" onClick={onExit}>→ واجباتي</button>{phase === 'rec' ? <span className="pa-clock" role="timer">{clock(sec)}</span> : d && <b>{d.k === 'book' ? 'على الدفتر' : 'تسجيل صوتي'}</b>}</header>
+  const cls = theme(id), top = <header className="pa-top"><button type="button" onClick={onExit}>→ واجباتي</button>{phase === 'rec' ? <span className="pa-clock" role="timer">{clock(sec)}</span> : d && <b>{d.k === 'book' ? 'على الدفتر' : d.k === 'story' ? 'أكتب بكلماتي' : 'تسجيل صوتي'}</b>}</header>
   if (!d) return <div className={cls}>{top}<main className="pa-play">{err ? <p className="pa-err">{err}</p> : <div className="pa-load" />}</main></div>
-  if (done || d.sent) return <div className={cls}><main className="pa-play pa-res"><h1>{d.k === 'book' ? 'أحسنت، سُجّل أنك أنجزته' : 'وصل تسجيلك إلى معلمتك'}</h1><p className="sk-name">{d.skill}</p><p>{d.k === 'book' ? 'اعرض دفترك على مشرفك.' : 'ستستمع إليه معلمتك.'}</p><div className="pa-row"><button type="button" className="pa-btn" onClick={onExit}>إلى واجباتي</button></div></main></div>
+  if (done || d.sent) return <div className={cls}><main className="pa-play pa-res"><h1>{d.k === 'book' ? 'أحسنت، سُجّل أنك أنجزته' : d.k === 'story' ? 'وصلت كتابتك إلى معلمتك' : 'وصل تسجيلك إلى معلمتك'}</h1><p className="sk-name">{d.skill}</p><p>{d.k === 'book' ? 'اعرض دفترك على مشرفك.' : d.k === 'story' ? 'ستقرؤها معلمتك.' : 'ستستمع إليه معلمتك.'}</p><div className="pa-row"><button type="button" className="pa-btn" onClick={onExit}>إلى واجباتي</button></div></main></div>
   const back = d.back && <p className="pa-note"><b>{d.back.by === 'sup' ? 'أعادها إليك مشرفك.' : 'أعادتها إليك معلمتك.'}</b> {d.back.note ? `ملاحظتها: ${d.back.note}` : d.back.by === 'sup' ? 'أكمل ما نقص في دفترك.' : 'حاول مرة أخرى.'}</p>
+  if (d.k === 'story') return <div className={cls}>{top}<main className="pa-play"><Story id={id} d={d} back={back} onDone={() => { SND.win(); setDone(true); window.scrollTo(0, 0) }} /></main></div>
   // نص للقراءة: يتدرّب عليه ثم السبيد تيست. والتسجيل العادي لما ليس له نص، أو لجهاز لا يعمل عليه المحرّك
   if (d.k === 'rec' && d.text && !plain) return <div className={cls}>{top}<main className="pa-play"><ReadJob text={d.text} en={d.en} title={d.skill} note={back} log={pilotLog} onWin={SND.win} onPlain={() => setPlain(true)} onSend={async (b, secs, r) => { if (!b) return; await upload(b, secs, r); SND.win(); setDone(true); window.scrollTo(0, 0) }} /></main></div>
   const lines = d.text?.split('\n').map((x) => <p key={x}>{x}</p>), text = d.text && (d.hide ? <details className="pa-read"><summary>اضغط هنا ليقرأ لك زميلك</summary>{lines}</details> : <article className="pa-read" dir={d.en ? 'ltr' : 'rtl'} lang={d.en ? 'en' : 'ar'}>{lines}</article>)
@@ -80,4 +81,23 @@ export function Job({ id, onExit }: { id: string; onExit: () => void }) {
       </div>
     </main></div>
   )
+}
+
+/** يكتب القصة جملة بعد جملة: سؤال واحد في كل شاشة، ومعه بداية جاهزة ومثال من قصة أخرى. ثم يقرؤها كاملة ويرسلها */
+function Story({ id, d, back, onDone }: { id: string; d: D; back: React.ReactNode; onDone: () => void }) {
+  const A = d.ask5!, key = `banan-story-${id}`, [l, setL] = useState<string[]>(() => { try { const x = JSON.parse(localStorage.getItem(key) ?? ''); if (Array.isArray(x) && x.length === A.length) return x.map(String) } catch { /* */ } return d.texts?.length === A.length ? d.texts : A.map(() => '') })
+  const [n, setN] = useState(-1), [eg, setEg] = useState(false), [err, setErr] = useState(''), [busy, setBusy] = useState(false), box = useRef<HTMLTextAreaElement>(null)
+  const put = (t: string) => { const x = l.map((y, i) => (i === n ? t : y)); setL(x); try { localStorage.setItem(key, JSON.stringify(x)) } catch { /* */ } }, go = (k: number) => { SND.tap(); setErr(''); setEg(false); setN(k); window.scrollTo(0, 0) }
+  const words = (t: string) => t.trim().split(/\s+/).filter(Boolean).length
+  // بداية الجملة وحدها ليست جملة
+  const full = (t: string, i: number) => words(t) >= 3 && t.trim() !== A[i][1].trim()
+  const send = async () => { setBusy(true); setErr(''); try { await skillsCall({ action: 'story', job: id, texts: l }, id); try { localStorage.removeItem(key) } catch { /* */ } onDone() } catch (e) { setErr((e as Error).message) } finally { setBusy(false) } }
+  if (n < 0) return <><h1>{d.skill}</h1>{back}<ol className="sk-do">{d.steps.map((s, i) => <li key={s}><i aria-hidden="true">{clock(i + 1).slice(-1)}</i><span>{s}</span></li>)}</ol><div className="pa-row"><button type="button" className="pa-btn" onClick={() => go(0)}>{l.some(Boolean) ? 'أكمل قصتي' : 'هيا نبدأ'}</button></div></>
+  if (n >= A.length) return <><h1>اقرأ قصتك كاملة</h1><p className="pa-note">اقرأها بصوتك. إذا وجدت خطأ، فاضغط على الجملة لتصلحها.</p><div className="wa-st">{l.map((t, i) => <button key={i} type="button" onClick={() => go(i)}>{t}</button>)}</div>{err && <p className="pa-err">{err}</p>}<div className="pa-row"><button type="button" className="pa-btn" disabled={busy} onClick={send}>{busy ? 'تُرسل…' : 'أرسل إلى معلمتي'}</button></div></>
+  const few = !full(l[n], n)
+  return <><b className="pa-twin">الجملة {clock(n + 1).slice(-1)} من {clock(A.length).slice(-1)}</b><h1>{A[n][0]}</h1><p className="wa-t">اكتب جملة واحدة، ثلاث كلمات أو أكثر.</p>
+    <textarea ref={box} className="sk-text" rows={3} dir="rtl" value={l[n]} maxLength={300} onChange={(e) => put(e.target.value.replace(/\n/g, ' '))} aria-label={A[n][0]} placeholder="اكتب هنا" />
+    <div className="pa-row">{!l[n].trim() && <button type="button" className="pa-btn g" onClick={() => { SND.tap(); put(A[n][1] + ' '); box.current?.focus() }}>ابدأ لي</button>}<button type="button" className="pa-btn g" aria-expanded={eg} onClick={() => { SND.tap(); setEg(!eg) }}>{eg ? 'أخفِ المثال' : 'أرني مثالًا'}</button></div>
+    {eg && <p className="pa-note">مثال من قصة أخرى: {A[n][2]}</p>}
+    <div className="pa-row"><button type="button" className="pa-btn" disabled={few} onClick={() => go(l.every(full) ? A.length : n + 1)}>{few ? 'أكمل الجملة أولًا' : 'التالي'}</button>{n > 0 && <button type="button" className="pa-btn g" onClick={() => go(n - 1)}>السابق</button>}</div></>
 }

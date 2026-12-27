@@ -3,7 +3,7 @@ import { useRef } from 'react'
 import type { KeyboardEvent, PointerEvent, ReactNode } from 'react'
 import './math.css'
 
-export interface MFig { t?: string; col?: { op: string; rows: string[]; w: number }; line?: { n: number; lab: Record<number, string>; jumps?: number; mark?: number }; grid?: { r: number; c: number; red?: number; green?: number }; bars?: number[]; cuts?: { n: number; d: number; take?: number }; clock?: number }
+export interface MFig { t?: string; col?: { op: string; rows: string[]; w: number }; line?: { n: number; lab: Record<number, string>; jumps?: number; mark?: number }; grid?: { r: number; c: number; red?: number; green?: number }; bars?: number[]; cuts?: { n: number; d: number; take?: number }; clock?: number; tap?: string[]; word?: { pre: string; post: string; base?: string; bank?: string[]; say?: string; ops: [string, string][] } }
 export const MATH = ['col', 'fill', 'shade', 'line']
 type Val = Record<string, unknown>
 const obj = (v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {}) as Val

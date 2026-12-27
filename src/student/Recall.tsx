@@ -5,12 +5,14 @@ import type { Note } from '../features/paths/Note'
 import { basicUnit, unitAt } from '../features/paths/units'
 import { Ask, Bar, SND, Sol, Top, ready, skillsCall, theme, value } from './Skills'
 import type { Pass, SQ } from './Skills'
+import { Steps } from '../features/paths/WordAsk'
+import type { Help } from '../features/paths/WordAsk'
 
 export interface RQ { n: number; goal: string; ok: boolean | null; skill: string | null }
 export interface RecallDay { on: boolean; off: boolean; /** كم مهمة في اليوم، تحدده الإدارة */ max: number; /** النظام العلاجي لليوم */ skill: { skill: string; step: string | null; done: boolean } | null; demo: boolean; recall: RQ[]; train: RQ[]; /** أسئلة مخلوطة من أهداف اليوم، بعد إنهائها */ mix?: RQ[]; note: { goal: string; n: Note; done: boolean } | null; prog: { kept: number; total: number }; today: string[] }
 export const recallCall = (action: string, x: Record<string, unknown> = {}) => skillsCall<RecallDay>({ action, ...x }, 'b')
 const unit = (g: string) => g[0] === 'b' ? basicUnit(g) : unitAt(parseInt(g)), SUB = (g: string) => unit(g).subj
-interface One { q: SQ; skill: string; en: boolean; passage: Pass | null; done: boolean }
+interface One { help?: Help | null; q: SQ; skill: string; en: boolean; passage: Pass | null; done: boolean }
 interface Res { again?: boolean; ok?: boolean; kept?: boolean; help?: boolean; why?: string; more?: string; solution?: unknown }
 
 export function Recall({ list: list0, title, mix, onNext, onExit }: { list: RQ[]; title: string; /** «الخليط»: ما أخطأ فيه يأتيه سؤال آخر عليه في الجلسة نفسها */ mix?: boolean; /** ما بعد «تذكّر»: درس اليوم مباشرة */ onNext?: () => void; onExit: () => void }) {
@@ -49,5 +51,6 @@ export function Recall({ list: list0, title, mix, onNext, onExit }: { list: RQ[]
         {!res.ok && <><p><Tx t={res.why ?? ''} /></p>{res.more && <p><Tx t={res.more} /></p>}<Sol q={q} s={res.solution} /><p>{res.help ? 'ستشرحها لك معلمتك من جديد.' : mix ? 'سيأتيك سؤال آخر على الفكرة نفسها.' : 'ستعود إليك هذه الفكرة في يوم آخر.'}</p></>}</div>}
       {err && <p className="pa-err">{err}</p>}
       <div className="pa-row">{res ? <button type="button" className="pa-btn" onClick={() => setAt(at + 1)}>التالي</button> : <button type="button" className="pa-btn" disabled={busy || !ready(q, v, text)} onClick={send}>تأكيد</button>}</div>
+      {!res && c.help && <Steps key={`h${r.n}`} h={c.help} />}
     </main></div>
 }

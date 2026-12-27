@@ -101,7 +101,7 @@ function Home() {
   const [paths, setPaths] = useState<PList>({ units: [], tasks: [] })
   const [pathU, setPathU] = useState<{ unit: number; station?: number; level?: string; then?: string } | null>(null)
   const [ready, setReady] = useState(false), [hello, setHello] = useState(!hasSeen('welcome'))
-  const [skills, setSkills] = useState<SkillList | null>(null), [skill, setSkill] = useState<string | null>(null), [skJob, setSkJob] = useState<'book' | 'rec'>('book'), [skQuiz, setSkQuiz] = useState<{ id: number; part: string; title: string } | null>(null)
+  const [skills, setSkills] = useState<SkillList | null>(null), [skill, setSkill] = useState<string | null>(null), [skJob, setSkJob] = useState<'book' | 'rec' | 'story'>('book'), [skQuiz, setSkQuiz] = useState<{ id: number; part: string; title: string } | null>(null)
   const [reads, setReads] = useState<RLang[]>([]), [rdg, setRdg] = useState<RLang | null>(null), [progs, setProgs] = useState<PLang[]>([]), [prg, setPrg] = useState<PLang | null>(null), loadReads = useCallback(() => { readList().then(setReads).catch(() => {}); progList().then(setProgs).catch(() => {}) }, [])
   const loadPaths = useCallback(() => { pathsCall<PList>({ action: 'list' }).then(async (x) => { setPilot(!!x.pilot); if (x.pilot) await Promise.all([skillsList().then(setSkills).catch(() => {}), recallCall('list').then(setRc).catch(() => {})]); setPaths(x) }).catch(() => {}).finally(() => setReady(true)) }, [])
   const [rc, setRc] = useState<RecallDay | null>(null), [rcl, setRcl] = useState<{ list: RQ[]; title: string; mix?: boolean; next?: () => void } | null>(null)
@@ -145,7 +145,7 @@ function Home() {
   if (wr) return act('write', shut.wr, <Writing start={typeof wr === 'string' ? Number(wr) : undefined} onExit={shut.wr} />)
   if (talk) return act('talk', shut.talk, <Talk step={talk} onExit={shut.talk} />)
   if (lit) return act('lit', shut.lit, <Lit start={typeof lit === 'string' ? lit : undefined} onExit={shut.lit} />)
-  if (skill?.[0] === 'd') return act(skJob === 'rec' ? 'rec' : 'book', shut.skill, <Job id={skill} onExit={shut.skill} />)
+  if (skill?.[0] === 'd') return act(skJob, shut.skill, <Job id={skill} onExit={shut.skill} />)
   if (skill) return act('skills', shut.skill, <Skill goal={skill} onExit={shut.skill} />)
   if (rcl) return act(rcl.mix ? 'mix' : 'recall', shut.skill, <Recall mix={rcl.mix} list={rcl.list} title={rcl.title} onNext={rcl.next} onExit={shut.skill} />)
   if (skQuiz) return act('quiz', shut.skill, <SkillQuiz lesson={skQuiz.id} part={skQuiz.part} title={skQuiz.title} onExit={shut.skill} />)
@@ -185,7 +185,7 @@ function Home() {
         run: () => pathsCall({ action: 'pilot_tick', hw: true, id: h.id, off: false }).then(loadHw) })) : []),
       ...recs.filter((r) => !r.reviewed && !r.sent).map((r): Todo => ({ id: `r${r.id}`, subj: r.subject, title: r.title, kind: 'rec', note: r.due ? `للتسليم ${dayName(r.due)}` : undefined, run: () => setRecOpen(r) })),
       ...(skills?.lessons ?? []).flatMap((l): Todo[] => { const g = nextGoal(l), left = l.goals.filter((x) => x.status === 'new' || x.status === 'open').length
-        return [...(g ? [{ id: `g${l.id}`, subj: l.subj, title: g.star ? `مهارة مميزة: ${l.title}` : g.job ? `${g.job === 'book' ? 'على الدفتر' : 'سجّل صوتك'}: ${g.skill}` : `ورقة عمل: ${l.title}`, kind: g.job ?? ('skills' as const), note: g.back ? BACK[g.back] : l.goals.some((x) => x.job) ? (left === 1 ? undefined : left === 2 ? 'بقي عملان في هذا الدرس' : `بقي ${N(left)} أعمال في هذا الدرس`) : left === 1 ? 'مهارة واحدة' : left === 2 ? 'مهارتان' : `${N(left)} مهارات`, more: <SkillTicks l={l} />, label: g.status === 'open' && !g.job ? 'أكمل' : 'ابدأ', run: () => { if (g.job) setSkJob(g.job); setSkill(g.id) } }] : []),
+        return [...(g ? [{ id: `g${l.id}`, subj: l.subj, title: g.star ? `مهارة مميزة: ${l.title}` : g.job ? `${g.job === 'book' ? 'على الدفتر' : g.job === 'story' ? 'اكتب' : 'سجّل صوتك'}: ${g.skill}` : `ورقة عمل: ${l.title}`, kind: g.job ?? ('skills' as const), note: g.back ? BACK[g.back] : l.goals.some((x) => x.job) ? (left === 1 ? undefined : left === 2 ? 'بقي عملان في هذا الدرس' : `بقي ${N(left)} أعمال في هذا الدرس`) : left === 1 ? 'مهارة واحدة' : left === 2 ? 'مهارتان' : `${N(left)} مهارات`, more: <SkillTicks l={l} />, label: g.status === 'open' && !g.job ? 'أكمل' : 'ابدأ', run: () => { if (g.job) setSkJob(g.job); setSkill(g.id) } }] : []),
           ...(l.quiz === 'open' ? [{ id: `gq${l.id}`, subj: l.subj, title: `كويز: ${l.title}`, kind: 'quiz' as const, run: () => setSkQuiz({ id: l.id, part: l.goals[0].id, title: l.title }) }] : [])] }),
       ...open.map((t): Todo => t.kind === 'homework'
         ? { id: `t${t.id}`, subj: t.exam ? 'تحضير لامتحان' : 'واجب', title: t.title ?? '', kind: 'paper', note: late(t.late), run: () => pathsCall({ action: 'pilot_tick', id: t.id }).then(loadPaths) }
@@ -216,7 +216,7 @@ function Home() {
       const my: Fixed | null = !k0 ? null : myTodo ? { id: 'my', title: 'مهارتي', st: 'todo', todo: myTodo } : { id: 'my', title: 'مهارتي', st: k0.done ? 'done' : 'none', say: { mental: 'الحساب الذهني', rdar: 'القراءة', rden: 'القراءة بالإنجليزية', pgw: 'الكتابة', pgd: 'الإملاء', pgg: 'القواعد', talk: 'محادثة الإنجليزية' }[k0.skill] }
       const fixed: Fixed[] = [
         lsTodo ? { id: 'ls', title: 'درس اليوم', st: 'todo', todo: lsTodo } : off0 ? { id: 'ls', title: 'درس اليوم', st: 'none', say: 'اليوم عطلة' } : { id: 'ls', title: 'درس اليوم', st: 'done', say: items.length ? items.map(say).join('، ') : 'تذكّر وتدريب على ما سبق' },
-        paper.length ? { id: 'bk', title: 'واجب الدفتر', st: 'todo', todo: paper.length > 1 ? { ...paper[0], note: [paper[0].note, `بقي ${paper.length === 2 ? 'عملان' : `${N(paper.length)} أعمال`} من معلماتك`].filter(Boolean).join('. ') } : paper[0] } : { id: 'bk', title: 'واجب الدفتر', st: pd || rc.note?.done ? 'done' : 'none', say: pd || rc.note?.done ? undefined : 'لا شيء على الدفتر اليوم', undo: lastHw ? () => pathsCall({ action: 'pilot_tick', hw: true, id: lastHw.id, off: true }).then(loadHw) : undefined },
+        paper.length ? { id: 'bk', title: paper[0].kind === 'story' ? 'واجب الكتابة' : 'واجب الدفتر', st: 'todo', todo: paper.length > 1 ? { ...paper[0], note: [paper[0].note, `بقي ${paper.length === 2 ? 'عملان' : `${N(paper.length)} أعمال`} من معلماتك`].filter(Boolean).join('. ') } : paper[0] } : { id: 'bk', title: 'واجب الدفتر', st: pd || rc.note?.done ? 'done' : 'none', say: pd || rc.note?.done ? undefined : 'لا شيء على الدفتر اليوم', undo: lastHw ? () => pathsCall({ action: 'pilot_tick', hw: true, id: lastHw.id, off: true }).then(loadHw) : undefined },
         ...(my ? [my] : []),
       ].slice(0, rc.max) as Fixed[]
       const star = core.map((l) => ({ l, g: nextGoal(l) })).find((x) => x.g?.star)

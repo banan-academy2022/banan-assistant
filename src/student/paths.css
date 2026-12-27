@@ -63,3 +63,5 @@
 .sp-more-btn{width:100%;min-height:54px;border:0;border-radius:16px;background:#dfe8df;color:#2b2938;font:inherit;font-size:17px;font-weight:700;cursor:pointer;margin-bottom:10px}
 .sk-pick{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}.sk-pick button{min-height:52px;min-width:84px;padding:0 18px;border-radius:16px;border:3px solid var(--ln);background:#fff;color:#2b2938;font:inherit;font-size:19px;font-weight:700}.sk-pick button[aria-pressed=true]{background:#dfe8df;border-color:#4b7550}
 .sk-q{white-space:pre-line}
+
+.wa-st{display:grid;gap:10px}.wa-st button{text-align:start;border:2px solid var(--ln);border-radius:16px;background:var(--p);color:var(--tx);font:inherit;font-size:20px;line-height:1.8;padding:10px 16px}.pa-btn+.wa-h{margin-top:0}

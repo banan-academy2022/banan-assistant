@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { MATH, MathFig, TxFrac, mathReady } from './MathAsk'
 import type { MFig } from './MathAsk'
+import { WordView, wordReady } from './WordAsk'
 import './paths.css'
 
 export type Region = 'a' | 'b' | 'ab' | 'o'
@@ -41,7 +42,7 @@ export function useChips(put: (chip: string, drop: string | null) => void, off?:
       setSel(null); put(t, hit?.getAttribute('data-drop') ?? null)
     },
     onPointerCancel: (e: React.PointerEvent<HTMLButtonElement>) => { d.current = null; e.currentTarget.classList.remove('drag'); e.currentTarget.style.transform = '' },
-    onClick: (e: React.MouseEvent<HTMLButtonElement>) => { e.stopPropagation(); if (e.currentTarget.dataset.moved) return; setSel(sel === t ? null : t) },
+    onClick: (e: React.MouseEvent<HTMLButtonElement>) => { /* ضغط الخانة فوق بطاقة فيها: توضع البطاقة المختارة */ if (sel && sel !== t && !e.currentTarget.dataset.moved && e.currentTarget.closest<HTMLElement>('[data-drop]')?.dataset.drop) return; e.stopPropagation(); if (e.currentTarget.dataset.moved) return; setSel(sel === t ? null : t) },
   }
   const drop = (key: string) => ({ 'data-drop': key, onClick: () => { if (sel && !off) { put(sel, key); setSel(null) } } })
   return { chip, drop, sel }
@@ -84,6 +85,7 @@ const obj = (v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? v
 
 /** هل اكتملت إجابة السؤال؟ */
 export function complete(q: PItem, v: unknown) {
+  if (q.kind === 'tap' || q.kind === 'word') return wordReady(q, v)
   if (MATH.includes(q.kind)) return mathReady(q, v)
   if (q.kind === 'choice' || q.kind === 'tf') return v !== undefined && v !== null
   if (q.kind === 'color') return Array.isArray(v) && v.length > 0
@@ -105,6 +107,7 @@ export function ItemView({ q, v, set, verdict, en }: { q: PItem; v: unknown; set
     })
     old.current = now
   }, [v])
+  if (q.kind === 'tap' || q.kind === 'word') return <WordView q={q} v={v} set={set} off={off} sol={sol} />
   const show = <>{q.m && <MathFig m={q.m} />}{q.show && <div className="pt-show"><Venn names={q.show.names} at={q.show.at} /></div>}</>
   if (MATH.includes(q.kind)) return <MathFig m={q.m!} kind={q.kind} v={v} set={set} off={off} sol={sol} />
   const tray = (left: string[]) => (
