@@ -1,0 +1,12 @@
+/* «حبر وذهبي»: ما لا يُشتق آليًا من tools/lux.ts. يعمل مع html.lux وحده */
+.lux{--ink:#2b2838;--mute:#625c66;--bg:#f5f2ec;--gold:#c9a65b}
+.lux .sp-login{background:#1f1c29}
+/* شاشة الدرس: حبر واحد وذهبي واحد لكل المواد، ولكل مادة زخرفتها وظلّها. ألوان الصواب والخطأ كما هي */
+.lux .pa{--p:#322e42;--p2:#3f3a52;--ln:#5f5875;--tx:#f8f3e8;--mu:#cfc8d6;--go:#d9bc7a;--gd:#92722f;--gi:#2b2838;--a:#d9bc7a;--ad:#92722f;--ai:#2b2838;--bar:#48425c;--fill:#3a354b;--rail:#544d69;--b2:#a9c9d6;background-color:#211e2c}
+.lux .th-math{background-image:radial-gradient(900px 500px at 85% -5%,#3d5a55 0%,transparent 60%),linear-gradient(#ffffff0a 1px,transparent 1px),linear-gradient(90deg,#ffffff0a 1px,transparent 1px)}
+.lux .th-ar{background-image:radial-gradient(900px 520px at 80% -5%,#6d3d4e 0%,transparent 62%),url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='72' height='72' fill='none' stroke='%23ffffff' stroke-opacity='.055'%3E%3Cpath d='M36 8l8 8h12v12l8 8-8 8v12H44l-8 8-8-8H16V44l-8-8 8-8V16h12zM36 0v8M36 64v8M0 36h8M64 36h8'/%3E%3C/svg%3E")}
+.lux .th-en{background-image:radial-gradient(900px 520px at 80% -5%,#434f86 0%,transparent 62%),url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' fill='none' stroke='%23ffffff' stroke-opacity='.06' stroke-width='1.5'%3E%3Cpath d='M0 30h34l14 14v30l12 12h60M78 0v22l14 14h28M20 120V96l12-12'/%3E%3Ccircle cx='60' cy='86' r='3'/%3E%3Ccircle cx='34' cy='30' r='3'/%3E%3Ccircle cx='92' cy='36' r='3'/%3E%3C/svg%3E")}
+.lux .th-sci{background-image:radial-gradient(900px 520px at 80% -5%,#35607c 0%,transparent 62%),url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='110' height='110' fill='none' stroke='%23ffffff' stroke-opacity='.06' stroke-width='1.5'%3E%3Ccircle cx='30' cy='30' r='14'/%3E%3Ccircle cx='82' cy='74' r='20'/%3E%3Ccircle cx='74' cy='20' r='6'/%3E%3Ccircle cx='24' cy='86' r='8'/%3E%3C/svg%3E")}
+.lux .pa-twin{color:#d9bc7a}
+@keyframes lxh{50%{box-shadow:0 0 0 9px rgba(201,166,91,.28)}}.lux .gd-hit{animation-name:lxh}
+@media(prefers-reduced-motion:reduce){.lux .gd-hit{animation:none}}

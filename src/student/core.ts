@@ -53,3 +53,10 @@ export function tone(f: number, d: number, delay = 0, type: OscillatorType = 'tr
   } catch { /* */ }
 }
 export const SND = { tap: () => tone(880, 0.06, 0, 'sine'), win: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.3, i * 0.12)) }
+
+// ألوان «حبر وذهبي» (lux.css): للصف التجريبي أولًا. تُحفظ على الجهاز حتى لا تتبدّل الألوان عند الفتح
+export const lux = (on?: boolean) => {
+  try { if (on === undefined) on = localStorage.getItem('sp-lux') === '1'; else localStorage.setItem('sp-lux', on ? '1' : '0') } catch { /* */ }
+  document.documentElement.classList.toggle('lux', !!on)
+  document.querySelector('meta[name=theme-color]')?.setAttribute('content', on ? '#2b2838' : '#3a374b')
+}

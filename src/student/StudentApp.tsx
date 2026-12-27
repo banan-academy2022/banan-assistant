@@ -7,7 +7,7 @@ import type { JSX } from 'react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import logoMark from '../assets/logo-mark.webp'
 
-import { DEVICE, N, SND, api, emailOf, sb, setDevice, OUT } from './core'
+import { DEVICE, N, SND, api, emailOf, sb, setDevice, OUT, lux } from './core'
 import { Lit } from './Lit'
 import { MentalMath } from './Mental'
 import { Reading, readList, readName } from './Reading'
@@ -106,7 +106,7 @@ function Home() {
   const [ready, setReady] = useState(false), [hello, setHello] = useState(!hasSeen('welcome'))
   const [skills, setSkills] = useState<SkillList | null>(null), [skill, setSkill] = useState<string | null>(null), [skJob, setSkJob] = useState<'book' | 'rec' | 'story'>('book'), [skQuiz, setSkQuiz] = useState<{ id: number; part: string; title: string } | null>(null)
   const [reads, setReads] = useState<RLang[]>([]), [rdg, setRdg] = useState<RLang | null>(null), [progs, setProgs] = useState<PLang[]>([]), [prg, setPrg] = useState<PLang | null>(null), loadReads = useCallback(() => { readList().then(setReads).catch(() => {}); progList().then(setProgs).catch(() => {}) }, [])
-  const loadPaths = useCallback(() => { pathsCall<PList>({ action: 'list' }).then(async (x) => { setPilot(!!x.pilot); if (x.pilot) await Promise.all([skillsList().then(setSkills).catch(() => {}), recallCall('list').then(setRc).catch(() => {}), examCall('list').then((y) => setExams(y.plans)).catch(() => {})]); setPaths(x) }).catch(() => {}).finally(() => setReady(true)) }, [])
+  const loadPaths = useCallback(() => { pathsCall<PList>({ action: 'list' }).then(async (x) => { setPilot(!!x.pilot); lux(!!x.pilot); if (x.pilot) await Promise.all([skillsList().then(setSkills).catch(() => {}), recallCall('list').then(setRc).catch(() => {}), examCall('list').then((y) => setExams(y.plans)).catch(() => {})]); setPaths(x) }).catch(() => {}).finally(() => setReady(true)) }, [])
   const [rc, setRc] = useState<RecallDay | null>(null), [rcl, setRcl] = useState<{ list: RQ[]; title: string; mix?: boolean; next?: () => void } | null>(null)
   const [exams, setExams] = useState<Exam[]>([]), [exam, setExam] = useState<number | null>(null), loadExams = useCallback(() => { examCall('list').then((x) => setExams(x.plans)).catch(() => {}) }, [])
   const [hw, setHw] = useState<{ on: boolean; list: Hw[] } | null>(null)
