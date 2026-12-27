@@ -2,7 +2,7 @@
 export interface GoalUnit { id: number; subj: string; th: 'math' | 'ar' | 'en' | 'sci'; from: number; to: number; grade: number; /** صفوف أخرى تدرس الوحدة نفسها */ also?: number[]; /** أول درس في كل دالة من دوال الوحدة */ parts: string[] }
 const M = 'الرياضيات', A = 'اللغة العربية', E = 'اللغة الإنجليزية'
 export const UNITS: GoalUnit[] = [
-  { id: 1, subj: M, th: 'math', from: 1, to: 6, grade: 7, parts: ['1', '3', '4', '6'] },
+  { id: 1, subj: M, th: 'math', from: 1, to: 6, grade: 7, parts: ['1', '2', '3', '4', '5', '6'] },
   { id: 2, subj: A, th: 'ar', from: 7, to: 10, grade: 7, parts: ['7', '8', '9'] },
   { id: 3, subj: E, th: 'en', from: 11, to: 14, grade: 7, parts: ['11', '13'] },
   { id: 4, subj: 'العلوم', th: 'sci', from: 15, to: 18, grade: 7, parts: ['15', '16', '17', '18'] },
@@ -17,7 +17,7 @@ export const UNITS: GoalUnit[] = [
 ]
 /** وحدة الدرس من رقمه */
 export const unitAt = (lesson: number) => UNITS.find((u) => lesson >= u.from && lesson <= u.to) ?? UNITS[0]
-const FN: [number, string][] = [[2, ''], [3, '-t'], [5, '-b'], [6, '-k'], [7, '-c'], [8, '-u'], [10, '-d'], [12, '-e'], [14, '-f'], [15, '-g'], [16, '-h'], [17, '-i'], [18, '-j'], [20, '-l'], [22, '-w'], [23, '-m'], [24, '-x'], [26, '-m'], [30, '-n'], [33, '-o'], [37, '-p'], [40, '-q'], [41, '-r'], [43, '-v'], [44, '-r'], [48, '-s']]
+const FN: [number, string][] = [[1, ''], [2, '-y'], [3, '-t'], [4, '-b'], [5, '-z'], [6, '-k'], [7, '-c'], [8, '-u'], [10, '-d'], [12, '-e'], [14, '-f'], [15, '-g'], [16, '-h'], [17, '-i'], [18, '-j'], [20, '-l'], [22, '-w'], [23, '-m'], [24, '-x'], [26, '-m'], [30, '-n'], [33, '-o'], [37, '-p'], [40, '-q'], [41, '-r'], [43, '-v'], [44, '-r'], [48, '-s']]
 /** هل يدرس الصف هذه الوحدة؟ grade: الصف المسجّل لها */
 export const unitIn = (id: number, grade: number, own: number) => own === grade || !!UNITS.find((u) => u.id === id)?.also?.includes(grade)
 /** رقم الهدف يبدأ برقم الدرس، وعليه تُختار الدالة */

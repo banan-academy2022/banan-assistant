@@ -2,17 +2,17 @@
  *  مشترك بين شاشة الطالب وشاشة الطاقم (نفس الملف في المستودعين). */
 import { useEffect, useMemo, useState } from 'react'
 import { bank, player } from './readText'
-import { Tx } from './item'
+import { Tx, Venn } from './item'
 import { MathFig } from './MathAsk'
 import { hush, speak, whenVoice } from './speech'
 import type { MFig } from './MathAsk'
-import type { PItem } from './item'
+import type { PItem, Region } from './item'
 
 /** السؤال، خطواته، جوابه، ورسمه إن وُجد: v الحل عليه */
-export type HowTo = [string, string[], string, { m: MFig; kind?: string; v?: unknown }?]
+export type HowTo = [string, string[], string, { m?: MFig; kind?: string; v?: unknown; venn?: { names: string[]; at?: Record<string, Region>; sol?: Record<string, Region>; on?: Region[] } }?]
 /** اتجاه السطر: إنجليزي إن بدأ بحرف لاتيني. والأعداد والكسور وحدها من اليمين، مثل السؤال */
 export const dirOf = (t: string) => /^[^\u0621-\u064A]*[a-z]/i.test(t) ? 'ltr' : 'rtl'
-export const HowPic = ({ h, done }: { h: HowTo; done: boolean }) => h[3] ? <MathFig m={h[3].m} kind={h[3].kind} v={done ? h[3].v : undefined} off /> : null
+export const HowPic = ({ h, done }: { h: HowTo; done: boolean }) => { const p = h[3]; return p?.venn ? <div className="wa-vn"><Venn names={p.venn.names} at={{ ...p.venn.at, ...(done ? p.venn.sol : {}) }} cls={Object.fromEntries((done ? p.venn.on ?? [] : []).map((r) => [r, 'on']))} /></div> : p?.m ? <MathFig m={p.m} kind={p.kind} v={done ? p.v : undefined} off /> : null }
 export interface Help { body: string; ex: string[]; how: HowTo | null }
 const N = (n: number) => String(n).replace(/\d/g, (d) => '٠١٢٣٤٥٦٧٨٩'[+d])
 interface W { t?: string; e?: string }
