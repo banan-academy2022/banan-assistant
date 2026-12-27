@@ -12,8 +12,8 @@ import type { Note } from './Note'
 import { markOf, tokens } from './readText'
 import type { Read } from './readText'
 
-export interface G { id: string; t: string; x: string; star: boolean; at: string | null; started: number; done: number; stuck: { student: number; name: string; ideas: string[] }[] }
-export interface S { id: number; title: string; quizOpen: boolean; quizDone: number; /** كم طالبًا أنهى الخلطة، للدروس التي لها خلطة */ mix?: number; quiz: { student: string; back: string[] }[]; goals: G[] }
+export interface G { id: string; t: string; x: string; star: boolean; at: string | null; started: number; done: number; /** كم طالبًا ثبتت عنده في «تذكّر» */ kept?: number; stuck: { student: number; name: string; ideas: string[] }[] }
+export interface S { id: number; title: string; quizOpen: boolean; quizDone: number; quiz: { student: string; back: string[] }[]; goals: G[] }
 export interface L { on: boolean; students: number; stations: S[] }
 /** عمل على الدفتر أو تسجيل صوتي ضمن أهداف الدرس */
 interface J { id: string; s: number; k: 'book' | 'rec'; t: string; x: string; ask: boolean; note: string | null; at: string | null; sent: number; back: number; /** دفاتر تنتظر تأكيد المشرف */ sup: number; wait: { student: number; name: string; secs: number; again: boolean; read?: Read | null }[]; marks?: { name: string; mark: number; errs: number }[] }
@@ -63,7 +63,7 @@ export function GoalPlan({ unit, cls, demo, onOff, onProg }: { unit: number; cls
             {hasLab(parseInt(base[0]?.id)) && <><div className="ps-task"><span><b>المختبر: <bdi>{labName(parseInt(base[0].id))}</bdi></b><small className="muted"> يفتحه الطالب أول الدرس، ويمكنك عرضه على الشاشة في الحصة</small></span><button type="button" className="btn btn-ghost btn-sm" aria-expanded={pv === `lab${s.id}`} onClick={() => setPv(pv === `lab${s.id}` ? null : `lab${s.id}`)}>{pv === `lab${s.id}` ? 'أغلقه' : 'افتحه'}</button></div>{pv === `lab${s.id}` && <Lab station={parseInt(base[0].id)} doneLabel="أغلق المختبر" onDone={() => setPv(null)} />}</>}
             <ul className="gp-l">{base.map((g) => <li key={g.id}>
               <label><input type="checkbox" checked={!!g.at || sel.includes(g.id)} disabled={busy} onChange={() => g.at ? setUndo(g) : setSel(sel.includes(g.id) ? sel.filter((x) => x !== g.id) : [...sel, g.id])} /><span><b>{g.t}</b><small className="muted">{g.x}</small></span></label>
-              <div className="gp-r">{g.at && <em>أنجزها {num(g.done)} من {num(d.students)}</em>}<button type="button" className="btn btn-ghost btn-sm" aria-expanded={pv === g.id} onClick={() => setPv(pv === g.id ? null : g.id)}>{pv === g.id ? 'أخفِ الأسئلة' : 'شاهد الأسئلة'}</button></div>
+              <div className="gp-r">{g.at && <em>أنجزها {num(g.done)} من {num(d.students)}{g.kept ? `، وثبتت عند ${num(g.kept)}` : ''}</em>}<button type="button" className="btn btn-ghost btn-sm" aria-expanded={pv === g.id} onClick={() => setPv(pv === g.id ? null : g.id)}>{pv === g.id ? 'أخفِ الأسئلة' : 'شاهد الأسئلة'}</button></div>
               {pv === g.id && <Preview goal={g.id} cls={cls} />}</li>)}</ul>
             {js.length > 0 && <><h4 className="gp-sub">على الدفتر وبالصوت</h4><ul className="gp-l">{js.map((j) => <li key={j.id}>
               <label><input type="checkbox" checked={!!j.at || sel.includes(j.id)} disabled={busy} onChange={() => j.at ? setUndo(j) : setSel(sel.includes(j.id) ? sel.filter((x) => x !== j.id) : [...sel.filter((x) => !(j.ask && x.endsWith('.0'))), j.id])} /><span><b>{j.t}</b><small className="muted">{j.k === 'rec' ? 'تسجيل صوتي' : 'على الدفتر'}: {j.note ?? j.x}</small></span></label>
@@ -72,7 +72,6 @@ export function GoalPlan({ unit, cls, demo, onOff, onProg }: { unit: number; cls
               {!!j.marks?.length && <small className="muted">علامات القراءة: {j.marks.map((m) => `${m.name} ${num(m.mark)}`).join('، ')}</small>}
               {pv === j.id && <JobPreview id={j.id} cls={cls} unit={unit} />}</li>)}</ul></>}
             {(!full || js.some((j) => !j.at)) && <button type="button" className="btn btn-primary gp-go" disabled={busy || !mine.length || needs} onClick={() => openAll(mine)}>{needs ? 'اكتبي أسئلة الكتاب أولًا' : mine.length ? `افتح للطلاب (${num(mine.length)})` : 'اختاري ما شرحتِه'}</button>}
-            {s.mix !== undefined && <div className="ps-task"><span><b>الخلطة</b><small className="muted"> بعد مهارات اليوم: ٤ أسئلة لكل مهارة، ثم أسئلة مخلوطة منها كلها. تنزل وحدها{s.mix ? `. أنهاها ${num(s.mix)} من ${num(d.students)}` : ''}</small></span></div>}
             {star && <div className="ps-task"><span><b>★ {star.t}</b><small className="muted"> مهارة مميزة، تُفتح وحدها لمن أتقن مهارات الدرس{star.started ? `. وصل إليها ${num(star.started)}` : ''}</small></span><button type="button" className="btn btn-ghost btn-sm" onClick={() => setPv(pv === star.id ? null : star.id)}>{pv === star.id ? 'أخفِ الأسئلة' : 'شاهد الأسئلة'}</button></div>}
             {star && pv === star.id && <Preview goal={star.id} cls={cls} />}
             <div className="ps-task"><span><b>كويز الدرس</b><small className="muted"> {s.quizDone ? `أنهاه ${num(s.quizDone)} من ${num(d.students)}` : full ? 'ينزل وحده في اليوم الذي بعد إنجاز المهارات' : 'ينزل وحده بعد شرح الأهداف كلها وإنجازها'}</small></span>{demo && full && !s.quizOpen && <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={() => act(base[0].id, { action: 't_quiz', station: s.id }, 'يظهر الكويز اليوم لمن أنجز مهاراته')}>للتجربة: افتحه اليوم</button>}</div>
@@ -136,7 +135,7 @@ function Preview({ goal, cls }: { goal: string; cls: number }) {
   return <div className="gp-p pt-light">
     <p><b>التذكير قبل الأسئلة:</b> <Tx t={p.body} /></p>
     {nt && <div><h4>في وسط المهارة، على الدفتر:</h4><NoteView n={nt} /></div>}
-    {p.ideas.map((i) => <div key={i.n}><h4>{i.n}</h4>{i.qs.map((x, k) => <div key={`${n}${k}`} className="gp-q"><small className="muted">{['سؤال', 'الفكرة نفسها بشكل آخر', 'للمتقدّم', 'في الخلطة', 'في خلطة المتقدّم'][k]}</small><b dir="auto"><Tx t={x.q.q} /></b>
+    {p.ideas.map((i) => <div key={i.n}><h4>{i.n}</h4>{i.qs.map((x, k) => <div key={`${n}${k}`} className="gp-q"><small className="muted">{['سؤال', 'الفكرة نفسها بشكل آخر', 'للمتقدّم', 'في «تذكّر»', 'في «تذكّر» للمتقدّم'][k]}</small><b dir="auto"><Tx t={x.q.q} /></b>
       <QShow q={x.q} sol={x.sol} en={en} />
       {!!x.why.length && <ul>{x.why.map(([a, b]) => <li key={a}>إذا أجاب «<bdi><Tx t={a} /></bdi>»: <Tx t={b} /></li>)}</ul>}<p className="muted"><Tx t={x.e} /></p></div>)}</div>)}
     <button type="button" className="btn btn-ghost btn-sm" onClick={() => setN(n + 1)}>أرني أسئلة أخرى</button></div>

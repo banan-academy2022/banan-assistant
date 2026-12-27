@@ -8,11 +8,14 @@ import { N, SND, sb } from './core'
 import { pathsCall } from './Paths'
 
 export interface Todo { id: string; subj: string; title: string; kind: GKind | 'paper'; note?: string; more?: ReactNode; label?: string; run: () => unknown }
+/** المهام الثلاث الثابتة: مكانها ورقمها لا يتغيّران. none: لا شيء فيها اليوم، فلا تُحسب */
+export interface Fixed { id: string; title: string; st: 'done' | 'todo' | 'none'; say?: string; todo?: Todo; undo?: () => Promise<unknown> }
 export interface Done { id: string; title: string; undo?: () => Promise<unknown> }
 const count = (n: number) => n === 1 ? 'مهمة واحدة' : n === 2 ? 'مهمتان' : `${N(n)} ${n <= 10 ? 'مهام' : 'مهمة'}`
 
-export function Day({ name, cls, todo, done, live, feel, prog, extra, later = [], onWelcome, err }: { later?: string[]; name: string; cls?: string; todo: Todo[]; done: Done[]; live?: ReactNode; feel?: ReactNode; prog?: ReactNode; extra?: ReactNode; onWelcome: () => void; err?: string }) {
+export function Day({ fixed, name, cls, todo, done, live, feel, prog, extra, later = [], onWelcome, err }: { fixed?: Fixed[]; later?: string[]; name: string; cls?: string; todo: Todo[]; done: Done[]; live?: ReactNode; feel?: ReactNode; prog?: ReactNode; extra?: ReactNode; onWelcome: () => void; err?: string }) {
   const [help, setHelp] = useState(false), [bye, setBye] = useState(false), [pick, setPick] = useState<string | null>(null)
+  if (fixed) { todo = fixed.flatMap((f) => f.st === 'todo' && f.todo ? [f.todo] : []); done = fixed.filter((f) => f.st === 'done') }
   const was = useRef(done.length), [won, setWon] = useState(false)
   useEffect(() => { if (done.length > was.current) { setWon(true); setPick(null); window.scrollTo({ top: 0, behavior: 'smooth' }) } was.current = done.length }, [done.length])
   const now = todo.find((t) => t.id === pick) ?? todo[0], rest = todo.filter((t) => t !== now), all = todo.length + done.length
@@ -28,11 +31,14 @@ export function Day({ name, cls, todo, done, live, feel, prog, extra, later = []
         <div className="dy-h"><h1>مهام اليوم</h1>
           <p>{!all ? 'لا مهام عليك اليوم.' : !now ? `أنجزت مهامك كلها، وعددها ${N(all)}.` : done.length ? `${won ? 'أحسنت! ' : ''}أنجزت ${N(done.length)} من ${N(all)}` : `عليك ${count(all)}. ابدأ بالأولى.`}</p>
           {all > 0 && <div className="dy-seg" aria-hidden="true">{Array.from({ length: all }, (_, i) => <i key={i} className={i < done.length ? 'on' : i === done.length ? 'at' : ''} />)}</div>}</div>
-        <ol className="dy-day">
+        {fixed && <ol className="dy-day">{fixed.map((f, i) => f.todo && f.todo === now ? <li key={f.id} className="n"><i>{N(i + 1)}</i><Next key={now.id} t={now} /></li>
+          : f.st === 'todo' && f.todo ? <li key={f.id}><i>{N(i + 1)}</i><button type="button" className="dy-l" onClick={() => { SND.tap(); setWon(false); setPick(f.todo!.id); window.scrollTo({ top: 0, behavior: 'smooth' }) }}><b dir="auto">{f.title}</b><small>{f.todo.subj}</small></button></li>
+          : <li key={f.id} className={f.st === 'done' ? 'd' : 'z'}><i aria-label={f.st === 'done' ? 'أنجزتها' : 'لا شيء اليوم'}>{f.st === 'done' ? '✓' : N(i + 1)}</i><div className="dy-l"><b dir="auto">{f.title}{f.say && <small>{f.say}</small>}</b>{f.undo && <Undo go={f.undo} />}</div></li>)}</ol>}
+        {!fixed && <ol className="dy-day">
           {done.map((d) => <li key={d.id} className="d"><i aria-label="أنجزتها">✓</i><div className="dy-l"><b dir="auto">{d.title}</b>{d.undo && <Undo go={d.undo} />}</div></li>)}
           {now && <li className="n"><i>{N(done.length + 1)}</i><Next key={now.id} t={now} /></li>}
           {rest.map((t, i) => <li key={t.id}><i>{N(done.length + i + 2)}</i><button type="button" className="dy-l" onClick={() => { SND.tap(); setWon(false); setPick(t.id); window.scrollTo({ top: 0, behavior: 'smooth' }) }}><b dir="auto">{t.title}</b><small>{t.subj}{t.note ? `، ${t.note}` : ''}</small></button></li>)}
-        </ol>
+        </ol>}
         {!now && <div className="dy-end">{all > 0 && <h2>انتهت دراستك اليوم</h2>}<p>{all > 0 ? 'لا شيء آخر عليك. أغلق الجهاز واسترح، ومهام الغد تظهر غدًا.' : 'وعندما يصلك واجب جديد تجده هنا.'}</p></div>}
         {later.length > 0 && <details className="dy-later"><summary>واجبات أيام قادمة، ليست لليوم</summary><ul>{later.map((x) => <li key={x} dir="auto">{x}</li>)}</ul></details>}
         {feel}
@@ -46,7 +52,7 @@ export function Day({ name, cls, todo, done, live, feel, prog, extra, later = []
 export function Progress({ week, skills }: { week: { day: string; n: number; done: number }[]; skills: { name: string; what: string; done: number; total: number }[] }) {
   const t = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Hebron' }), wd = (d: string) => new Date(d + 'T12:00:00').toLocaleDateString('ar', { weekday: 'long' }), L = skills.filter((s) => s.total > 0)
   return <section className="dy-prog"><h2>تقدّمي</h2>
-    <div className="dy-week">{week.map((d) => { const full = d.n > 0 && d.done >= d.n; return <div key={d.day} className={(full ? 'd' : '') + (d.day === t ? ' t' : d.day > t ? ' f' : '')}><i aria-label={full ? 'أنجز مهامه كلها' : d.n ? `أنجز ${N(d.done)} من ${N(d.n)}` : 'لا مهام'}>{full ? '✓' : d.n > 0 && d.day <= t ? `${N(d.done)}/${N(d.n)}` : ''}</i><span>{d.day === t ? 'اليوم' : wd(d.day)}</span></div> })}</div>
+    {week.length > 0 && <div className="dy-week">{week.map((d) => { const full = d.n > 0 && d.done >= d.n; return <div key={d.day} className={(full ? 'd' : '') + (d.day === t ? ' t' : d.day > t ? ' f' : '')}><i aria-label={full ? 'أنجز مهامه كلها' : d.n ? `أنجز ${N(d.done)} من ${N(d.n)}` : 'لا مهام'}>{full ? '✓' : d.n > 0 && d.day <= t ? `${N(d.done)}/${N(d.n)}` : ''}</i><span>{d.day === t ? 'اليوم' : wd(d.day)}</span></div> })}</div>}
     <ul>{L.map((s) => <li key={s.name}><div><b>{s.name}</b><span>{s.done >= s.total ? 'أكملتها' : s.done ? `${N(s.done)} من ${N(s.total)} ${s.what}` : 'لم تبدأ بعد'}</span></div><div className="dy-bar"><i style={{ width: `${Math.min(100, (s.done / s.total) * 100)}%` }} /></div></li>)}</ul></section>
 }
 function Undo({ go }: { go: () => Promise<unknown> }) {
