@@ -13,7 +13,7 @@ export interface Fixed { id: string; sec: string; title: string; st: 'done' | 't
 export interface Done { id: string; title: string; undo?: () => Promise<unknown> }
 const count = (n: number) => n === 1 ? 'مهمة واحدة' : n === 2 ? 'مهمتان' : `${N(n)} ${n <= 10 ? 'مهام' : 'مهمة'}`
 
-export function Day({ fixed, name, cls, todo, done, live, feel, prog, extra, later = [], onWelcome, err }: { fixed?: Fixed[]; later?: string[]; name: string; cls?: string; todo: Todo[]; done: Done[]; live?: ReactNode; feel?: ReactNode; prog?: ReactNode; extra?: ReactNode; onWelcome: () => void; err?: string }) {
+export function Day({ fixed, name, cls, todo, done, live, feel, prog, exams, extra, later = [], onWelcome, err }: { fixed?: Fixed[]; later?: string[]; name: string; cls?: string; todo: Todo[]; done: Done[]; live?: ReactNode; feel?: ReactNode; prog?: ReactNode; /** امتحانات الأسبوع: منفصلة عن المهام ولا تُحسب منها */ exams?: ReactNode; extra?: ReactNode; onWelcome: () => void; err?: string }) {
   const [help, setHelp] = useState(false), [bye, setBye] = useState(false), [pick, setPick] = useState<string | null>(null)
   if (fixed) { todo = fixed.flatMap((f) => f.st === 'todo' && f.todo ? [f.todo] : []); done = fixed.filter((f) => f.st === 'done') }
   const was = useRef(done.length), [won, setWon] = useState(false)
@@ -39,8 +39,9 @@ export function Day({ fixed, name, cls, todo, done, live, feel, prog, extra, lat
           {now && <li className="n"><i>{N(done.length + 1)}</i><Next key={now.id} t={now} /></li>}
           {rest.map((t, i) => <li key={t.id}><i>{N(done.length + i + 2)}</i><button type="button" className="dy-l" onClick={() => { SND.tap(); setWon(false); setPick(t.id); window.scrollTo({ top: 0, behavior: 'smooth' }) }}><b dir="auto">{t.title}</b><small>{t.subj}{t.note ? `، ${t.note}` : ''}</small></button></li>)}
         </ol>}
-        {!now && <div className="dy-end">{all > 0 && <h2>انتهت دراستك اليوم</h2>}<p>{all > 0 ? 'لا شيء آخر عليك. أغلق الجهاز واسترح، ومهام الغد تظهر غدًا.' : 'وعندما يصلك واجب جديد تجده هنا.'}</p></div>}
+        {!now && <div className="dy-end">{all > 0 && <h2>انتهت دراستك اليوم</h2>}<p>{all > 0 ? exams ? 'لا شيء آخر عليك من مهام اليوم. وإن أردت فأكمل خطوة من خطة امتحانك.' : 'لا شيء آخر عليك. أغلق الجهاز واسترح، ومهام الغد تظهر غدًا.' : 'وعندما يصلك واجب جديد تجده هنا.'}</p></div>}
         {later.length > 0 && <details className="dy-later"><summary>واجبات أيام قادمة، ليست لليوم</summary><ul>{later.map((x) => <li key={x} dir="auto">{x}</li>)}</ul></details>}
+        {exams}
         {feel}
         {prog}
         {extra}

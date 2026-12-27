@@ -25,6 +25,8 @@ import { Day, Progress } from './Day'
 import type { Done, Todo } from './Day'
 import { Talk } from './Talk'
 import { NoteView } from '../features/paths/Note'
+import { ExamList, ExamPlan, examCall } from './ExamPlan'
+import type { Exam } from './ExamPlan'
 import { Recall, recallCall, unit } from './Recall'
 import type { RecallDay, RQ } from './Recall'
 import type { Fixed } from './Day'
@@ -104,8 +106,9 @@ function Home() {
   const [ready, setReady] = useState(false), [hello, setHello] = useState(!hasSeen('welcome'))
   const [skills, setSkills] = useState<SkillList | null>(null), [skill, setSkill] = useState<string | null>(null), [skJob, setSkJob] = useState<'book' | 'rec' | 'story'>('book'), [skQuiz, setSkQuiz] = useState<{ id: number; part: string; title: string } | null>(null)
   const [reads, setReads] = useState<RLang[]>([]), [rdg, setRdg] = useState<RLang | null>(null), [progs, setProgs] = useState<PLang[]>([]), [prg, setPrg] = useState<PLang | null>(null), loadReads = useCallback(() => { readList().then(setReads).catch(() => {}); progList().then(setProgs).catch(() => {}) }, [])
-  const loadPaths = useCallback(() => { pathsCall<PList>({ action: 'list' }).then(async (x) => { setPilot(!!x.pilot); if (x.pilot) await Promise.all([skillsList().then(setSkills).catch(() => {}), recallCall('list').then(setRc).catch(() => {})]); setPaths(x) }).catch(() => {}).finally(() => setReady(true)) }, [])
+  const loadPaths = useCallback(() => { pathsCall<PList>({ action: 'list' }).then(async (x) => { setPilot(!!x.pilot); if (x.pilot) await Promise.all([skillsList().then(setSkills).catch(() => {}), recallCall('list').then(setRc).catch(() => {}), examCall('list').then((y) => setExams(y.plans)).catch(() => {})]); setPaths(x) }).catch(() => {}).finally(() => setReady(true)) }, [])
   const [rc, setRc] = useState<RecallDay | null>(null), [rcl, setRcl] = useState<{ list: RQ[]; title: string; mix?: boolean; next?: () => void } | null>(null)
+  const [exams, setExams] = useState<Exam[]>([]), [exam, setExam] = useState<number | null>(null), loadExams = useCallback(() => { examCall('list').then((x) => setExams(x.plans)).catch(() => {}) }, [])
   const [hw, setHw] = useState<{ on: boolean; list: Hw[] } | null>(null)
   const loadHw = useCallback(() => { api<{ on: boolean; list: Hw[] }>({ action: 'homework' }).then(setHw).catch(() => {}) }, [])
   const [recs, setRecs] = useState<RecTask[]>([])
@@ -137,7 +140,7 @@ function Home() {
   const pathKind = (l: string | null | undefined, unit: number | null): GKind => l === 'aloud' ? (paths.units.find((x) => x.id === unit)?.lang === 'en' ? 'aloudEn' : 'aloud') : l === 'learn' || l === 'quiz' ? l : 'round'
   const demo = !!paths.pilot // صفحة «المطلوب الآن» والدليل: للصف التجريبي أولًا
   // وقت العمل على الجهاز، للمشرف والإدارة فقط. يُحسب والمهمة مفتوحة والطالب يعمل (لمس أو كتب خلال ٣ دقائق)
-  const doing = !demo ? '' : skill ? (skill[0] === 'd' ? 'الواجبات' : unit(skill).subj) : rcl ? unit(rcl.list[0]?.goal ?? 'b1').subj : skQuiz ? unit(skQuiz.part).subj : mm ? 'الحساب الذهني' : talk ? 'محادثة الإنجليزية' : rdg ? readName(rdg) : prg ? prg.name : recOpen || open ? 'الواجبات' : wr ? 'التعبير' : ''
+  const xm = exam !== null ? exams.find((x) => x.id === exam) : undefined, doing = !demo ? '' : xm ? `امتحان ${xm.subj}` : skill ? (skill[0] === 'd' ? 'الواجبات' : unit(skill).subj) : rcl ? unit(rcl.list[0]?.goal ?? 'b1').subj : skQuiz ? unit(skQuiz.part).subj : mm ? 'الحساب الذهني' : talk ? 'محادثة الإنجليزية' : rdg ? readName(rdg) : prg ? prg.name : recOpen || open ? 'الواجبات' : wr ? 'التعبير' : ''
   useEffect(() => {
     if (!doing) return
     let last = Date.now(), at = Date.now(); const hit = () => { last = Date.now() }, ev = ['pointerdown', 'keydown', 'scroll'] as const
@@ -147,6 +150,7 @@ function Home() {
   }, [doing])
   const act = (kind: GKind, exit: () => void, el: JSX.Element) => demo ? <Act kind={kind} onExit={exit}>{el}</Act> : el
   const shut = { lang: () => { setPrg(null); setRdg(null); loadReads(); loadPaths() }, rec: () => { setRecOpen(null); loadExtras() }, mm: () => { setMm(false); loadPaths() }, sp: () => { setSp(false); loadPaths() }, wr: () => { setWr(false); loadPaths() }, talk: () => { setTalk(0); loadPaths() }, lit: () => { setLit(false); loadPaths() }, path: () => { setPathU(null); loadPaths() }, skill: () => { setSkill(null); setSkQuiz(null); setRcl(null); loadPaths() }, open: () => { setOpen(null); load() } }
+  if (xm) { const out = () => { setExam(null); loadExams() }; return act('exam', out, <ExamPlan plan={xm} onExit={out} />) }
   if (prg) return act(`prog${prg.prog}`, shut.lang, <Program l={prg} onExit={shut.lang} />)
   if (rdg) return act('reading', shut.lang, <Reading l={rdg} onExit={shut.lang} />)
   if (recOpen) return act('rec', shut.rec, <Recorder t={recOpen} onExit={shut.rec} />)
@@ -237,7 +241,8 @@ function Home() {
       const star = core.map((l) => ({ l, g: nextGoal(l) })).find((x) => x.g?.star)
       return <Day fixed={fixed} name={me.name.split(' ').slice(0, 2).join(' ')} cls={me.className} todo={[]} done={[]} later={later.map((h) => `${h.subject}: ${h.title}، للتسليم ${dayName(h.due)}`)} err={err} onWelcome={() => setHello(true)}
         live={live.map((i) => <button key={i.id} type="button" className="sp-live" onClick={() => go(i)}><span className="sp-pulse" /><b>{i.title}</b><small>الآن في الحصة، اضغط لتبدأ</small></button>)}
-        prog={rc.prog.total > 0 && <Progress week={[]} skills={[{ name: 'أفكار ثبتت في ذاكرتك', what: 'فكرة', done: rc.prog.kept, total: rc.prog.total }]} />}
+exams={exams.length ? <ExamList plans={exams} onOpen={setExam} /> : undefined}
+          prog={rc.prog.total > 0 && <Progress week={[]} skills={[{ name: 'أفكار ثبتت في ذاكرتك', what: 'فكرة', done: rc.prog.kept, total: rc.prog.total }]} />}
         extra={<><NotesList list={notes} />{star && !must && <button type="button" className="sp-more-btn" onClick={() => { SND.tap(); setSkill(star.g!.id) }}>مهارة مميزة ★ {star.l.title} (لمن أراد)</button>}
           {rc.demo && <details className="dy-later"><summary>للتجربة فقط: انتقل بين الأيام</summary><div className="dy-row">{([['اليوم التالي', false], ['بعد أسبوع', true]] as const).map(([t, week]) => <button key={t} type="button" className="gd-low" onClick={() => { setReady(false); recallCall('skip', { week }).then(loadPaths).catch((e) => { setErr(e.message); setReady(true) }) }}>{t}</button>)}</div></details>}</>} />
     }

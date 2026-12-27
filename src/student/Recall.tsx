@@ -16,7 +16,7 @@ export const unit = (g: string) => g[0] === 'b' ? basicUnit(g) : unitAt(parseInt
 interface One { help?: Help | null; q: SQ; skill: string; en: boolean; passage: Pass | null; done: boolean }
 interface Res { again?: boolean; ok?: boolean; kept?: boolean; help?: boolean; why?: string; more?: string; solution?: unknown }
 
-export function Recall({ list: list0, title, mix, onNext, onExit }: { list: RQ[]; title: string; /** «الخليط»: ما أخطأ فيه يأتيه سؤال آخر عليه في الجلسة نفسها */ mix?: boolean; /** ما بعد «تذكّر»: درس اليوم مباشرة */ onNext?: () => void; onExit: () => void }) {
+export function Recall({ list: list0, title, mix, exam, onNext, onExit }: { list: RQ[]; title: string; /** «الخليط»: ما أخطأ فيه يأتيه سؤال آخر عليه في الجلسة نفسها */ mix?: boolean; /** اختبار مبدئي من خطة الامتحان: يجيب وحده، وما أخطأ فيه يراجعه بعده */ exam?: boolean; /** ما بعد «تذكّر»: درس اليوم مباشرة */ onNext?: () => void; onExit: () => void }) {
   const [list, setList] = useState(list0), [wait, setWait] = useState(!!mix)
   const [at, setAt] = useState(() => { const i = list.findIndex((x) => x.ok === null); return i < 0 ? list.length : i }), [c, setC] = useState<One | null>(null), [v, setV] = useState<unknown>(), [text, setText] = useState(''), [res, setRes] = useState<Res | null>(null), [err, setErr] = useState(''), [busy, setBusy] = useState(false)
   const [kept, setKept] = useState<string[]>([]), [back, setBack] = useState<string[]>(list.filter((x) => x.ok === false && x.skill).map((x) => x.skill!)), r = list[at]
@@ -38,8 +38,8 @@ export function Recall({ list: list0, title, mix, onNext, onExit }: { list: RQ[]
   if (!r && wait) return <div className="pa pt-dark th-math"><main className="pa-play"><div className="pa-load" /></main></div>
   if (!r) return <div className="pa pt-dark th-math"><main className="pa-play pa-res"><h1>أنهيت «{title}» ✓</h1>
     {kept.length > 0 && <div className="sk-box"><p>ثبتت في ذاكرتك:</p><ul className="ok">{kept.map((x) => <li key={x}>{x}</li>)}</ul></div>}
-    {back.length > 0 ? <div className="sk-box"><p>{mix ? 'أخطأت فيها اليوم، وستعود إليك في يوم آخر:' : 'ستعود إليك في يوم آخر لتتذكّرها:'}</p><ul>{back.map((x) => <li key={x}>{x}</li>)}</ul></div> : <p>{mix ? 'ميّزت بين أهداف اليوم كلها.' : 'تذكّرتها كلها.'}</p>}
-    <div className="pa-row">{onNext && <button type="button" className="pa-btn" onClick={() => { SND.win(); onNext() }}>إلى درس اليوم</button>}<button type="button" className={onNext ? 'pa-btn g' : 'pa-btn'} onClick={() => { SND.win(); onExit() }}>إلى مهامي</button></div></main></div>
+    {back.length > 0 ? <div className="sk-box"><p>{exam ? 'راجع هذا، ثم نسألك عنه مرة أخرى:' : mix ? 'أخطأت فيها اليوم، وستعود إليك في يوم آخر:' : 'ستعود إليك في يوم آخر لتتذكّرها:'}</p><ul>{back.map((x) => <li key={x}>{x}</li>)}</ul></div> : <p>{exam ? 'أجبت عنها كلها. أحسنت.' : mix ? 'ميّزت بين أهداف اليوم كلها.' : 'تذكّرتها كلها.'}</p>}
+    <div className="pa-row">{onNext && <button type="button" className="pa-btn" onClick={() => { SND.win(); onNext() }}>إلى درس اليوم</button>}<button type="button" className={onNext ? 'pa-btn g' : 'pa-btn'} onClick={() => { SND.win(); onExit() }}>{exam ? 'إلى خطة الامتحان' : 'إلى مهامي'}</button></div></main></div>
   const cls = theme(String(unit(r.goal).from))
   if (!c) return <div className={cls}><Top onBack={onExit} /><main className="pa-play">{err ? <p className="pa-err">{err}</p> : <div className="pa-load" />}</main></div>
   const dir = c.en ? 'ltr' : 'rtl', q = c.q
@@ -49,10 +49,10 @@ export function Recall({ list: list0, title, mix, onNext, onExit }: { list: RQ[]
       <h1 className="sk-q" dir={dir}><Tx t={q.q} /></h1><Hear key={`e${r.n}`} t={q.hear} />
       <div dir={dir} key={r.n}><Ask en={c.en} q={q} v={v} set={setV} text={text} setText={setText} ver={res ? { ok: !!res.ok, solution: res.solution ?? (res.ok ? v : undefined) } : null} /></div>
       {res && <div className={'pt-fb' + (res.ok ? '' : ' no')} aria-live="polite"><b>{res.ok ? (res.kept ? 'صحيح، وثبتت في ذاكرتك' : 'إجابة صحيحة') : 'انظر أين الخطأ'}</b>
-        {!res.ok && <><p><Tx t={res.why ?? ''} /></p>{res.more && <p><Tx t={res.more} /></p>}<Sol q={q} s={res.solution} /><p>{res.help ? 'ستشرحها لك معلمتك من جديد.' : mix ? 'سيأتيك سؤال آخر على الفكرة نفسها.' : 'ستعود إليك هذه الفكرة في يوم آخر.'}</p></>}</div>}
+        {!res.ok && <><p><Tx t={res.why ?? ''} /></p>{res.more && <p><Tx t={res.more} /></p>}<Sol q={q} s={res.solution} /><p>{res.help ? 'ستشرحها لك معلمتك من جديد.' : exam ? 'ستراجع هذه الفكرة بعد الاختبار.' : mix ? 'سيأتيك سؤال آخر على الفكرة نفسها.' : 'ستعود إليك هذه الفكرة في يوم آخر.'}</p></>}</div>}
       {err && <p className="pa-err">{err}</p>}
       <div className="pa-row">{res ? <button type="button" className="pa-btn" onClick={() => setAt(at + 1)}>التالي</button> : <button type="button" className="pa-btn" disabled={busy || !ready(q, v, text)} onClick={send}>تأكيد</button>}</div>
       {unit(r.goal).th === 'math' && <Board key={`b${r.n}`} />}
-      {!res && c.help && <Steps key={`h${r.n}`} h={c.help} />}
+      {!res && !exam && c.help && <Steps key={`h${r.n}`} h={c.help} />}
     </main></div>
 }

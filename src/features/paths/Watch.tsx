@@ -4,6 +4,8 @@ import { LoadingState, Notice } from '../../components/ui'
 import { num } from '../../lib/dates'
 import { useToast } from '../../pages/admin/shared'
 import { JobView, call } from './GoalPlan'
+import { KidExam, examCall } from './ExamPlans'
+import type { ExHead, ExKid } from './exam'
 import './paths-staff.css'
 
 interface Item { id: string; title: string; subj: string; on: 'book' | 'voice' | 'screen'; st: 'todo' | 'check' | 'stuck' | 'done'; info?: string; back?: boolean; how?: 'alone' | 'help' | null; job?: string }
@@ -19,6 +21,9 @@ const part = (k: Kid) => k.n ? (k.ok ?? 0) / k.n : 1
 export function Watch({ title = 'طلابي اليوم', onTally }: { title?: string; onTally?: (n: { check: number; todo: number }) => void }) {
   const toast = useToast(), [d, setD] = useState<R | null>(null), [err, setErr] = useState(''), [busy, setBusy] = useState(false), [open, setOpen] = useState<number | null>(null), [pv, setPv] = useState('')
   const load = useCallback((quiet = false) => call<R>({ action: 's_list' }, 's').then((x) => { setD(x); setErr('') }).catch((e) => { if (!quiet) setErr(e.message) }), [])
+  // خطط الامتحانات من دالتها: إن تعطلت لا تتعطل مهام اليوم
+  const [ex, setEx] = useState<{ plans: ExHead[]; kids: ExKid[] }>({ plans: [], kids: [] }), loadX = useCallback(() => { examCall<typeof ex>({ action: 's_list' }).then(setEx).catch(() => {}) }, [])
+  useEffect(() => { loadX(); const i = setInterval(() => { if (!document.hidden) loadX() }, 60_000); return () => clearInterval(i) }, [loadX])
   // تتحدّث وحدها كل دقيقة، وعند العودة إلى الصفحة
   useEffect(() => { load(); const f = () => { if (!document.hidden) load(true) }, i = setInterval(f, 60_000); document.addEventListener('visibilitychange', f); return () => { clearInterval(i); document.removeEventListener('visibilitychange', f) } }, [load])
   useEffect(() => { if (d) { const l = d.kids.flatMap((k) => k.items); onTally?.({ check: l.filter((i) => i.st === 'check').length, todo: l.filter((i) => i.st === 'todo').length }) } }, [d, onTally])
@@ -37,6 +42,7 @@ export function Watch({ title = 'طلابي اليوم', onTally }: { title?: st
             <span><b>{k.name}</b><small className="muted">{[c ? (c === 1 ? 'دفتر ينتظر أن تنظر إليه' : c === 2 ? 'عملان على الدفتر ينتظرانك' : `${num(c)} أعمال على الدفتر تنتظرك`) : '', t ? left(t) : '', fin ? (k.items.length ? 'انتهت دراسته اليوم' : 'لا مهام له اليوم') : '', s ? 'عالق في مهارة، تنتظر المعلمة' : ''].filter(Boolean).join('، ')}</small></span></button>
           {!!k.n && <div className="wt-pr"><div className="wt-bar" role="progressbar" aria-label={`تقدّم ${k.name}`} aria-valuenow={pc} aria-valuemin={0} aria-valuemax={100}><i style={{ width: `${pc}%` }} /></div><span><b>أنجز {num(k.ok ?? 0)} من {num(k.n)}</b> ({num(pc)}٪)</span><span className="muted">{sum ? `عمل على الجهاز ${mins(sum)}` : 'لم يبدأ على الجهاز بعد'}</span></div>}
           {on && sum > 0 && <div className="wt-tm"><small className="muted">الوقت على الجهاز اليوم</small>{k.times!.map((x) => <span key={x.item}>{x.item}: {mins(x.secs)}</span>)}</div>}
+          {ex.kids.some((x) => x.student === k.id) && <div className="wt-x"><h3>خطط الامتحانات</h3>{ex.plans.flatMap((h) => ex.kids.filter((x) => x.plan === h.id && x.student === k.id).map((x) => <KidExam key={h.id} h={h} k={x} open={on} />))}</div>}
           {on && <ul className="wt-l">{k.items.map((i) => { const key = `${k.id}${i.id}`, ans = (how: string, ok = 'سُجّل') => act({ action: 's_ok', student: k.id, item: i.id, how }, ok)
             return <li key={i.id} className={i.st}>
               <div className="wt-t"><b dir="auto">{i.title}</b><em>{i.back && i.st === 'todo' ? 'عاد إليه ليكمله' : ST[i.st]}</em></div>
