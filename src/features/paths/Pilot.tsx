@@ -2,7 +2,7 @@
  *  المهمة التالية يقررها المحرّك في قاعدة البيانات (pilot_fill) حسب أداء الطالب، والإدارة تضيف أو تلغي أو تثبّت المستوى. */
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useAuth } from '../../auth/AuthContext'
-import { ConfirmDialog, EmptyState, LoadingState, Notice } from '../../components/ui'
+import { ConfirmDialog, EmptyState, LoadingState, Notice, Tabs } from '../../components/ui'
 import { addDays, num, parseLocal } from '../../lib/dates'
 import { supabase } from '../../lib/supabase'
 import { loadAcademic, today, useLoader, useToast } from '../../pages/admin/shared'
@@ -136,7 +136,7 @@ function Summary({ day, tasks, ps, levels, errs, issues, nameOf, subjU }: { day:
   ]
   return <section className="pi-sum"><div className="ps-sth"><h3>{now ? 'ملخص اليوم' : `ملخص ${dateAr(day)}`}</h3><b>{busy.length ? `${num(all.length)} من ${num(busy.length)} أنهوا مهامهم` : isOff(day) ? 'يوم عطلة' : day > today() ? 'تنزل المهام في موعدها' : 'لا مهام'}</b></div>
     {rows.length > 0 && <ul>{rows.slice(0, 10).map(([k, t], i) => <li key={i} className={k}>{t}</li>)}</ul>}
-    {busy.length > 0 && now && <p>{teach.length + open.length ? `يحتاج إلى تدخّل: ${num(teach.length + open.length)}، وتفاصيلها في الأسفل.` : 'لا شيء يحتاج إلى تدخلك الآن.'}</p>}</section>
+    {busy.length > 0 && now && <p>{teach.length + open.length ? `يحتاج إلى تدخّل: ${num(teach.length + open.length)}، وتفاصيلها في «الأخطاء والمشاكل».` : 'لا شيء يحتاج إلى تدخلك الآن.'}</p>}</section>
 }
 /** وحدات لها أهداف ومهارات فقط، ولا خطة قديمة: تظهر للصف التجريبي وحده */
 export const GOAL_ONLY = [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
@@ -171,7 +171,7 @@ export function PilotBoard({ onAloud }: { onAloud: () => void }) {
   const { data: d, reload: reloadD } = useLoader(loadAcademic)
   const [day, setDay] = useState(today()), [busy, setBusy] = useState(false), [err, setErr] = useState('')
   const [x, setX] = useState<{ ps: PStudent[]; tasks: PTask[]; tiers: Tier[]; levels: LevelRow[]; issues: Issue[]; units: Unit[]; stations: Station[]; open: { class_id: number; station_id: number; levels: string[] }[]; accs: Record<number, { username: string; lastLogin: string | null }>; other: Other[]; errs: ErrRow[]; bad: Bad[]; loads: { student_id: number; mins: number; n: number; later: number }[]; caps: Cap[] } | null>(null)
-  const [creds, setCreds] = useState<Credential[] | null>(null)
+  const [creds, setCreds] = useState<Credential[] | null>(null), [tab, setTab] = useState<'try' | 'kids' | 'errs' | 'accs' | 'log'>('try'), [kc, setKc] = useState<number | null>(null)
   const load = useCallback(async (quiet = false) => {
     try {
       await q(sb().rpc('pilot_fill_all'))
@@ -203,22 +203,28 @@ export function PilotBoard({ onAloud }: { onAloud: () => void }) {
   const subjT = (t: PTask) => { const s = x.stations.find((y) => y.id === t.station_id), u = x.units.find((y) => y.id === s?.unit_id); return d.subjects.find((y) => y.id === u?.subject_id)?.name }
   const dayT = x.tasks.filter((t) => t.day === day)
   const subjU = (id: number | null) => { const u = x.units.find((y) => y.id === id); return u ? d.subjects.find((y) => y.id === u.subject_id)?.name ?? u.title : 'التدريب العام' }
+  const kcs = [...new Set(x.ps.map((p) => stud(p.student_id)?.classId ?? 0))], kcOn = kc !== null && kcs.includes(kc) ? kc : kcs[0]
   const noAcc = x.ps.filter((p) => !x.accs[p.student_id]).map((p) => p.student_id)
   return (
     <div className="ps pi">
+      <Tabs tabs={[{ id: 'try' as const, label: 'جرّب الشاشات' }, { id: 'kids' as const, label: 'الطلاب' }, { id: 'errs' as const, label: 'الأخطاء والمشاكل', count: x.issues.filter((i) => !i.fixed_at).length || undefined }, { id: 'accs' as const, label: 'الحسابات', count: noAcc.length || undefined }, { id: 'log' as const, label: 'السجل' }]} value={tab} onChange={setTab} />
+      {tab === 'try' && <><WatchDemo /><DeskDemo /><ReadDemo /></>}
+      {tab === 'accs' && <>
       {noAcc.length > 0 && <NewAccounts ids={noAcc} demo={noAcc.filter((i) => isDemo(stud(i)?.fullName))} busy={busy} create={(ids, fixed) => act(async () => setCreds(await accountsApi.create(ids, fixed)))} />}
       <DemoTeacher big staff={d.staff} teaching={d.teaching} busy={busy} act={(f, ok) => act(async () => { try { await f() } finally { await reloadD() } }, ok)} />
       {(() => { const l = x.ps.map((p) => p.student_id).filter((i) => isDemo(stud(i)?.fullName) && !noAcc.includes(i)); return l.length > 0 && <DemoPass n={l.length} busy={busy} save={(v) => act(async () => setCreds(await accountsApi.reset(l, v)))} /> })()}
       {creds && <section className="ps-st"><div className="ps-sth"><h3>بيانات الدخول</h3><button type="button" className="btn btn-ghost btn-sm" onClick={() => setCreds(null)}>حفظتها، أخفها</button></div><p className="muted">الدخول من students.banan-academy.com</p>
         <div className="ps-scroll"><table className="pi-cred"><thead><tr><th>الطالب</th><th>اسم المستخدم</th><th>كلمة السر</th></tr></thead><tbody>{creds.map((c) => <tr key={c.studentId}><td>{c.name}</td><td dir="ltr">{c.username ?? '—'}</td><td dir="ltr">{c.password ?? c.error}</td></tr>)}</tbody></table></div></section>}
-
-      <ReadDemo /><DeskDemo /><WatchDemo />
-
+      <DemoTeacher big={false} staff={d.staff} teaching={d.teaching} busy={busy} act={act} />
+      <Members x={x} d={d} busy={busy} set={(id, on) => act(() => q(sb().from('pilot_students').upsert({ student_id: id, active: on })), on ? 'أُضيف إلى التجربة' : 'خرج من التجربة، وبقي سجله محفوظًا')} />
+      </>}
+      {tab === 'kids' && <>
       <div className="pi-day"><button type="button" className="btn btn-ghost btn-sm" onClick={() => setDay(addDays(day, -1))}>اليوم السابق</button><b>{day === today() ? 'اليوم، ' : ''}{dateAr(day)}</b><button type="button" className="btn btn-ghost btn-sm" onClick={() => setDay(addDays(day, 1))}>اليوم التالي</button>{day !== today() && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setDay(today())}>عد إلى اليوم</button>}</div>
       <Summary day={day} tasks={dayT.filter((t) => t.kind !== 'homework' || t.done_at || t.day <= today())} ps={x.ps} levels={x.levels} errs={x.errs} issues={x.issues} nameOf={(i) => stud(i)?.fullName ?? ''} subjU={subjU} />
 
-      {x.ps.length === 0 && <EmptyState title="لا طلاب في التجربة" text="أضف طالبًا من أسفل الصفحة." />}
-      <div className="pi-grid">{x.ps.map((p) => { const s = stud(p.student_id), a = x.accs[p.student_id], tiers = x.tiers.filter((r) => r.student_id === p.student_id), log = x.levels.filter((r) => r.student_id === p.student_id && r.prev), ts = dayT.filter((t) => t.student_id === p.student_id); return (
+      {x.ps.length === 0 && <EmptyState title="لا طلاب في التجربة" text="أضف طالبًا من تبويب «الحسابات»." />}
+      {kcs.length > 1 && <div className="chips">{kcs.map((c) => <button key={c} type="button" className="mg-pick mg-chip" aria-pressed={c === kcOn} onClick={() => setKc(c)}>{d.classes.find((z) => z.id === c)?.name ?? 'بلا صف'}</button>)}</div>}
+      <div className="pi-grid">{x.ps.filter((p) => (stud(p.student_id)?.classId ?? 0) === kcOn).map((p) => { const s = stud(p.student_id), a = x.accs[p.student_id], tiers = x.tiers.filter((r) => r.student_id === p.student_id), log = x.levels.filter((r) => r.student_id === p.student_id && r.prev), ts = dayT.filter((t) => t.student_id === p.student_id); return (
         <section key={p.student_id} className="ps-st pi-card"><div className="ps-sth"><div className="ps-who"><b>{s?.fullName}</b><small className="muted">{a ? a.lastLogin ? `آخر دخول ${dateAr(localDay(a.lastLogin))}` : 'لم يدخل بعد' : 'بلا حساب دخول'}</small></div></div>
           <div className="pi-tiers">{tiers.map((r) => <span key={r.unit_id ?? 0} className={'pi-tier ' + (r.rounds || p.tier ? r.tier : '')} title={GOAL[r.tier]}>{subjU(r.unit_id)}: {r.rounds || p.tier ? TIER[r.tier] : 'لم يُحدد بعد'}</span>)}</div>
           {day === today() && (() => { const l = x.loads.find((r) => r.student_id === p.student_id), c = x.caps.find((r) => r.class_id === s?.classId); return l && l.n > 0 ? <p style={{ margin: 0 }}><b>المتوقع اليوم: {minsT(l.mins)}</b>{c ? ` من ${minsT(c.minutes)}` : ''}{l.later > 0 ? `، و${l.later === 1 ? 'مهمة واحدة تنتظر' : l.later === 2 ? 'مهمتان تنتظران' : `${num(l.later)} ${l.later < 11 ? 'مهام' : 'مهمة'} تنتظر`} يومًا أخف` : ''}</p> : null })()}
@@ -230,15 +236,15 @@ export function PilotBoard({ onAloud }: { onAloud: () => void }) {
             <label>مهام المسار يوميًا<select className="input" disabled={busy} value={p.per_day} onChange={(e) => act(() => q(sb().from('pilot_students').update({ per_day: +e.target.value }).eq('student_id', p.student_id)), 'حُفظ العدد')}>{[1, 2, 3, 4].map((n) => <option key={n} value={n}>{num(n)}</option>)}</select></label>
             <label className="ps-free"><input type="checkbox" disabled={busy} checked={p.auto} onChange={(e) => act(() => q(sb().from('pilot_students').update({ auto: e.target.checked }).eq('student_id', p.student_id)))} /> تنزل مهمته وحدها كل يوم</label></div></details>
         </section>) })}</div>
-
+      </>}
+      {tab === 'errs' && <>
       <Errors rows={x.errs} bad={x.bad} tasks={x.tasks} ps={x.ps} nameOf={(i) => stud(i)?.fullName ?? ''} stOf={(i) => x.stations.find((s) => s.id === i)?.title ?? ''} busy={busy} explain={(r) => act(() => q(sb().rpc('path_explain', { p_student: r.student_id, p_station: r.station_id, p_concept: r.concept })), 'سيعيد النظام السؤال عنها للتأكد')} />
       <Issues list={x.issues} nameOf={(i) => stud(i)?.fullName ?? 'عام'} busy={busy} fix={(i) => act(() => q(sb().from('pilot_issues').update({ fixed_at: new Date().toISOString() }).eq('id', i)), 'سُجّل الحل')} add={(b) => act(() => q(sb().from('pilot_issues').insert({ source: 'admin', body: b })), 'سُجّلت الملاحظة')} />
-      <details className="ps-st pi-more"><summary>السجل والجاهزية وطلاب التجربة</summary>
+      </>}
+      {tab === 'log' && <>
       <History x={x} nameOf={(i) => stud(i)?.fullName ?? ''} day={day} pick={setDay} />
       <Ready tasks={x.tasks} issues={x.issues} />
-      <DemoTeacher big={false} staff={d.staff} teaching={d.teaching} busy={busy} act={act} />
-      <Members x={x} d={d} busy={busy} set={(id, on) => act(() => q(sb().from('pilot_students').upsert({ student_id: id, active: on })), on ? 'أُضيف إلى التجربة' : 'خرج من التجربة، وبقي سجله محفوظًا')} />
-      </details>
+      </>}
       {toast.node}
     </div>
   )
@@ -340,6 +346,9 @@ export function ReadyPlan({ manager, onExam }: { manager: boolean; onExam: () =>
   useEffect(() => { q<Unit[]>(sb().from('path_units').select('id, title, subject_id, grade_level, sort').order('sort').order('id')).then((u) => { setUnits(u); setUid(u[0]?.id ?? 0) }).catch((e) => setErr(e.message)) }, [])
   const u = units?.find((y) => y.id === uid), [gr, setGr] = useState<number | null>(null) // الصف المختار: وحدة واحدة قد تكون لصفّين
   const classes = useMemo(() => (d && u ? d.classes.filter((c) => c.gradeLevel === (gr ?? u.grade_level) && (!GOAL_ONLY.includes(u.id) || isDemo(c.name)) && (c.status === 'active' || (manager && isDemo(c.name))) && (manager || d.teaching.some((t) => t.teacherId === user?.id && t.classId === c.id && t.subjectId === u.subject_id && !t.endDate))) : []), [d, u, gr, manager, user?.id])
+  // المعلمة ترى موادها هي فقط، والإدارة ترى الكل
+  const seen = useMemo(() => (units ?? []).filter((y) => (manager ? true : !!d?.classes.some((c) => unitIn(y.id, c.gradeLevel ?? 0, y.grade_level) && (!GOAL_ONLY.includes(y.id) || isDemo(c.name)) && d.teaching.some((t) => t.teacherId === user?.id && t.classId === c.id && t.subjectId === y.subject_id && !t.endDate)))), [units, d, manager, user?.id])
+  useEffect(() => { if (seen.length && !seen.some((y) => y.id === uid)) setUid(seen[0].id) }, [seen, uid])
   const cls = classes.some((c) => c.id === cid) ? cid : (classes.find((c) => isDemo(c.name)) ?? classes[0])?.id ?? 0
   const load = useCallback(async () => { if (uid && cls) try {
     setRows(await q<SeqRow[]>(sb().rpc('path_sequence', { p_class: cls, p_unit: uid })))
@@ -352,8 +361,10 @@ export function ReadyPlan({ manager, onExam }: { manager: boolean; onExam: () =>
   if (err) return <Notice tone="warn">{err}</Notice>
   if (!units || !d) return <LoadingState rows={4} />
   // الصف أولًا، ثم وحداته
-  const seen = units.filter((y) => !GOAL_ONLY.includes(y.id) || manager || d.classes.some((c) => isDemo(c.name))), g0 = gr ?? u?.grade_level, grades = [...new Set(seen.flatMap((y) => [y.grade_level, ...(UNITS.find((x) => x.id === y.id)?.also ?? [])]))].sort((a, b) => b - a), GN: Record<number, string> = { 3: 'الثالث', 4: 'الرابع', 5: 'الخامس', 6: 'السادس', 7: 'السابع', 8: 'الثامن' }
-  const heads = <>{grades.length > 1 && <div className="chips">{grades.map((g) => <button key={g} type="button" className="mg-pick mg-chip" aria-pressed={g0 === g} onClick={() => { setGr(g); setUid(seen.find((y) => unitIn(y.id, g, y.grade_level))!.id) }}>{GN[g] ?? `الصف ${num(g)}`}</button>)}</div>}<div className="chips">{seen.filter((y) => !g0 || unitIn(y.id, g0, y.grade_level)).map((y) => <button key={y.id} type="button" className="mg-cat" aria-selected={y.id === uid} onClick={() => setUid(y.id)}>{d.subjects.find((s) => s.id === y.subject_id)?.name}: {y.title}{u && prog[y.id] ? ` (${gProg[`${cls}-${y.id}`] ?? prog[y.id]})` : ''}</button>)}</div></>
+  if (!seen.length) return <EmptyState title="لا دروس مفتوحة لصفوفك بعد" text="تجهّز الإدارة دروس صفك، وتجرّبينها الآن من باب «المسارات»." />
+  const g0 = gr ?? u?.grade_level, grades = [...new Set(seen.flatMap((y) => [y.grade_level, ...(UNITS.find((x) => x.id === y.id)?.also ?? [])]))].sort((a, b) => b - a), GN: Record<number, string> = { 3: 'الثالث', 4: 'الرابع', 5: 'الخامس', 6: 'السادس', 7: 'السابع', 8: 'الثامن' }
+  const mine = seen.filter((y) => !g0 || unitIn(y.id, g0, y.grade_level))
+  const heads = <>{grades.length > 1 && <div className="chips">{grades.map((g) => <button key={g} type="button" className="mg-pick mg-chip" aria-pressed={g0 === g} onClick={() => { setGr(g); setUid(seen.find((y) => unitIn(y.id, g, y.grade_level))!.id) }}>{GN[g] ?? `الصف ${num(g)}`}</button>)}</div>}<div className="chips">{mine.map((y) => <button key={y.id} type="button" className="mg-cat" aria-selected={y.id === uid} onClick={() => setUid(y.id)}>{d.subjects.find((s) => s.id === y.subject_id)?.name}{mine.filter((z) => z.subject_id === y.subject_id).length > 1 ? `: ${y.title}` : ''}{u && prog[y.id] ? ` (${gProg[`${cls}-${y.id}`] ?? prog[y.id]})` : ''}</button>)}</div>{u && <h2 className="pl-u" dir="auto">{u.title}</h2>}</>
   if (!u) return <EmptyState title="لا توجد وحدات جاهزة لموادك بعد" />
   const act = async (f: () => PromiseLike<{ data: unknown; error: { message: string } | null }>, ok: string) => { setBusy(true); try { await q(f()); toast.ok(ok); await load() } catch (e) { toast.fail(e) } finally { setBusy(false) } }
   const step = (s: SeqRow, k: Step, on: boolean) => act(() => sb().rpc('path_step', { p_class: cls, p_station: s.station_id, p_step: k, p_on: on }), on ? (k === 'taught' ? 'فُتح الدرس للطلاب، ويصل إليهم ضمن مهامهم' : k === 'quiz' ? 'فُتح الكويز، ويصل إلى من أنهى التدريب' : 'فُتح التسجيل الصوتي') : 'تم التراجع')
