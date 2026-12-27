@@ -49,6 +49,12 @@ export function Hear({ t }: { t?: string }) {
   return t && ok ? <button type="button" className="wa-ear sm" onClick={() => speak([t], 0.8)}><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor" /><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>اسمع</button> : null
 }
 
+/** معنى السؤال الإنجليزي بالعربية: زر في التدريب، وللثالث ظاهر دائمًا */
+export function Arq({ t, open }: { t?: string; open?: boolean }) {
+  const [on, setOn] = useState(!!open)
+  if (!t) return null
+  return on ? <p className="wa-ar" dir="rtl">{t.split('\n').map((x) => <span key={x}><Tx t={x} /></span>)}</p> : <button type="button" className="wa-arb" onClick={() => setOn(true)}>ماذا يعني السؤال بالعربية؟</button>
+}
 /** مثال محلول قبل أول سؤال على الفكرة: خطوة بعد خطوة، ثم «دوري الآن» */
 export function Demo({ how, onGo, tap }: { how: HowTo; onGo: () => void; tap?: () => void }) {
   const [n, setN] = useState(0), all = n >= how[1].length

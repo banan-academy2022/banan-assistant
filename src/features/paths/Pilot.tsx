@@ -139,7 +139,7 @@ function Summary({ day, tasks, ps, levels, errs, issues, nameOf, subjU }: { day:
     {busy.length > 0 && now && <p>{teach.length + open.length ? `يحتاج إلى تدخّل: ${num(teach.length + open.length)}، وتفاصيلها في الأسفل.` : 'لا شيء يحتاج إلى تدخلك الآن.'}</p>}</section>
 }
 /** وحدات لها أهداف ومهارات فقط، ولا خطة قديمة: تظهر للصف التجريبي وحده */
-export const GOAL_ONLY = [4, 5, 6, 7, 8, 9, 10, 11, 12]
+export const GOAL_ONLY = [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
 export const isDemo = (n?: string) => !!n?.includes('تجريبي')
 /** حسابات الدخول: كلمة سر موحّدة تكتبها الإدارة للحسابات التجريبية، أو عشوائية لكل طالب */
 function NewAccounts({ ids, demo, busy, create }: { ids: number[]; demo: number[]; busy: boolean; create: (ids: number[], fixed?: string) => void }) {

@@ -6,7 +6,7 @@ import { basicUnit, unitAt } from '../features/paths/units'
 import { Ask, Bar, SND, Sol, Top, ready, skillsCall, theme, value } from './Skills'
 import type { Pass, SQ } from './Skills'
 import { Board } from './Board'
-import { Hear, Steps } from '../features/paths/WordAsk'
+import { Arq, Hear, Steps } from '../features/paths/WordAsk'
 import type { Help } from '../features/paths/WordAsk'
 
 export interface RQ { n: number; goal: string; ok: boolean | null; skill: string | null }
@@ -46,7 +46,7 @@ export function Recall({ list: list0, title, mix, exam, onNext, onExit }: { list
   return <div className={cls}><Top onBack={onExit}><Bar n={list.length} i={at} /></Top>
     <main className="pa-play"><b className="pa-twin">{SUB(r.goal)}</b>
       {c.passage && <Passage p={c.passage} en={c.en} />}
-      <h1 className="sk-q" dir={dir}><Tx t={q.q} /></h1><Hear key={`e${r.n}`} t={q.hear} />
+      <h1 className="sk-q" dir={dir}><Tx t={q.q} /></h1><Hear key={`e${r.n}`} t={q.hear} /><Arq key={`a${r.n}`} t={q.arq} open={q.arqOpen} />
       <div dir={dir} key={r.n}><Ask en={c.en} q={q} v={v} set={setV} text={text} setText={setText} ver={res ? { ok: !!res.ok, solution: res.solution ?? (res.ok ? v : undefined) } : null} /></div>
       {res && <div className={'pt-fb' + (res.ok ? '' : ' no')} aria-live="polite"><b>{res.ok ? (res.kept ? 'صحيح، وثبتت في ذاكرتك' : 'إجابة صحيحة') : 'انظر أين الخطأ'}</b>
         {!res.ok && <><p><Tx t={res.why ?? ''} /></p>{res.more && <p><Tx t={res.more} /></p>}<Sol q={q} s={res.solution} /><p>{res.help ? 'ستشرحها لك معلمتك من جديد.' : exam ? 'ستراجع هذه الفكرة بعد الاختبار.' : mix ? 'سيأتيك سؤال آخر على الفكرة نفسها.' : 'ستعود إليك هذه الفكرة في يوم آخر.'}</p></>}</div>}

@@ -27,7 +27,7 @@ export const GOAL_UNITS = UNITS.map((u) => u.id)
 /** أول درس في كل دالة من دوال الوحدة */
 export const PARTS: Record<number, string[]> = Object.fromEntries(UNITS.map((u) => [u.id, u.parts]))
 /** لكل درسين أو ثلاثة دالة (رقم الهدف يبدأ برقم الدرس)، كما في صفحة الطالب */
-export const fn = (goal: string) => goal[0] === 'd' ? 'skills-tasks' : goal[0] === 's' ? 'skills-watch' : goalFn(goal)
+export const fn = (goal: string) => goal[0] === 'd' ? 'skills-tasks' : goal[0] === 'n' ? 'recall' : goal[0] === 's' ? 'skills-watch' : goalFn(goal)
 export async function call<T>(body: Record<string, unknown>, goal: string): Promise<T> {
   const { data, error } = await supabase!.functions.invoke(fn(goal), { body })
   if (error) throw new Error('تعذّر الاتصال. تأكد من الإنترنت وحاول مرة أخرى.')
@@ -120,7 +120,7 @@ export function ReadCheck({ r, text, en, busy, onOk }: { r: Read; text: string; 
 const JobPreview = ({ id, cls, unit }: { id: string; cls: number; unit: number }) => <JobView body={{ action: 't_preview', job: id, class: cls, unit }} />
 export function JobView({ body }: { body: Record<string, unknown> }) {
   const [p, setP] = useState<{ steps: string[]; text: string | null; sol: string[]; en: boolean } | null>(null), [err, setErr] = useState('')
-  useEffect(() => { call<NonNullable<typeof p>>(body, String(body.action)[0] === 's' ? 's' : 'd').then(setP).catch((e) => setErr(e.message)) }, [body.job]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { call<NonNullable<typeof p>>(body, 'd').then(setP).catch((e) => setErr(e.message)) }, [body.job]) // eslint-disable-line react-hooks/exhaustive-deps
   if (err) return <Notice tone="warn">{err}</Notice>
   if (!p) return <LoadingState rows={2} />
   return <div className="gp-p"><ol>{p.steps.map((s) => <li key={s} dir="auto"><Tx t={s} /></li>)}</ol>{p.text && <div className="gp-q" dir={p.en ? 'ltr' : 'rtl'}>{p.text.split('\n').map((x) => <p key={x}>{x}</p>)}</div>}{!!p.sol.length && <div><b>الجواب (لا يظهر للطالب):</b>{p.sol.map((x) => <p key={x} dir="auto"><Tx t={x} /></p>)}</div>}</div>
@@ -131,7 +131,7 @@ export const QShow = ({ q, sol, en }: { q: PItem; sol: unknown; en: boolean }) =
 /** نماذج من أسئلة الهدف كما تصل إلى الطالب، ومعها الجواب وشرح الأخطاء المتوقعة. تتغيّر أرقامها كل مرة */
 function Preview({ goal, cls }: { goal: string; cls: number }) {
   const [nt, setNt] = useState<Note | null>(null)
-  useEffect(() => { call<{ note: Note | null }>({ action: 't_note', goal, class: cls, unit: unitAt(parseInt(goal)).id }, 'd').then((x) => setNt(x.note)).catch(() => {}) }, [goal, cls])
+  useEffect(() => { call<{ note: Note | null }>({ action: 't_note', goal, class: cls, unit: unitAt(parseInt(goal)).id }, 'n').then((x) => setNt(x.note)).catch(() => {}) }, [goal, cls])
   const [p, setP] = useState<Pv | null>(null), [err, setErr] = useState(''), [n, setN] = useState(0)
   useEffect(() => { call<Pv>({ action: 't_preview', goal, class: cls }, goal).then(setP).catch((e) => setErr(e.message)) }, [goal, cls, n])
   const en = unitAt(parseInt(goal)).th === 'en'
