@@ -25,7 +25,7 @@ import { Day, Progress } from './Day'
 import type { Done, Todo } from './Day'
 import { Talk } from './Talk'
 import { NoteView } from '../features/paths/Note'
-import { Recall, recallCall } from './Recall'
+import { Recall, recallCall, unit } from './Recall'
 import type { RecallDay, RQ } from './Recall'
 import type { Fixed } from './Day'
 import { BACK, Skill, SkillQuiz, SkillTicks, nextGoal, skillsCall, skillsList } from './Skills'
@@ -197,19 +197,21 @@ function Home() {
     if (rc?.on) {
       const L = skills?.lessons ?? [], only = (l: typeof L[number], j: boolean) => ({ ...l, goals: l.goals.filter((g) => !!g.job === j) }), core = L.map((l) => only(l, false)).filter((l) => l.goals.length)
       const items = core.map((l) => ({ l, g: nextGoal(l), done: l.goals.some((g) => g.today) || l.quiz === 'today' })).filter((x) => (x.g && !x.g.star) || x.l.quiz === 'open' || x.done), cur = items.find((x) => x.g && !x.g.star) ?? items.find((x) => x.l.quiz === 'open'), must = items.filter((x) => (x.g && !x.g.star) || x.l.quiz === 'open').length
-      const say = (x: typeof items[number]) => `${x.l.subj}: ${x.l.title}`, left = rc.recall.filter((r) => r.ok === null).length, tl = rc.train.filter((r) => r.ok === null).length
+      const say = (x: typeof items[number]) => `${x.l.subj}: ${x.l.title}`, tl = rc.train.filter((r) => r.ok === null).length
       const paper: Todo[] = [...list0.filter((t) => /^[hir]/.test(t.id)), ...L.map((l) => only(l, true)).filter((l) => l.goals.length).flatMap((l): Todo[] => { const g = nextGoal(l); return g ? [{ id: `d${l.id}`, subj: `${l.subj}: ${l.title}`, title: g.skill, kind: g.job!, note: g.back ? BACK[g.back] : undefined, run: () => { setSkJob(g.job!); setSkill(g.id) } }] : [] }), ...list0.filter((t) => t.id[0] === 't' && t.kind === 'paper')]
       const pd = [...(hw?.on ? hw.list.filter((h) => h.done && (!h.doneOn || h.doneOn === today)) : []), ...L.flatMap((l) => l.goals.filter((g) => g.job && g.today))].length + P.done.filter((t) => t.kind === 'homework').length, lastHw = hw?.on ? hw.list.find((h) => h.done && h.doneOn === today) : undefined
       if (!paper.length && !pd && rc.note && !rc.note.done) paper.push({ id: 'note', subj: 'من درس اليوم', title: rc.note.n.do, kind: 'paper', more: <div className="dy-note"><NoteView n={rc.note.n} /></div>, run: () => skillsCall({ action: 'note_done', goal: rc.note!.goal }, 'd').then(() => recallCall('list')).then(setRc) })
       const train = !items.length && !rc.off, mx = rc.mix ?? []
       // «تذكّر» أول درس اليوم: أسئلة سابقة ثم الدرس، في مهمة واحدة. ويوم بلا درس: تذكّر وتدريب
-      const goLesson = cur && must ? () => { setRcl(null); if (cur.g && !cur.g.star) setSkill(cur.g.id); else setSkQuiz({ id: cur.l.id, part: cur.l.goals[0].id, title: cur.l.title }) } : undefined, warm = left > 0, off0 = !rc.recall.length && !must
+      const goLesson = cur && must ? () => { setRcl(null); if (cur.g && !cur.g.star) setSkill(cur.g.id); else setSkQuiz({ id: cur.l.id, part: cur.l.goals[0].id, title: cur.l.title }) } : undefined,
+        // قبل الدرس: أسئلة مادته وحدها، فلا تُخلط المواد
+        mine = goLesson ? rc.recall.filter((r) => unit(r.goal).subj === cur!.l.subj) : rc.recall, left = mine.filter((r) => r.ok === null).length, warm = left > 0, off0 = !rc.recall.length && !must
       const goTrain = () => { recallCall('train').then((x) => { setRc(x); setRcl({ list: [...x.recall, ...x.train], title: 'تدريب اليوم' }) }).catch((e) => setErr(e.message)) }
-      const lsTodo: Todo | null = goLesson ? { id: 'ls', subj: say(cur!), title: !warm && !(cur!.g && !cur!.g.star) ? 'كويز الدرس' : 'درس اليوم', kind: warm ? 'recall' : cur!.g && !cur!.g.star ? 'skills' : 'quiz', tip: warm ? 'أسئلة قصيرة مما أخذته من قبل، ثم أسئلة على ما شرحته معلمتك.' : undefined, note: must > 1 ? `عليك ${must === 2 ? 'درسان' : `${N(must)} دروس`}، واحدًا بعد الآخر` : undefined,
-        more: items.length > 1 ? <ul className="sk-l">{items.map((x) => { const d = !(x.g && !x.g.star) && x.l.quiz !== 'open'; return <li key={x.l.id} className={d ? 'd' : ''}><i aria-hidden="true">{d ? '✓' : ''}</i><span>{say(x)}</span></li> })}</ul> : undefined, label: (warm ? left < rc.recall.length : rc.recall.length > 0) || cur!.g?.status === 'open' ? 'أكمل' : 'ابدأ', run: () => warm ? setRcl({ list: rc.recall, title: 'تذكّر', next: goLesson }) : goLesson() }
+      const lsTodo: Todo | null = goLesson ? { id: 'ls', subj: say(cur!), title: !warm && !(cur!.g && !cur!.g.star) ? 'كويز الدرس' : 'درس اليوم', kind: warm ? 'recall' : cur!.g && !cur!.g.star ? 'skills' : 'quiz', tip: warm ? `أسئلة قصيرة مما أخذته من قبل في ${cur!.l.subj}، ثم أسئلة على ما شرحته معلمتك.` : undefined, note: must > 1 ? `عليك ${must === 2 ? 'درسان' : `${N(must)} دروس`}، واحدًا بعد الآخر` : undefined,
+        more: items.length > 1 ? <ul className="sk-l">{items.map((x) => { const d = !(x.g && !x.g.star) && x.l.quiz !== 'open'; return <li key={x.l.id} className={d ? 'd' : ''}><i aria-hidden="true">{d ? '✓' : ''}</i><span>{say(x)}</span></li> })}</ul> : undefined, label: (warm ? left < mine.length : mine.length > 0) || cur!.g?.status === 'open' ? 'أكمل' : 'ابدأ', run: () => warm ? setRcl({ list: mine, title: 'تذكّر', next: goLesson }) : goLesson() }
         : (train && (warm || !rc.train.length || tl)) ? { id: 'ls', subj: 'لا درس جديد اليوم، فتدرّب على ما سبق', title: 'درس اليوم', kind: 'recall', label: left < rc.recall.length || (tl && tl < rc.train.length) ? 'أكمل' : 'ابدأ', run: goTrain }
         : warm ? { id: 'ls', subj: 'أسئلة من دروس سابقة', title: 'درس اليوم', kind: 'recall', label: 'أكمل', run: () => setRcl({ list: rc.recall, title: 'تذكّر' }) }
-        : mx.some((r) => r.ok === null) ? { id: 'ls', subj: 'الخليط: أسئلة من كل ما تعلّمته اليوم', title: 'درس اليوم', kind: 'mix', label: mx.some((r) => r.ok !== null) ? 'أكمل' : 'ابدأ', run: () => setRcl({ list: mx, title: 'الخليط', mix: true }) } : null
+        : mx.some((r) => r.ok === null) ? (() => { const s = unit(mx.find((r) => r.ok === null)!.goal).subj, own = mx.filter((r) => unit(r.goal).subj === s); return { id: 'ls', subj: `${s}: أسئلة من كل ما تعلّمته اليوم`, title: 'درس اليوم', kind: 'mix' as const, label: own.some((r) => r.ok !== null) ? 'أكمل' : 'ابدأ', run: () => setRcl({ list: own, title: 'الخليط', mix: true }) } })() : null
       const k0 = rc.skill, rd = k0?.skill.startsWith('rd') ? reads.find((l) => l.lang === k0.skill.slice(2)) : undefined, pg = k0?.skill.startsWith('pg') ? progs.find((l) => l.prog === k0.skill.slice(2)) : undefined, sk = (subj: string, kind: Todo['kind'], run: () => void, note?: string): Todo => ({ id: 'my', subj, title: 'مهارتي', kind, note, run })
       const place = 'أول مرة: أسئلة قصيرة تحدد من أين تبدأ'
       const myTodo = !k0 || k0.done ? null : k0.skill === 'mental' ? sk('الحساب الذهني', 'mental', () => setMm(k0.step || 'day')) : k0.skill === 'talk' ? sk('محادثة الإنجليزية', 'talk', () => setTalk(Number(k0.step)))

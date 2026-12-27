@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { bank, player } from './readText'
 import { Tx } from './item'
 import { MathFig } from './MathAsk'
+import { hush, speak, whenVoice } from './speech'
 import type { MFig } from './MathAsk'
 import type { PItem } from './item'
 
@@ -39,6 +40,13 @@ function WordBox({ q, v, set, off, sol }: { q: PItem; v: unknown; set: (v: unkno
     {!off && m.ops.length > 0 && <>{lead('اضغط آخر الكلمة.')}<div className="wa-o">{m.ops.map(([e, l]) => <button key={l} type="button" aria-pressed={x.e === e} onClick={() => up({ e })}><b aria-hidden="true">{e ? (/^[\u064B-\u0652]/.test(e) ? (t.match(/[^\u064B-\u0652]\u0651?$/)?.[0] ?? 'ب') + e : e) : '—'}</b><small>{l}</small></button>)}</div></>}
     <p className={'wa-l' + (off ? ' ok' : '')} dir={dirOf(m.pre + m.post)}>{!off && steps > 1 && <small>هكذا صارت:</small>}<span>{m.pre} <b>{t ? t + (x.e ?? '') : '……'}</b>{/^[.،]/.test(m.post) ? '' : ' '}{m.post}</span></p>
   </div>
+}
+
+/** يسمع الكلمة الإنجليزية بصوت الجهاز. إن لم يكن على الجهاز صوت فلا يظهر الزر */
+export function Hear({ t }: { t?: string }) {
+  const [ok, setOk] = useState(false)
+  useEffect(() => { if (!t) return; const off = whenVoice(setOk); return () => { off(); hush() } }, [t])
+  return t && ok ? <button type="button" className="wa-ear sm" onClick={() => speak([t], 0.8)}><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor" /><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>اسمع</button> : null
 }
 
 /** مثال محلول قبل أول سؤال على الفكرة: خطوة بعد خطوة، ثم «دوري الآن» */

@@ -11,7 +11,7 @@ export type Region = 'a' | 'b' | 'ab' | 'o'
 export interface Show { names: string[]; at: Record<string, Region> }
 export interface PItem {
   id: number; kind: string; q: string; twin?: boolean
-  options?: { i: number; t: string }[]; bins?: string[]; items?: string[]; names?: string[]; show?: Show; /** رسم أو خانات الرياضيات */ m?: MFig
+  options?: { i: number; t: string }[]; bins?: string[]; items?: string[]; names?: string[]; show?: Show; /** يسمعها بصوت الجهاز */ hear?: string; /** رسم أو خانات الرياضيات */ m?: MFig
 }
 export interface Verdict { ok: boolean; why?: string; explain?: string; solution?: unknown }
 

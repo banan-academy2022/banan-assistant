@@ -5,10 +5,11 @@ import type { PItem } from '../features/paths/item'
 import { SND as SN, N, sb, tone } from './core'
 import { pilotLog } from './Paths'
 import { MathFig, MATH } from '../features/paths/MathAsk'
-import { Demo, Steps, toolHint } from '../features/paths/WordAsk'
+import { Demo, Hear, Steps, toolHint } from '../features/paths/WordAsk'
 import type { HowTo } from '../features/paths/WordAsk'
 import { UNITS, goalFn, unitAt } from '../features/paths/units'
 import { Lab, hasLab, labName } from '../features/paths/Lab'
+import { Board } from './Board'
 import './paths.css'
 
 export const SND = { ...SN, ok: () => { tone(784, 0.1); tone(1175, 0.16, 0.08) }, no: () => tone(262, 0.2) }
@@ -128,12 +129,13 @@ export function Skill({ goal, onExit }: { goal: string; onExit: () => void }) {
       <main className="pa-play">
         {cur.fix && !res && <b className="pa-twin">{cur.fix.need >= 2 ? 'الفكرة نفسها: أجب عن سؤالين صحيحين متتاليين.' : 'أحسنت، بقي سؤال واحد على هذه الفكرة.'}</b>}
         {d.passage && <Passage p={d.passage} en={d.en} />}
-        <h1 className="sk-q" dir={d.en ? 'ltr' : 'rtl'}><Tx t={q.q} /></h1>
+        <h1 className="sk-q" dir={d.en ? 'ltr' : 'rtl'}><Tx t={q.q} /></h1><Hear key={`e${cur.k}`} t={q.hear} />
         <div dir={d.en ? 'ltr' : 'rtl'} key={cur.k}><Ask en={d.en} q={q} v={v} set={setV} text={text} setText={setText} ver={res ? { ok: !!res.ok, solution: res.solution ?? (res.ok ? v : undefined) } : null} /></div>
         {res && <div className={'pt-fb' + (res.ok ? '' : ' no')} aria-live="polite"><b>{res.ok ? 'إجابة صحيحة' : 'انظر أين الخطأ'}</b>
           {!res.ok && <><p><Tx t={res.why ?? ''} /></p>{!!res.steps?.length ? <ol className="sk-steps">{res.steps.map((s) => <li key={s} dir="auto"><Tx t={s} /></li>)}</ol> : res.more && <p><Tx t={res.more} /></p>}<Sol q={q} s={res.solution} />{res.stop && <p>هذه الفكرة ستشرحها لك معلمتك. أكمل الآن باقي الأسئلة.</p>}</>}</div>}
         {err && <p className="pa-err">{err}</p>}
         <div className="pa-row">{res ? <button type="button" className="pa-btn" onClick={next}>{res.ok || res.stop ? 'التالي' : 'فهمت، سؤال آخر'}</button> : <button type="button" className="pa-btn" disabled={busy || !ready(q, v, text)} onClick={send}>تأكيد</button>}</div>
+        {unitAt(st).th === 'math' && <Board key={`b${cur.k}`} />}
         {!res && <Steps key={`s${cur.k}`} h={{ body: d.body, ex: d.ex, how: cur.how ?? null }} open={!!cur.fix || !!(cur.how && cur.first)} />}
         {!res && toLab}
       </main></div>
@@ -158,7 +160,7 @@ export function SkillQuiz({ lesson, part, title, onExit }: { lesson: number; /**
   return (
     <div className={cls}><Top onBack={onExit}>{c && <Bar n={c.n} i={c.i} />}</Top>
       <main className="pa-play">{!c?.q ? (err ? <p className="pa-err">{err}</p> : <div className="pa-load" />) : <>
-        {ps && <Passage p={ps} en={c.en} />}<h1 className="sk-q" dir={c.en ? 'ltr' : 'rtl'}><Tx t={c.q.q} /></h1><div dir={c.en ? 'ltr' : 'rtl'} key={c.i}><Ask en={c.en} q={c.q} v={v} set={setV} text={text} setText={setText} ver={null} /></div>{err && <p className="pa-err">{err}</p>}
-        <div className="pa-row"><button type="button" className="pa-btn" disabled={busy || !ready(c.q, v, text)} onClick={send}>{c.i < c.n - 1 ? 'التالي' : 'سلّم الكويز'}</button></div></>}</main></div>
+        {ps && <Passage p={ps} en={c.en} />}<h1 className="sk-q" dir={c.en ? 'ltr' : 'rtl'}><Tx t={c.q.q} /></h1><Hear key={`e${c.i}`} t={c.q.hear} /><div dir={c.en ? 'ltr' : 'rtl'} key={c.i}><Ask en={c.en} q={c.q} v={v} set={setV} text={text} setText={setText} ver={null} /></div>{err && <p className="pa-err">{err}</p>}
+        <div className="pa-row"><button type="button" className="pa-btn" disabled={busy || !ready(c.q, v, text)} onClick={send}>{c.i < c.n - 1 ? 'التالي' : 'سلّم الكويز'}</button></div>{unitAt(parseInt(part)).th === 'math' && <Board key={`b${c.i}`} />}</>}</main></div>
   )
 }
