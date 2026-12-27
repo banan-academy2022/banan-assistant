@@ -37,7 +37,7 @@ function WordBox({ q, v, set, off, sol }: { q: PItem; v: unknown; set: (v: unkno
     {!off && !m.base && (m.bank ? <>{lead('اضغط الكلمة المناسبة.')}<div className="wa-b">{m.bank.map((w) => <button key={w} type="button" aria-pressed={x.t === w} onClick={() => up({ t: w })}>{w}</button>)}</div></>
       : <>{lead('اكتب الكلمة هنا، بلا حركات.')}<input className="sk-num wa-i" value={x.t ?? ''} onChange={(e) => up({ t: e.target.value.slice(0, 24) })} autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false} aria-label="اكتب الكلمة" placeholder="اكتب الكلمة" /></>)}
     {!off && m.ops.length > 0 && <>{lead('اضغط آخر الكلمة.')}<div className="wa-o">{m.ops.map(([e, l]) => <button key={l} type="button" aria-pressed={x.e === e} onClick={() => up({ e })}><b aria-hidden="true">{e ? (/^[\u064B-\u0652]/.test(e) ? (t.match(/[^\u064B-\u0652]\u0651?$/)?.[0] ?? 'ب') + e : e) : '—'}</b><small>{l}</small></button>)}</div></>}
-    <p className={'wa-l' + (off ? ' ok' : '')}>{!off && steps > 1 && <small>هكذا صارت:</small>}<span>{m.pre} <b>{t ? t + (x.e ?? '') : '……'}</b>{/^[.،]/.test(m.post) ? '' : ' '}{m.post}</span></p>
+    <p className={'wa-l' + (off ? ' ok' : '')} dir={dirOf(m.pre + m.post)}>{!off && steps > 1 && <small>هكذا صارت:</small>}<span>{m.pre} <b>{t ? t + (x.e ?? '') : '……'}</b>{/^[.،]/.test(m.post) ? '' : ' '}{m.post}</span></p>
   </div>
 }
 

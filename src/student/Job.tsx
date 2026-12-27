@@ -100,9 +100,9 @@ function Story({ id, d, back, onDone, onSay }: { id: string; d: D; back: React.R
   const few = !full(l[n], n), [ask, ar] = A[n][0].split('\n'), more = A[n][3] ?? []
   return <><b className="pa-twin">الجملة {clock(n + 1).slice(-1)} من {clock(A.length).slice(-1)}</b><h1 dir={dir}>{ask}</h1>{ar && <p className="pa-note">{ar}</p>}{ear(ask)}
     <p className="wa-t">{more.length ? 'اضغط جوابًا من الأسفل، فتكتمل الجملة. أو اكتب جوابك.' : 'اكتب جملة واحدة، ثلاث كلمات أو أكثر.'}</p>
-    <textarea ref={box} className="sk-text" rows={more.length ? 2 : 3} dir={dir} spellCheck={!en} value={l[n]} maxLength={300} onChange={(e) => put(e.target.value.replace(/\n/g, ' '))} aria-label={ask} placeholder={en ? `${A[n][1]} …` : 'اكتب هنا'} />
-    {more.length > 0 && <div className="wa-b" dir={dir}>{more.map((m) => { const t = `${A[n][1]} ${m}`; return <button key={m} type="button" aria-pressed={l[n].trim() === t} onClick={() => { SND.tap(); put(t); say(t) }}>{m}</button> })}</div>}
-    <div className="pa-row">{!l[n].trim() && <button type="button" className="pa-btn g" onClick={() => { SND.tap(); put(A[n][1] + ' '); box.current?.focus() }}>ابدأ لي</button>}<button type="button" className="pa-btn g" aria-expanded={eg} onClick={() => { SND.tap(); setEg(!eg) }}>{eg ? 'أخفِ المثال' : 'أرني مثالًا'}</button></div>
+    <textarea ref={box} className="sk-text" rows={more.length ? 2 : 3} dir={dir} spellCheck={!en} value={l[n]} maxLength={300} onChange={(e) => put(e.target.value.replace(/\n/g, ' '))} aria-label={ask} placeholder={en ? `${A[n][1]} …`.trim() : 'اكتب هنا'} />
+    {more.length > 0 && <div className="wa-b" dir={dir}>{more.map((m) => { const t = `${A[n][1]} ${m}`.trim(); return <button key={m} type="button" aria-pressed={l[n].trim() === t} onClick={() => { SND.tap(); put(t); say(t) }}>{m}</button> })}</div>}
+    <div className="pa-row">{!!A[n][1] && !l[n].trim() && <button type="button" className="pa-btn g" onClick={() => { SND.tap(); put(A[n][1] + ' '); box.current?.focus() }}>ابدأ لي</button>}<button type="button" className="pa-btn g" aria-expanded={eg} onClick={() => { SND.tap(); setEg(!eg) }}>{eg ? 'أخفِ المثال' : 'أرني مثالًا'}</button></div>
     {eg && <p className="pa-note">{en ? 'مثال:' : 'مثال من موضوع آخر:'} <bdi>{A[n][2]}</bdi></p>}
     <div className="pa-row"><button type="button" className="pa-btn" disabled={few} onClick={() => go(l.every(full) ? A.length : n + 1)}>{few ? 'أكمل الجملة أولًا' : 'التالي'}</button>{n > 0 && <button type="button" className="pa-btn g" onClick={() => go(n - 1)}>السابق</button>}</div></>
 }
