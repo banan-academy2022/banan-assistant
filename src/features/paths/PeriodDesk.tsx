@@ -94,7 +94,7 @@ function Next({ r }: { r: Row }) {
   useEffect(() => { let on = true; rpc<Info>('period_info', { p_class: r.class, p_subject: r.subject, p_day: r.day }).then((i) => i.unit ? goals(i.unit, r.class) : []).then((x) => on && setSt(x)).catch(() => {}); return () => { on = false } }, [r.class, r.subject, r.day])
   return <><div className="ps-say"><b>حصتك القادمة: {r.cname}، {r.sname}</b><p>الحصة {ORD[r.period]}، الساعة {clock(r.from)}</p></div><Idea st={st} cls={r.class} /></>
 }
-const goals = async (unit: number, cls: number) => (await Promise.all(PARTS[unit].map((g) => call<L>({ action: 't_list', class: cls }, g)))).flatMap((x) => x.stations ?? [])
+const goals = async (unit: number, cls: number) => (await Promise.all(PARTS[unit].map((g) => call<L>({ action: 't_list', class: cls }, g)))).flatMap((x) => x.stations ?? []).sort((a, b) => a.id - b.id)
 
 /** الفكرة التي علق فيها أكبر عدد، واحدة فقط في كل حصة */
 function Idea({ st, cls, onDone }: { st: S[]; cls: number; onDone?: (g: string, students: number[]) => Promise<void> }) {

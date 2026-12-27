@@ -28,7 +28,7 @@ export async function skillsList(): Promise<SkillList> {
   const progs: SkillList['progs'] = []
   for (const x of l) if (x.on && x.prog && x.subj) { const o = progs.find((y) => y.subj === x.subj); if (o) { o.done += x.prog.done; o.total += x.prog.total } else progs.push({ subj: x.subj, ...x.prog }) }
   // مهام الدفتر والتسجيل تأتي بعد مهارات الدرس نفسه
-  const lessons = l.slice(0, -1).flatMap((x) => x.lessons)
+  const lessons = l.slice(0, -1).flatMap((x) => x.lessons).sort((a, b) => a.id - b.id)
   for (const j of l[l.length - 1].lessons) { const o = lessons.find((x) => x.id === j.id); if (o) o.goals = [...o.goals.filter((g) => !g.star), ...j.goals, ...o.goals.filter((g) => g.star)]; else lessons.push({ ...j, quiz: null }) }
   return { on: l.some((x) => x.on), lessons, progs }
 }
