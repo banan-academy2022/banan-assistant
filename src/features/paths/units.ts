@@ -1,21 +1,25 @@
 /** الوحدات التي لها أهداف: مادتها ودروسها (path_stations.id) ودالة كل درس. المصدر الوحيد في الواجهة، ونظيره في الخادم supabase/functions/skills/units.ts */
-export interface GoalUnit { id: number; subj: string; th: 'math' | 'ar' | 'en' | 'sci'; from: number; to: number; grade: number; /** أول درس في كل دالة من دوال الوحدة */ parts: string[] }
+export interface GoalUnit { id: number; subj: string; th: 'math' | 'ar' | 'en' | 'sci'; from: number; to: number; grade: number; /** صفوف أخرى تدرس الوحدة نفسها */ also?: number[]; /** أول درس في كل دالة من دوال الوحدة */ parts: string[] }
 const M = 'الرياضيات', A = 'اللغة العربية', E = 'اللغة الإنجليزية'
 export const UNITS: GoalUnit[] = [
   { id: 1, subj: M, th: 'math', from: 1, to: 6, grade: 7, parts: ['1', '4', '6'] },
   { id: 2, subj: A, th: 'ar', from: 7, to: 10, grade: 7, parts: ['7', '9'] },
   { id: 3, subj: E, th: 'en', from: 11, to: 14, grade: 7, parts: ['11', '13'] },
   { id: 4, subj: 'العلوم', th: 'sci', from: 15, to: 18, grade: 7, parts: ['15', '16', '17', '18'] },
-  { id: 5, subj: M, th: 'math', from: 19, to: 22, grade: 6, parts: ['19'] },
+  { id: 5, subj: M, th: 'math', from: 19, to: 22, grade: 6, also: [5], parts: ['19'] },
   { id: 6, subj: A, th: 'ar', from: 23, to: 26, grade: 6, parts: ['23'] },
   { id: 7, subj: E, th: 'en', from: 27, to: 30, grade: 6, parts: ['27'] },
   { id: 8, subj: M, th: 'math', from: 31, to: 33, grade: 3, parts: ['31'] },
   { id: 9, subj: A, th: 'ar', from: 34, to: 37, grade: 3, parts: ['34'] },
   { id: 10, subj: E, th: 'en', from: 38, to: 40, grade: 3, parts: ['38'] },
+  { id: 11, subj: A, th: 'ar', from: 41, to: 44, grade: 5, parts: ['41'] },
+  { id: 12, subj: E, th: 'en', from: 45, to: 48, grade: 5, parts: ['45'] },
 ]
 /** وحدة الدرس من رقمه */
 export const unitAt = (lesson: number) => UNITS.find((u) => lesson >= u.from && lesson <= u.to) ?? UNITS[0]
-const FN: [number, string][] = [[3, ''], [5, '-b'], [6, '-k'], [8, '-c'], [10, '-d'], [12, '-e'], [14, '-f'], [15, '-g'], [16, '-h'], [17, '-i'], [18, '-j'], [22, '-l'], [26, '-m'], [30, '-n'], [33, '-o'], [37, '-p'], [40, '-q']]
+const FN: [number, string][] = [[3, ''], [5, '-b'], [6, '-k'], [8, '-c'], [10, '-d'], [12, '-e'], [14, '-f'], [15, '-g'], [16, '-h'], [17, '-i'], [18, '-j'], [22, '-l'], [26, '-m'], [30, '-n'], [33, '-o'], [37, '-p'], [40, '-q'], [44, '-r'], [48, '-s']]
+/** هل يدرس الصف هذه الوحدة؟ grade: الصف المسجّل لها */
+export const unitIn = (id: number, grade: number, own: number) => own === grade || !!UNITS.find((u) => u.id === id)?.also?.includes(grade)
 /** رقم الهدف يبدأ برقم الدرس، وعليه تُختار الدالة */
 export const goalFn = (goal: string) => 'skills' + (FN.find(([to]) => parseInt(goal) <= to) ?? FN[FN.length - 1])[1]
 /** أساسيات «تذكّر»: b1..b8 للسابع، وb6m1 لرياضيات السادس وb3a2 لعربي الثالث… */
