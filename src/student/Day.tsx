@@ -7,7 +7,7 @@ import type { GKind } from './Guide'
 import { N, SND, sb } from './core'
 import { pathsCall } from './Paths'
 
-export interface Todo { id: string; subj: string; title: string; kind: GKind | 'paper'; note?: string; more?: ReactNode; label?: string; run: () => unknown }
+export interface Todo { id: string; subj: string; title: string; kind: GKind | 'paper'; /** بدل شرح النوع */ tip?: string; note?: string; more?: ReactNode; label?: string; run: () => unknown }
 /** المهام الثلاث الثابتة: مكانها ورقمها لا يتغيّران. none: لا شيء فيها اليوم، فلا تُحسب */
 export interface Fixed { id: string; title: string; st: 'done' | 'todo' | 'none'; say?: string; todo?: Todo; undo?: () => Promise<unknown> }
 export interface Done { id: string; title: string; undo?: () => Promise<unknown> }
@@ -64,7 +64,7 @@ function Next({ t }: { t: Todo }) {
   const run = async () => { SND.tap(); setErr(''); if (!paper) { t.run(); return } setBusy(true); try { await t.run(); SND.win() } catch (e) { setErr((e as Error).message) } finally { setBusy(false) } }
   return (
     <section className="dy-next"><small>{t.subj}{paper ? '، على الدفتر' : ''}</small><b dir="auto">{t.title}</b>
-      <p>{t.kind === 'paper' ? 'حلّه على دفترك أولًا، ثم ارجع واضغط «أنجزته».' : GUIDE[t.kind].do}{t.note ? ` ${t.note}.` : ''}</p>
+      <p>{t.kind === 'paper' ? 'حلّه على دفترك أولًا، ثم ارجع واضغط «أنجزته».' : t.tip ?? GUIDE[t.kind].do}{t.note ? ` ${t.note}.` : ''}</p>
       {t.more}
       {err && <p className="dy-err">{err}</p>}
       {!sure ? <button type="button" className="gd-hit" onClick={() => (paper ? (SND.tap(), setSure(true)) : run())}>{paper ? 'أنجزته' : t.label ?? 'ابدأ'}</button>

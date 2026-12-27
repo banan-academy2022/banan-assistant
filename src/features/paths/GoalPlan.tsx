@@ -23,7 +23,7 @@ export const GOAL_UNITS = [1, 2, 3, 4]
 /** أول درس في كل دالة من دوال الوحدة */
 export const PARTS: Record<number, string[]> = { 1: ['1', '4', '6'], 2: ['7', '9'], 3: ['11', '13'], 4: ['15', '16', '17', '18'] }
 /** لكل درسين أو ثلاثة دالة (رقم الهدف يبدأ برقم الدرس)، كما في صفحة الطالب */
-export const fn = (goal: string) => { if (goal[0] === 'd') return 'skills-tasks'; const n = parseInt(goal); return n <= 3 ? 'skills' : n <= 5 ? 'skills-b' : n === 6 ? 'skills-k' : n <= 8 ? 'skills-c' : n <= 10 ? 'skills-d' : n <= 12 ? 'skills-e' : n <= 14 ? 'skills-f' : n === 15 ? 'skills-g' : n === 16 ? 'skills-h' : n === 17 ? 'skills-i' : 'skills-j' }
+export const fn = (goal: string) => { if (goal[0] === 'd') return 'skills-tasks'; if (goal[0] === 's') return 'skills-watch'; const n = parseInt(goal); return n <= 3 ? 'skills' : n <= 5 ? 'skills-b' : n === 6 ? 'skills-k' : n <= 8 ? 'skills-c' : n <= 10 ? 'skills-d' : n <= 12 ? 'skills-e' : n <= 14 ? 'skills-f' : n === 15 ? 'skills-g' : n === 16 ? 'skills-h' : n === 17 ? 'skills-i' : 'skills-j' }
 export async function call<T>(body: Record<string, unknown>, goal: string): Promise<T> {
   const { data, error } = await supabase!.functions.invoke(fn(goal), { body })
   if (error) throw new Error('تعذّر الاتصال. تأكد من الإنترنت وحاول مرة أخرى.')
@@ -115,7 +115,7 @@ export function ReadCheck({ r, text, en, busy, onOk }: { r: Read; text: string; 
 const JobPreview = ({ id, cls, unit }: { id: string; cls: number; unit: number }) => <JobView body={{ action: 't_preview', job: id, class: cls, unit }} />
 export function JobView({ body }: { body: Record<string, unknown> }) {
   const [p, setP] = useState<{ steps: string[]; text: string | null; sol: string[]; en: boolean } | null>(null), [err, setErr] = useState('')
-  useEffect(() => { call<NonNullable<typeof p>>(body, 'd').then(setP).catch((e) => setErr(e.message)) }, [body.job]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { call<NonNullable<typeof p>>(body, String(body.action)[0] === 's' ? 's' : 'd').then(setP).catch((e) => setErr(e.message)) }, [body.job]) // eslint-disable-line react-hooks/exhaustive-deps
   if (err) return <Notice tone="warn">{err}</Notice>
   if (!p) return <LoadingState rows={2} />
   return <div className="gp-p"><ol>{p.steps.map((s) => <li key={s} dir="auto">{s}</li>)}</ol>{p.text && <div className="gp-q" dir={p.en ? 'ltr' : 'rtl'}>{p.text.split('\n').map((x) => <p key={x}>{x}</p>)}</div>}{!!p.sol.length && <div><b>الجواب (لا يظهر للطالب):</b>{p.sol.map((x) => <p key={x} dir="auto">{x}</p>)}</div>}</div>

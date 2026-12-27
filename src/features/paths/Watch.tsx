@@ -15,11 +15,11 @@ const left = (n: number) => n === 1 ? 'بقيت عليه مهمة واحدة' : 
 
 export function Watch({ title = 'طلابي اليوم', onTally }: { title?: string; onTally?: (n: { check: number; todo: number }) => void }) {
   const toast = useToast(), [d, setD] = useState<R | null>(null), [err, setErr] = useState(''), [busy, setBusy] = useState(false), [open, setOpen] = useState<number | null>(null), [pv, setPv] = useState('')
-  const load = useCallback((quiet = false) => call<R>({ action: 's_list' }, 'd').then((x) => { setD(x); setErr('') }).catch((e) => { if (!quiet) setErr(e.message) }), [])
+  const load = useCallback((quiet = false) => call<R>({ action: 's_list' }, 's').then((x) => { setD(x); setErr('') }).catch((e) => { if (!quiet) setErr(e.message) }), [])
   // تتحدّث وحدها كل دقيقة، وعند العودة إلى الصفحة
   useEffect(() => { load(); const f = () => { if (!document.hidden) load(true) }, i = setInterval(f, 60_000); document.addEventListener('visibilitychange', f); return () => { clearInterval(i); document.removeEventListener('visibilitychange', f) } }, [load])
   useEffect(() => { if (d) { const l = d.kids.flatMap((k) => k.items); onTally?.({ check: l.filter((i) => i.st === 'check').length, todo: l.filter((i) => i.st === 'todo').length }) } }, [d, onTally])
-  const act = async (b: Record<string, unknown>, ok: string) => { setBusy(true); try { setD(await call<R>(b, 'd')); toast.ok(ok) } catch (e) { toast.fail(e) } finally { setBusy(false) } }
+  const act = async (b: Record<string, unknown>, ok: string) => { setBusy(true); try { setD(await call<R>(b, 's')); toast.ok(ok) } catch (e) { toast.fail(e) } finally { setBusy(false) } }
   if (err) return <Notice tone="warn">{err}</Notice>
   if (!d) return <LoadingState rows={3} />
   if (!d.on) return null

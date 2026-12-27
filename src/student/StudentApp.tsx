@@ -104,7 +104,7 @@ function Home() {
   const [skills, setSkills] = useState<SkillList | null>(null), [skill, setSkill] = useState<string | null>(null), [skJob, setSkJob] = useState<'book' | 'rec'>('book'), [skQuiz, setSkQuiz] = useState<{ id: number; part: string; title: string } | null>(null)
   const [reads, setReads] = useState<RLang[]>([]), [rdg, setRdg] = useState<RLang | null>(null), [progs, setProgs] = useState<PLang[]>([]), [prg, setPrg] = useState<PLang | null>(null), loadReads = useCallback(() => { readList().then(setReads).catch(() => {}); progList().then(setProgs).catch(() => {}) }, [])
   const loadPaths = useCallback(() => { pathsCall<PList>({ action: 'list' }).then(async (x) => { setPilot(!!x.pilot); if (x.pilot) await Promise.all([skillsList().then(setSkills).catch(() => {}), recallCall('list').then(setRc).catch(() => {})]); setPaths(x) }).catch(() => {}).finally(() => setReady(true)) }, [])
-  const [rc, setRc] = useState<RecallDay | null>(null), [rcl, setRcl] = useState<{ list: RQ[]; title: string } | null>(null)
+  const [rc, setRc] = useState<RecallDay | null>(null), [rcl, setRcl] = useState<{ list: RQ[]; title: string; next?: () => void } | null>(null)
   const [hw, setHw] = useState<{ on: boolean; list: Hw[] } | null>(null)
   const loadHw = useCallback(() => { api<{ on: boolean; list: Hw[] }>({ action: 'homework' }).then(setHw).catch(() => {}) }, [])
   const [recs, setRecs] = useState<RecTask[]>([])
@@ -136,9 +136,9 @@ function Home() {
   const pathKind = (l: string | null | undefined, unit: number | null): GKind => l === 'aloud' ? (paths.units.find((x) => x.id === unit)?.lang === 'en' ? 'aloudEn' : 'aloud') : l === 'learn' || l === 'quiz' ? l : 'round'
   const demo = !!paths.pilot // صفحة «المطلوب الآن» والدليل: للصف التجريبي أولًا
   const act = (kind: GKind, exit: () => void, el: JSX.Element) => demo ? <Act kind={kind} onExit={exit}>{el}</Act> : el
-  const shut = { rec: () => { setRecOpen(null); loadExtras() }, mm: () => { setMm(false); loadPaths() }, sp: () => { setSp(false); loadPaths() }, wr: () => { setWr(false); loadPaths() }, talk: () => { setTalk(0); loadPaths() }, lit: () => { setLit(false); loadPaths() }, path: () => { setPathU(null); loadPaths() }, skill: () => { setSkill(null); setSkQuiz(null); setRcl(null); loadPaths() }, open: () => { setOpen(null); load() } }
-  if (prg) return act(`prog${prg.prog}`, () => { setPrg(null); loadReads() }, <Program l={prg} onExit={() => { setPrg(null); loadReads() }} />)
-  if (rdg) return act('reading', () => { setRdg(null); loadReads() }, <Reading l={rdg} onExit={() => { setRdg(null); loadReads() }} />)
+  const shut = { lang: () => { setPrg(null); setRdg(null); loadReads(); loadPaths() }, rec: () => { setRecOpen(null); loadExtras() }, mm: () => { setMm(false); loadPaths() }, sp: () => { setSp(false); loadPaths() }, wr: () => { setWr(false); loadPaths() }, talk: () => { setTalk(0); loadPaths() }, lit: () => { setLit(false); loadPaths() }, path: () => { setPathU(null); loadPaths() }, skill: () => { setSkill(null); setSkQuiz(null); setRcl(null); loadPaths() }, open: () => { setOpen(null); load() } }
+  if (prg) return act(`prog${prg.prog}`, shut.lang, <Program l={prg} onExit={shut.lang} />)
+  if (rdg) return act('reading', shut.lang, <Reading l={rdg} onExit={shut.lang} />)
   if (recOpen) return act('rec', shut.rec, <Recorder t={recOpen} onExit={shut.rec} />)
   if (mm) return act('mental', shut.mm, <MentalMath daily={typeof mm === 'string'} start={typeof mm === 'string' && mm !== 'day' ? Number(mm) : undefined} onExit={shut.mm} />)
   if (sp) return act('spelling', shut.sp, <Spelling onExit={shut.sp} />)
@@ -147,7 +147,7 @@ function Home() {
   if (lit) return act('lit', shut.lit, <Lit start={typeof lit === 'string' ? lit : undefined} onExit={shut.lit} />)
   if (skill?.[0] === 'd') return act(skJob === 'rec' ? 'rec' : 'book', shut.skill, <Job id={skill} onExit={shut.skill} />)
   if (skill) return act('skills', shut.skill, <Skill goal={skill} onExit={shut.skill} />)
-  if (rcl) return act('recall', shut.skill, <Recall list={rcl.list} title={rcl.title} onExit={shut.skill} />)
+  if (rcl) return act('recall', shut.skill, <Recall list={rcl.list} title={rcl.title} onNext={rcl.next} onExit={shut.skill} />)
   if (skQuiz) return act('quiz', shut.skill, <SkillQuiz lesson={skQuiz.id} part={skQuiz.part} title={skQuiz.title} onExit={shut.skill} />)
   if (pathU) return act(pathU.then ? 'lesson' : pathKind(pathU.level, pathU.unit), shut.path, <Paths units={paths.units} unit={pathU.unit} station={pathU.station} level={pathU.level} then={pathU.then} onExit={shut.path} />)
   if (open) return act('sheet', shut.open, <Player item={open} young={/التأسيس|الأول|الثاني|الثالث/.test(me?.className ?? '')} onExit={shut.open} />)
@@ -192,7 +192,7 @@ function Home() {
         : { id: `t${t.id}`, subj: t.kind === 'path' ? paths.units.find((x) => x.id === t.unit)?.subject ?? '' : t.kind === 'mental' ? 'الرياضيات' : t.kind === 'talk' ? 'اللغة الإنجليزية' : 'اللغة العربية', title: pilotName(t, paths, !!t.then), kind: t.kind === 'path' ? (t.then ? 'lesson' : pathKind(t.level, t.unit)) : t.kind, note: t.late ? 'باقٍ من يوم سابق' : undefined,
           run: () => { if (t.kind === 'mental') setMm(t.step || 'day'); else if (t.kind === 'lit') setLit(t.step || true); else if (t.kind === 'write') setWr(t.step || true); else if (t.kind === 'talk') setTalk(Number(t.step)); else if (t.kind === 'spelling') setSp(true); else setPathU({ unit: t.unit!, station: t.station!, level: t.level!, then: t.then }) } }),
     ]
-    // المهام الثلاث الثابتة: تذكّر، ودرس اليوم، والدفتر. البرامج مغلقة هنا. القاعدة نفسها في skills-tasks/watch.ts
+    // مهام اليوم الثابتة: درس اليوم (وأوله «تذكّر»)، وواجب الدفتر، ومهارتي (نظام علاجي واحد). العدد من الإدارة. القاعدة نفسها في skills-tasks/watch.ts
     if (rc?.on) {
       const L = skills?.lessons ?? [], only = (l: typeof L[number], j: boolean) => ({ ...l, goals: l.goals.filter((g) => !!g.job === j) }), core = L.map((l) => only(l, false)).filter((l) => l.goals.length)
       const items = core.map((l) => ({ l, g: nextGoal(l), done: l.goals.some((g) => g.today) || l.quiz === 'today' })).filter((x) => (x.g && !x.g.star) || x.l.quiz === 'open' || x.done), cur = items.find((x) => x.g && !x.g.star) ?? items.find((x) => x.l.quiz === 'open'), must = items.filter((x) => (x.g && !x.g.star) || x.l.quiz === 'open').length
@@ -201,14 +201,23 @@ function Home() {
       const pd = [...(hw?.on ? hw.list.filter((h) => h.done && (!h.doneOn || h.doneOn === today)) : []), ...L.flatMap((l) => l.goals.filter((g) => g.job && g.today))].length + P.done.filter((t) => t.kind === 'homework').length, lastHw = hw?.on ? hw.list.find((h) => h.done && h.doneOn === today) : undefined
       if (!paper.length && !pd && rc.note && !rc.note.done) paper.push({ id: 'note', subj: 'من درس اليوم', title: rc.note.n.do, kind: 'paper', more: <div className="dy-note"><NoteView n={rc.note.n} /></div>, run: () => skillsCall({ action: 'note_done', goal: rc.note!.goal }, 'd').then(() => recallCall('list')).then(setRc) })
       const train = !items.length && !rc.off
+      // «تذكّر» أول درس اليوم: أسئلة سابقة ثم الدرس، في مهمة واحدة. ويوم بلا درس: تذكّر وتدريب
+      const goLesson = cur && must ? () => { setRcl(null); if (cur.g && !cur.g.star) setSkill(cur.g.id); else setSkQuiz({ id: cur.l.id, part: cur.l.goals[0].id, title: cur.l.title }) } : undefined, warm = left > 0, off0 = !rc.recall.length && !must
+      const goTrain = () => { recallCall('train').then((x) => { setRc(x); setRcl({ list: [...x.recall, ...x.train], title: 'تدريب اليوم' }) }).catch((e) => setErr(e.message)) }
+      const lsTodo: Todo | null = goLesson ? { id: 'ls', subj: say(cur!), title: !warm && !(cur!.g && !cur!.g.star) ? 'كويز الدرس' : 'درس اليوم', kind: warm ? 'recall' : cur!.g && !cur!.g.star ? 'skills' : 'quiz', tip: warm ? 'أسئلة قصيرة مما أخذته من قبل، ثم أسئلة على ما شرحته معلمتك.' : undefined, note: must > 1 ? `عليك ${must === 2 ? 'درسان' : `${N(must)} دروس`}، واحدًا بعد الآخر` : undefined,
+        more: items.length > 1 ? <ul className="sk-l">{items.map((x) => { const d = !(x.g && !x.g.star) && x.l.quiz !== 'open'; return <li key={x.l.id} className={d ? 'd' : ''}><i aria-hidden="true">{d ? '✓' : ''}</i><span>{say(x)}</span></li> })}</ul> : undefined, label: (warm ? left < rc.recall.length : rc.recall.length > 0) || cur!.g?.status === 'open' ? 'أكمل' : 'ابدأ', run: () => warm ? setRcl({ list: rc.recall, title: 'تذكّر', next: goLesson }) : goLesson() }
+        : (train && (warm || !rc.train.length || tl)) ? { id: 'ls', subj: 'لا درس جديد اليوم، فتدرّب على ما سبق', title: 'درس اليوم', kind: 'recall', label: left < rc.recall.length || (tl && tl < rc.train.length) ? 'أكمل' : 'ابدأ', run: goTrain }
+        : warm ? { id: 'ls', subj: 'أسئلة من دروس سابقة', title: 'درس اليوم', kind: 'recall', label: 'أكمل', run: () => setRcl({ list: rc.recall, title: 'تذكّر' }) } : null
+      const k0 = rc.skill, rd = k0?.skill.startsWith('rd') ? reads.find((l) => l.lang === k0.skill.slice(2)) : undefined, pg = k0?.skill.startsWith('pg') ? progs.find((l) => l.prog === k0.skill.slice(2)) : undefined, sk = (subj: string, kind: Todo['kind'], run: () => void, note?: string): Todo => ({ id: 'my', subj, title: 'مهارتي', kind, note, run })
+      const place = 'أول مرة: أسئلة قصيرة تحدد من أين تبدأ'
+      const myTodo = !k0 || k0.done ? null : k0.skill === 'mental' ? sk('الحساب الذهني', 'mental', () => setMm(k0.step || 'day')) : k0.skill === 'talk' ? sk('محادثة الإنجليزية', 'talk', () => setTalk(Number(k0.step)))
+        : rd && (rd.place || rd.next) ? sk(rd.place ? readName(rd) : `${readName(rd)}: ${rd.steps.find((x) => x.id === rd.next)?.title ?? ''}`, 'reading', () => setRdg(rd), rd.place ? place : undefined) : pg && (pg.place || pg.next) ? sk(pg.place ? pg.name : `${pg.name}: ${progStep(pg)?.title ?? ''}`, `prog${pg.prog}`, () => setPrg(pg), pg.place ? place : undefined) : null
+      const my: Fixed | null = !k0 ? null : myTodo ? { id: 'my', title: 'مهارتي', st: 'todo', todo: myTodo } : { id: 'my', title: 'مهارتي', st: k0.done ? 'done' : 'none', say: { mental: 'الحساب الذهني', rdar: 'القراءة', rden: 'القراءة بالإنجليزية', pgw: 'الكتابة', pgd: 'الإملاء', pgg: 'القواعد', talk: 'محادثة الإنجليزية' }[k0.skill] }
       const fixed: Fixed[] = [
-        rc.recall.length ? { id: 'rc', title: 'تذكّر', st: left ? 'todo' : 'done', todo: { id: 'rc', subj: 'أسئلة من دروس سابقة', title: 'تذكّر', kind: 'recall', label: left < rc.recall.length ? 'أكمل' : 'ابدأ', note: left < rc.recall.length ? `بقي ${N(left)} من ${N(rc.recall.length)}` : undefined, run: () => setRcl({ list: rc.recall, title: 'تذكّر' }) } } : { id: 'rc', title: 'تذكّر', st: 'none', say: 'اليوم عطلة' },
-        cur && must ? { id: 'ls', title: 'درس اليوم', st: 'todo', todo: { id: 'ls', subj: say(cur), title: cur.g && !cur.g.star ? 'درس اليوم' : 'كويز الدرس', kind: cur.g && !cur.g.star ? 'skills' : 'quiz', note: cur.g?.status === 'open' ? undefined : must > 1 ? `عليك ${must === 2 ? 'درسان' : `${N(must)} دروس`}، واحدًا بعد الآخر` : undefined, more: items.length > 1 ? <ul className="sk-l">{items.map((x) => { const d = !(x.g && !x.g.star) && x.l.quiz !== 'open'; return <li key={x.l.id} className={d ? 'd' : ''}><i aria-hidden="true">{d ? '✓' : ''}</i><span>{say(x)}</span></li> })}</ul> : undefined, label: cur.g?.status === 'open' ? 'أكمل' : 'ابدأ', run: () => cur.g && !cur.g.star ? setSkill(cur.g.id) : setSkQuiz({ id: cur.l.id, part: cur.l.goals[0].id, title: cur.l.title }) } }
-          : items.length ? { id: 'ls', title: 'درس اليوم', st: 'done', say: items.map(say).join('، ') }
-          : train ? { id: 'ls', title: 'درس اليوم', st: rc.train.length && !tl ? 'done' : 'todo', say: 'تدريب على ما سبق', todo: { id: 'tr', subj: 'لا درس جديد، فتدرّب على ما سبق', title: 'درس اليوم', kind: 'recall', label: tl && tl < rc.train.length ? 'أكمل' : 'ابدأ', run: () => { recallCall('train').then((x) => { setRc(x); setRcl({ list: x.train, title: 'تدريب اليوم' }) }).catch((e) => setErr(e.message)) } } }
-          : { id: 'ls', title: 'درس اليوم', st: 'none', say: 'اليوم عطلة' },
-        paper.length ? { id: 'bk', title: 'الدفتر والورقة', st: 'todo', todo: paper.length > 1 ? { ...paper[0], note: [paper[0].note, `بقي ${paper.length === 2 ? 'عملان' : `${N(paper.length)} أعمال`} من معلماتك`].filter(Boolean).join('. ') } : paper[0] } : { id: 'bk', title: 'الدفتر والورقة', st: pd || rc.note?.done ? 'done' : 'none', say: pd || rc.note?.done ? undefined : 'لا شيء على الدفتر اليوم', undo: lastHw ? () => pathsCall({ action: 'pilot_tick', hw: true, id: lastHw.id, off: true }).then(loadHw) : undefined },
-      ]
+        lsTodo ? { id: 'ls', title: 'درس اليوم', st: 'todo', todo: lsTodo } : off0 ? { id: 'ls', title: 'درس اليوم', st: 'none', say: 'اليوم عطلة' } : { id: 'ls', title: 'درس اليوم', st: 'done', say: items.length ? items.map(say).join('، ') : 'تذكّر وتدريب على ما سبق' },
+        paper.length ? { id: 'bk', title: 'واجب الدفتر', st: 'todo', todo: paper.length > 1 ? { ...paper[0], note: [paper[0].note, `بقي ${paper.length === 2 ? 'عملان' : `${N(paper.length)} أعمال`} من معلماتك`].filter(Boolean).join('. ') } : paper[0] } : { id: 'bk', title: 'واجب الدفتر', st: pd || rc.note?.done ? 'done' : 'none', say: pd || rc.note?.done ? undefined : 'لا شيء على الدفتر اليوم', undo: lastHw ? () => pathsCall({ action: 'pilot_tick', hw: true, id: lastHw.id, off: true }).then(loadHw) : undefined },
+        ...(my ? [my] : []),
+      ].slice(0, rc.max) as Fixed[]
       const star = core.map((l) => ({ l, g: nextGoal(l) })).find((x) => x.g?.star)
       return <Day fixed={fixed} name={me.name.split(' ').slice(0, 2).join(' ')} cls={me.className} todo={[]} done={[]} later={later.map((h) => `${h.subject}: ${h.title}، للتسليم ${dayName(h.due)}`)} err={err} onWelcome={() => setHello(true)}
         live={live.map((i) => <button key={i.id} type="button" className="sp-live" onClick={() => go(i)}><span className="sp-pulse" /><b>{i.title}</b><small>الآن في الحصة، اضغط لتبدأ</small></button>)}
