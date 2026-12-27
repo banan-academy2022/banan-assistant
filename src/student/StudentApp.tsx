@@ -136,6 +136,15 @@ function Home() {
   }, [load, loadExtras, loadPaths, loadHw, loadReads])
   const pathKind = (l: string | null | undefined, unit: number | null): GKind => l === 'aloud' ? (paths.units.find((x) => x.id === unit)?.lang === 'en' ? 'aloudEn' : 'aloud') : l === 'learn' || l === 'quiz' ? l : 'round'
   const demo = !!paths.pilot // صفحة «المطلوب الآن» والدليل: للصف التجريبي أولًا
+  // وقت العمل على الجهاز، للمشرف والإدارة فقط. يُحسب والمهمة مفتوحة والطالب يعمل (لمس أو كتب خلال ٣ دقائق)
+  const doing = !demo ? '' : skill ? (skill[0] === 'd' ? 'الواجبات' : unit(skill).subj) : rcl ? unit(rcl.list[0]?.goal ?? 'b1').subj : skQuiz ? unit(skQuiz.part).subj : mm ? 'الحساب الذهني' : talk ? 'محادثة الإنجليزية' : rdg ? readName(rdg) : prg ? prg.name : recOpen || open ? 'الواجبات' : wr ? 'التعبير' : ''
+  useEffect(() => {
+    if (!doing) return
+    let last = Date.now(), at = Date.now(); const hit = () => { last = Date.now() }, ev = ['pointerdown', 'keydown', 'scroll'] as const
+    const send = () => { const s = Math.min(60, Math.round((Date.now() - at) / 1000)); at = Date.now(); if (s > 2 && !document.hidden && Date.now() - last < 180_000) sb?.rpc('day_beat', { p_item: doing, p_secs: s }).then(() => {}, () => {}) }
+    ev.forEach((e) => addEventListener(e, hit, { passive: true })); const t = setInterval(send, 30_000)
+    return () => { clearInterval(t); ev.forEach((e) => removeEventListener(e, hit)); send() }
+  }, [doing])
   const act = (kind: GKind, exit: () => void, el: JSX.Element) => demo ? <Act kind={kind} onExit={exit}>{el}</Act> : el
   const shut = { lang: () => { setPrg(null); setRdg(null); loadReads(); loadPaths() }, rec: () => { setRecOpen(null); loadExtras() }, mm: () => { setMm(false); loadPaths() }, sp: () => { setSp(false); loadPaths() }, wr: () => { setWr(false); loadPaths() }, talk: () => { setTalk(0); loadPaths() }, lit: () => { setLit(false); loadPaths() }, path: () => { setPathU(null); loadPaths() }, skill: () => { setSkill(null); setSkQuiz(null); setRcl(null); loadPaths() }, open: () => { setOpen(null); load() } }
   if (prg) return act(`prog${prg.prog}`, shut.lang, <Program l={prg} onExit={shut.lang} />)
