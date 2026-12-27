@@ -138,7 +138,7 @@ function Summary({ day, tasks, ps, levels, errs, issues, nameOf, subjU }: { day:
     {busy.length > 0 && now && <p>{teach.length + open.length ? `يحتاج إلى تدخّل: ${num(teach.length + open.length)}، وتفاصيلها في الأسفل.` : 'لا شيء يحتاج إلى تدخلك الآن.'}</p>}</section>
 }
 /** وحدات لها أهداف ومهارات فقط، ولا خطة قديمة: تظهر للصف التجريبي وحده */
-export const GOAL_ONLY = [4]
+export const GOAL_ONLY = [4, 5, 6, 7, 8, 9, 10]
 export const isDemo = (n?: string) => !!n?.includes('تجريبي')
 /** حسابات الدخول: كلمة سر موحّدة تكتبها الإدارة للحسابات التجريبية، أو عشوائية لكل طالب */
 function NewAccounts({ ids, demo, busy, create }: { ids: number[]; demo: number[]; busy: boolean; create: (ids: number[], fixed?: string) => void }) {
@@ -336,7 +336,7 @@ export function ReadyPlan({ manager, onExam }: { manager: boolean; onExam: () =>
   const [rows, setRows] = useState<SeqRow[] | null>(null), [busy, setBusy] = useState(false), [order, setOrder] = useState(false), [undo, setUndo] = useState<{ s: SeqRow; step: Step } | null>(null)
   const [prog, setProg] = useState<Record<number, string>>({}) // أين وصل الصف في كل مادة
   const [noGoals, setNoGoals] = useState<string[]>([]), [gProg, setGProg] = useState<Record<string, string>>({}) // صفوف على الخطة السابقة، وتقدّم الأهداف
-  useEffect(() => { q<Unit[]>(sb().from('path_units').select('id, title, subject_id, grade_level, sort').order('sort')).then((u) => { setUnits(u); setUid(u[0]?.id ?? 0) }).catch((e) => setErr(e.message)) }, [])
+  useEffect(() => { q<Unit[]>(sb().from('path_units').select('id, title, subject_id, grade_level, sort').order('sort').order('id')).then((u) => { setUnits(u); setUid(u[0]?.id ?? 0) }).catch((e) => setErr(e.message)) }, [])
   const u = units?.find((y) => y.id === uid)
   const classes = useMemo(() => (d && u ? d.classes.filter((c) => c.gradeLevel === u.grade_level && (!GOAL_ONLY.includes(u.id) || isDemo(c.name)) && (c.status === 'active' || (manager && isDemo(c.name))) && (manager || d.teaching.some((t) => t.teacherId === user?.id && t.classId === c.id && t.subjectId === u.subject_id && !t.endDate))) : []), [d, u, manager, user?.id])
   const cls = classes.some((c) => c.id === cid) ? cid : (classes.find((c) => isDemo(c.name)) ?? classes[0])?.id ?? 0
@@ -350,7 +350,9 @@ export function ReadyPlan({ manager, onExam }: { manager: boolean; onExam: () =>
   useEffect(() => { setRows(null); load() }, [load])
   if (err) return <Notice tone="warn">{err}</Notice>
   if (!units || !d) return <LoadingState rows={4} />
-  const heads = <div className="chips">{units.filter((y) => !GOAL_ONLY.includes(y.id) || manager || d.classes.some((c) => isDemo(c.name))).map((y) => <button key={y.id} type="button" className="mg-cat" aria-selected={y.id === uid} onClick={() => setUid(y.id)}>{d.subjects.find((s) => s.id === y.subject_id)?.name}: {y.title}{u && prog[y.id] && y.grade_level === u.grade_level ? ` (${gProg[`${cls}-${y.id}`] ?? prog[y.id]})` : ''}</button>)}</div>
+  // الصف أولًا، ثم وحداته
+  const seen = units.filter((y) => !GOAL_ONLY.includes(y.id) || manager || d.classes.some((c) => isDemo(c.name))), grades = [...new Set(seen.map((y) => y.grade_level))].sort((a, b) => b - a), GN: Record<number, string> = { 3: 'الثالث', 4: 'الرابع', 5: 'الخامس', 6: 'السادس', 7: 'السابع', 8: 'الثامن' }
+  const heads = <>{grades.length > 1 && <div className="chips">{grades.map((g) => <button key={g} type="button" className="mg-pick mg-chip" aria-pressed={u?.grade_level === g} onClick={() => setUid(seen.find((y) => y.grade_level === g)!.id)}>{GN[g] ?? `الصف ${num(g)}`}</button>)}</div>}<div className="chips">{seen.filter((y) => !u || y.grade_level === u.grade_level).map((y) => <button key={y.id} type="button" className="mg-cat" aria-selected={y.id === uid} onClick={() => setUid(y.id)}>{d.subjects.find((s) => s.id === y.subject_id)?.name}: {y.title}{u && prog[y.id] && y.grade_level === u.grade_level ? ` (${gProg[`${cls}-${y.id}`] ?? prog[y.id]})` : ''}</button>)}</div></>
   if (!u) return <EmptyState title="لا توجد وحدات جاهزة لموادك بعد" />
   const act = async (f: () => PromiseLike<{ data: unknown; error: { message: string } | null }>, ok: string) => { setBusy(true); try { await q(f()); toast.ok(ok); await load() } catch (e) { toast.fail(e) } finally { setBusy(false) } }
   const step = (s: SeqRow, k: Step, on: boolean) => act(() => sb().rpc('path_step', { p_class: cls, p_station: s.station_id, p_step: k, p_on: on }), on ? (k === 'taught' ? 'فُتح الدرس للطلاب، ويصل إليهم ضمن مهامهم' : k === 'quiz' ? 'فُتح الكويز، ويصل إلى من أنهى التدريب' : 'فُتح التسجيل الصوتي') : 'تم التراجع')

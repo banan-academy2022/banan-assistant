@@ -11,6 +11,8 @@ import { NoteView } from './Note'
 import type { Note } from './Note'
 import { markOf, tokens } from './readText'
 import type { Read } from './readText'
+import { UNITS, goalFn, unitAt } from './units'
+import { MathFig } from './MathAsk'
 
 export interface G { id: string; t: string; x: string; star: boolean; at: string | null; started: number; done: number; /** كم طالبًا ثبتت عنده في «تذكّر» */ kept?: number; stuck: { student: number; name: string; ideas: string[] }[] }
 export interface S { id: number; title: string; quizOpen: boolean; quizDone: number; quiz: { student: string; back: string[] }[]; goals: G[] }
@@ -19,11 +21,11 @@ export interface L { on: boolean; students: number; stations: S[] }
 interface J { id: string; s: number; k: 'book' | 'rec'; t: string; x: string; ask: boolean; note: string | null; at: string | null; sent: number; back: number; /** دفاتر تنتظر تأكيد المشرف */ sup: number; wait: { student: number; name: string; secs: number; again: boolean; read?: Read | null }[]; marks?: { name: string; mark: number; errs: number }[] }
 export interface Pv { goal: string; body: string; ex: string[]; ideas: { n: string; qs: { q: PItem; sol: unknown; e: string; why: [string, string][] }[] }[] }
 /** الوحدات التي لها أهداف جاهزة */
-export const GOAL_UNITS = [1, 2, 3, 4]
+export const GOAL_UNITS = UNITS.map((u) => u.id)
 /** أول درس في كل دالة من دوال الوحدة */
-export const PARTS: Record<number, string[]> = { 1: ['1', '4', '6'], 2: ['7', '9'], 3: ['11', '13'], 4: ['15', '16', '17', '18'] }
+export const PARTS: Record<number, string[]> = Object.fromEntries(UNITS.map((u) => [u.id, u.parts]))
 /** لكل درسين أو ثلاثة دالة (رقم الهدف يبدأ برقم الدرس)، كما في صفحة الطالب */
-export const fn = (goal: string) => { if (goal[0] === 'd') return 'skills-tasks'; if (goal[0] === 's') return 'skills-watch'; const n = parseInt(goal); return n <= 3 ? 'skills' : n <= 5 ? 'skills-b' : n === 6 ? 'skills-k' : n <= 8 ? 'skills-c' : n <= 10 ? 'skills-d' : n <= 12 ? 'skills-e' : n <= 14 ? 'skills-f' : n === 15 ? 'skills-g' : n === 16 ? 'skills-h' : n === 17 ? 'skills-i' : 'skills-j' }
+export const fn = (goal: string) => goal[0] === 'd' ? 'skills-tasks' : goal[0] === 's' ? 'skills-watch' : goalFn(goal)
 export async function call<T>(body: Record<string, unknown>, goal: string): Promise<T> {
   const { data, error } = await supabase!.functions.invoke(fn(goal), { body })
   if (error) throw new Error('تعذّر الاتصال. تأكد من الإنترنت وحاول مرة أخرى.')
@@ -62,7 +64,7 @@ export function GoalPlan({ unit, cls, demo, onOff, onProg }: { unit: number; cls
           {open === s.id && <>
             {hasLab(parseInt(base[0]?.id)) && <><div className="ps-task"><span><b>المختبر: <bdi>{labName(parseInt(base[0].id))}</bdi></b><small className="muted"> يفتحه الطالب أول الدرس، ويمكنك عرضه على الشاشة في الحصة</small></span><button type="button" className="btn btn-ghost btn-sm" aria-expanded={pv === `lab${s.id}`} onClick={() => setPv(pv === `lab${s.id}` ? null : `lab${s.id}`)}>{pv === `lab${s.id}` ? 'أغلقه' : 'افتحه'}</button></div>{pv === `lab${s.id}` && <Lab station={parseInt(base[0].id)} doneLabel="أغلق المختبر" onDone={() => setPv(null)} />}</>}
             <ul className="gp-l">{base.map((g) => <li key={g.id}>
-              <label><input type="checkbox" checked={!!g.at || sel.includes(g.id)} disabled={busy} onChange={() => g.at ? setUndo(g) : setSel(sel.includes(g.id) ? sel.filter((x) => x !== g.id) : [...sel, g.id])} /><span><b>{g.t}</b><small className="muted">{g.x}</small></span></label>
+              <label><input type="checkbox" checked={!!g.at || sel.includes(g.id)} disabled={busy} onChange={() => g.at ? setUndo(g) : setSel(sel.includes(g.id) ? sel.filter((x) => x !== g.id) : [...sel, g.id])} /><span><b>{g.t}</b><small className="muted"><Tx t={g.x} /></small></span></label>
               <div className="gp-r">{g.at && <em>أنجزها {num(g.done)} من {num(d.students)}{g.kept ? `، وثبتت عند ${num(g.kept)}` : ''}</em>}<button type="button" className="btn btn-ghost btn-sm" aria-expanded={pv === g.id} onClick={() => setPv(pv === g.id ? null : g.id)}>{pv === g.id ? 'أخفِ الأسئلة' : 'شاهد الأسئلة'}</button></div>
               {pv === g.id && <Preview goal={g.id} cls={cls} />}</li>)}</ul>
             {js.length > 0 && <><h4 className="gp-sub">على الدفتر وبالصوت</h4><ul className="gp-l">{js.map((j) => <li key={j.id}>
@@ -118,23 +120,23 @@ export function JobView({ body }: { body: Record<string, unknown> }) {
   useEffect(() => { call<NonNullable<typeof p>>(body, String(body.action)[0] === 's' ? 's' : 'd').then(setP).catch((e) => setErr(e.message)) }, [body.job]) // eslint-disable-line react-hooks/exhaustive-deps
   if (err) return <Notice tone="warn">{err}</Notice>
   if (!p) return <LoadingState rows={2} />
-  return <div className="gp-p"><ol>{p.steps.map((s) => <li key={s} dir="auto">{s}</li>)}</ol>{p.text && <div className="gp-q" dir={p.en ? 'ltr' : 'rtl'}>{p.text.split('\n').map((x) => <p key={x}>{x}</p>)}</div>}{!!p.sol.length && <div><b>الجواب (لا يظهر للطالب):</b>{p.sol.map((x) => <p key={x} dir="auto">{x}</p>)}</div>}</div>
+  return <div className="gp-p"><ol>{p.steps.map((s) => <li key={s} dir="auto"><Tx t={s} /></li>)}</ol>{p.text && <div className="gp-q" dir={p.en ? 'ltr' : 'rtl'}>{p.text.split('\n').map((x) => <p key={x}>{x}</p>)}</div>}{!!p.sol.length && <div><b>الجواب (لا يظهر للطالب):</b>{p.sol.map((x) => <p key={x} dir="auto"><Tx t={x} /></p>)}</div>}</div>
 }
 const ans = (q: PItem, s: unknown) => q.kind === 'set' ? ((s as string[]).length ? `{${(s as string[]).join('، ')}}` : 'Ø') : q.kind === 'num' ? String(s).replace(/\d/g, (x) => '٠١٢٣٤٥٦٧٨٩'[+x]) : q.kind === 'text' ? String(s) : ''
 /** سؤال مع جوابه، كما يراه الطالب */
-export const QShow = ({ q, sol, en }: { q: PItem; sol: unknown; en: boolean }) => q.kind === 'set' || q.kind === 'num' || q.kind === 'text' ? <>{q.show && <div className="pt-show"><Venn names={q.show.names} at={q.show.at} /></div>}<p>الجواب: <b dir="auto">{ans(q, sol)}</b></p></> : <div dir={en ? 'ltr' : 'rtl'}><ItemView en={en} q={q} v={sol} set={() => {}} verdict={{ ok: true, solution: sol }} /></div>
+export const QShow = ({ q, sol, en }: { q: PItem; sol: unknown; en: boolean }) => q.kind === 'set' || q.kind === 'num' || q.kind === 'text' ? <>{q.m && <MathFig m={q.m} />}{q.show && <div className="pt-show"><Venn names={q.show.names} at={q.show.at} /></div>}<p>الجواب: <b dir="auto">{ans(q, sol)}</b></p></> : <div dir={en ? 'ltr' : 'rtl'}><ItemView en={en} q={q} v={q.kind === 'shade' ? Array.from({ length: sol as number }, (_, i) => i) : sol} set={() => {}} verdict={{ ok: true, solution: sol }} /></div>
 /** نماذج من أسئلة الهدف كما تصل إلى الطالب، ومعها الجواب وشرح الأخطاء المتوقعة. تتغيّر أرقامها كل مرة */
 function Preview({ goal, cls }: { goal: string; cls: number }) {
   const [nt, setNt] = useState<Note | null>(null)
-  useEffect(() => { const k = parseInt(goal); call<{ note: Note | null }>({ action: 't_note', goal, class: cls, unit: k <= 6 ? 1 : k <= 10 ? 2 : k <= 14 ? 3 : 4 }, 'd').then((x) => setNt(x.note)).catch(() => {}) }, [goal, cls])
+  useEffect(() => { call<{ note: Note | null }>({ action: 't_note', goal, class: cls, unit: unitAt(parseInt(goal)).id }, 'd').then((x) => setNt(x.note)).catch(() => {}) }, [goal, cls])
   const [p, setP] = useState<Pv | null>(null), [err, setErr] = useState(''), [n, setN] = useState(0)
   useEffect(() => { call<Pv>({ action: 't_preview', goal, class: cls }, goal).then(setP).catch((e) => setErr(e.message)) }, [goal, cls, n])
-  const en = parseInt(goal) >= 11 && parseInt(goal) <= 14 // دروس الإنجليزي
+  const en = unitAt(parseInt(goal)).th === 'en'
   if (err) return <Notice tone="warn">{err}</Notice>
   if (!p) return <LoadingState rows={2} />
   return <div className="gp-p pt-light">
     <p><b>التذكير قبل الأسئلة:</b> <Tx t={p.body} /></p>
-    {nt && <div><h4>في وسط المهارة، على الدفتر:</h4><NoteView n={nt} /></div>}
+    {nt && <div><h4>على الدفتر، إن لم تعطي غيره:</h4><NoteView n={nt} /></div>}
     {p.ideas.map((i) => <div key={i.n}><h4>{i.n}</h4>{i.qs.map((x, k) => <div key={`${n}${k}`} className="gp-q"><small className="muted">{['سؤال', 'الفكرة نفسها بشكل آخر', 'للمتقدّم', 'في «تذكّر»', 'في «تذكّر» للمتقدّم'][k]}</small><b dir="auto"><Tx t={x.q.q} /></b>
       <QShow q={x.q} sol={x.sol} en={en} />
       {!!x.why.length && <ul>{x.why.map(([a, b]) => <li key={a}>إذا أجاب «<bdi><Tx t={a} /></bdi>»: <Tx t={b} /></li>)}</ul>}<p className="muted"><Tx t={x.e} /></p></div>)}</div>)}

@@ -1,0 +1,29 @@
+/* إجابات الرياضيات: ورقة بيضاء فاتحة في كل الأوضاع، كصفحة الدفتر */
+.mt{--k:clamp(38px,11vw,54px);background:#fbfcf9;color:#2b2938;border:1px solid #d3dacf;border-radius:18px;padding:16px 12px;margin:0 auto 14px;max-width:560px;display:grid;gap:14px;justify-items:center;font-weight:700}
+.mt-in{display:inline-block;vertical-align:middle;margin:0 .15em}
+.mt-fr{display:inline-grid;justify-items:center;line-height:1.15;vertical-align:middle;font-variant-numeric:tabular-nums}
+.mt-fr>span{padding:0 .28em;display:inline-flex;align-items:center;gap:.25em}.mt-fr>span:first-child{border-bottom:2px solid currentColor}
+.mt-in .mt-fr{font-size:.86em}
+.mt-t{font-size:clamp(20px,5.6vw,27px);width:100%}.mt-t p{margin:0;padding:7px 0;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:center;text-align:center;white-space:pre-wrap}
+.mt .mt-fr>span:first-child{padding-bottom:5px}.mt .mt-fr>span:last-child{padding-top:5px}
+.mt-c{font:inherit;color:#2b2938;background:#fff;border:2px solid #6c906c;border-radius:10px;text-align:center;padding:0;height:46px;width:58px;font-size:24px;font-weight:800;line-height:1}
+.mt-c.l{width:66px}.mt-c.d{width:calc(var(--k) - 6px);height:50px;font-size:27px}.mt-c.c{width:calc(var(--k) - 14px);height:30px;font-size:16px;border:1.5px dashed #a9b7a6;background:transparent;color:#6b6480}
+.mt-c:focus{outline:3px solid #e2b04a;outline-offset:1px;border-color:#4b7550}
+.mt-c:disabled{opacity:1;-webkit-text-fill-color:currentColor}.mt-c.ok{background:#dcefdc;border-color:#4b7550}.mt-c.no{background:#fbe5d6;border-color:#b5623c}
+.mt-col{display:grid;justify-items:center;align-items:center;row-gap:6px;font-size:30px;font-weight:800}
+.mt-row{display:contents}.mt-row b{height:42px;display:grid;place-items:center}.mt-row em{font-style:normal}.mt-row.r>*{margin-top:8px}
+.mt-row.r>*{position:relative}.mt-row.r::before{content:"";grid-column:1/-1;width:100%;height:3px;border-radius:2px;background:#484454}
+.mt-op{display:inline-flex;gap:6px}.mt-op button{width:44px;height:44px;border-radius:12px;border:2px solid #6c906c;background:#fff;color:#2b2938;font:inherit;font-size:24px;line-height:1;cursor:pointer}
+.mt-op button[aria-pressed=true]{background:#4b7550;color:#fff;border-color:#4b7550}.mt-op.ok b{color:#3f6a44}.mt-op.no b{color:#b5623c}
+.mt-svg{width:100%;height:auto;display:block}.mt-svg.k{max-width:190px}.mt-svg.sh{touch-action:none;cursor:pointer}
+.mt-eq{display:inline-flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:center;max-width:100%}
+.mt-svg text{font:800 34px 'IBM Plex Sans Arabic',sans-serif;text-anchor:middle;fill:#2b2938}.mt-svg.k text{font-size:19px}
+.mt-svg .ax{fill:none;stroke:#484454;stroke-width:3;stroke-linecap:round}.mt-svg .ju{fill:none;stroke:#4b7550;stroke-width:3.5}
+.mt-svg .pin{fill:#484454}.mt-svg .pin.on{fill:#e2a02a}.mt-svg .pin.ok{fill:#4b7550}.mt-svg .pin.no{fill:#b5623c}
+.mt-svg *{outline:none}.mt-svg .hit{fill:transparent;cursor:pointer}.mt-svg .hit:focus-visible{stroke:#e2b04a;stroke-width:3;outline:none}
+.mt-svg .p{fill:#fff;stroke:#484454;stroke-width:2.5}.mt-svg .p.on,.mt-svg .p.a{fill:#a9cba6}.mt-svg .p.b{fill:#f0d79a}.mt-svg .p:focus-visible{outline:none;stroke:#e2a02a;stroke-width:5}
+.mt-svg .ha{stroke:#484454;stroke-width:2;opacity:.75;pointer-events:none}
+.mt-svg .face{fill:#fff;stroke:#484454;stroke-width:6}.mt-svg .mh{stroke:#484454;stroke-width:5;stroke-linecap:round}.mt-svg .hh{stroke:#4b7550;stroke-width:9;stroke-linecap:round}.mt-svg .dot{fill:#484454}
+.mt-bars{width:100%;display:grid;gap:4px;font-size:15px}.mt-bars>div{display:flex;gap:3px}.mt-bars span{line-height:1.1}.mt-bars>div>span{flex:1;min-width:0;background:#dbe8d8;border-radius:6px;display:grid;place-items:center;min-height:42px}.mt-bars>div:nth-child(even)>span{background:#efe3c4}
+/* الصفوف الصغيرة: خط أكبر */
+.kid .sk-q{font-size:clamp(25px,7vw,34px);line-height:1.6}.kid .pt-ops button{font-size:clamp(21px,5.8vw,28px);min-height:66px}.kid .pt-ch{font-size:20px}.kid .pt-fb p{font-size:19px;line-height:1.75}

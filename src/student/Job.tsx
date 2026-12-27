@@ -6,6 +6,7 @@ import { pilotLog } from './Paths'
 import { skillsCall, theme } from './Skills'
 import { ReadJob } from '../features/paths/SpeedRead'
 import type { Read } from '../features/paths/readText'
+import { Tx } from '../features/paths/item'
 import './paths.css'
 
 interface D { k: 'book' | 'rec'; en: boolean; skill: string; steps: string[]; text: string | null; ask: string | null; hide?: boolean; back: { note: string; by: 'sup' | 'teacher' } | null; sent: boolean; max: number }
@@ -65,7 +66,7 @@ export function Job({ id, onExit }: { id: string; onExit: () => void }) {
       <h1>{d.skill}</h1>
       {phase === 'read' && <>
         {back}
-        <ol className="sk-do">{d.steps.map((s, i) => <li key={s}><i aria-hidden="true">{clock(i + 1).slice(-1)}</i><span dir="auto">{s}</span></li>)}</ol>
+        <ol className="sk-do">{d.steps.map((s, i) => <li key={s}><i aria-hidden="true">{clock(i + 1).slice(-1)}</i><span dir="auto"><Tx t={s} /></span></li>)}</ol>
         {d.ask && <article className="pa-read"><h2>المطلوب</h2>{d.ask.split('\n').map((x, i) => <p key={i} dir="auto">{x}</p>)}</article>}</>}
       {phase === 'review' ? <><p className="pa-note">استمع إلى تسجيلك، ثم أرسله.</p><audio controls src={url} style={{ width: '100%' }} /></> : <>
         {listen && phase === 'read' && (voice === false ? <p className="pa-note">لا صوت إنجليزيًا على هذا الجهاز. اقرأ النص وحدك.</p> : <button type="button" className="pa-btn g" disabled={voice === null} onClick={hear}>{play ? 'أوقف الصوت' : 'استمع إلى النص'}</button>)}

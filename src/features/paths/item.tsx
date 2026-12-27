@@ -2,19 +2,21 @@
  *  مشترك بين شاشة الطالب وشاشة المراجعة عند الإدارة (نفس الملف في المستودعين). */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
+import { MATH, MathFig, TxFrac, mathReady } from './MathAsk'
+import type { MFig } from './MathAsk'
 import './paths.css'
 
 export type Region = 'a' | 'b' | 'ab' | 'o'
 export interface Show { names: string[]; at: Record<string, Region> }
 export interface PItem {
   id: number; kind: string; q: string; twin?: boolean
-  options?: { i: number; t: string }[]; bins?: string[]; items?: string[]; names?: string[]; show?: Show
+  options?: { i: number; t: string }[]; bins?: string[]; items?: string[]; names?: string[]; show?: Show; /** رسم أو خانات الرياضيات */ m?: MFig
 }
 export interface Verdict { ok: boolean; why?: string; explain?: string; solution?: unknown }
 
-/** ~س~ تُعرض وفوقها خط (متممة س) كما في الكتاب */
+/** ~٣/٤~ كسر، و~س~ تُعرض وفوقها خط (متممة س) كما في الكتاب */
 export function Tx({ t }: { t: string }): ReactNode {
-  return <>{String(t).split(/(~[^~]+~|\n)/).map((x, i) => x === '\n' ? <br key={i} /> : /^~.+~$/.test(x) ? <span key={i} className="pt-over">{x.slice(1, -1)}</span> : x)}</>
+  return <>{String(t).split(/(~[^~]+~|\n)/).map((x, i) => x === '\n' ? <br key={i} /> : /^~[^~]+\/[^~]+~$/.test(x) ? <TxFrac key={i} t={x.slice(1, -1)} /> : /^~.+~$/.test(x) ? <span key={i} className="pt-over">{x.slice(1, -1)}</span> : x)}</>
 }
 
 /* ---------- السحب أو الضغط: كل هدف عليه data-drop ---------- */
@@ -82,6 +84,7 @@ const obj = (v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? v
 
 /** هل اكتملت إجابة السؤال؟ */
 export function complete(q: PItem, v: unknown) {
+  if (MATH.includes(q.kind)) return mathReady(q, v)
   if (q.kind === 'choice' || q.kind === 'tf') return v !== undefined && v !== null
   if (q.kind === 'color') return Array.isArray(v) && v.length > 0
   if (q.kind === 'order') return Array.isArray(v) && v.length === q.items!.length
@@ -102,7 +105,8 @@ export function ItemView({ q, v, set, verdict, en }: { q: PItem; v: unknown; set
     })
     old.current = now
   }, [v])
-  const show = q.show && <div className="pt-show"><Venn names={q.show.names} at={q.show.at} /></div>
+  const show = <>{q.m && <MathFig m={q.m} />}{q.show && <div className="pt-show"><Venn names={q.show.names} at={q.show.at} /></div>}</>
+  if (MATH.includes(q.kind)) return <MathFig m={q.m!} kind={q.kind} v={v} set={set} off={off} sol={sol} />
   const tray = (left: string[]) => (
     <div className="pt-tray" data-drop="">
       {left.length ? left.map((t) => <button key={t} {...c.chip(t)} className="pt-ch">{t}</button>) : <small>{en ? 'You can still move any card' : 'يمكنك تغيير مكان أي بطاقة قبل التأكيد'}</small>}

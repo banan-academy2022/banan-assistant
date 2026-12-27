@@ -2,14 +2,14 @@
 import { useEffect, useState } from 'react'
 import { Passage, Tx } from '../features/paths/item'
 import type { Note } from '../features/paths/Note'
+import { basicUnit, unitAt } from '../features/paths/units'
 import { Ask, Bar, SND, Sol, Top, ready, skillsCall, theme, value } from './Skills'
 import type { Pass, SQ } from './Skills'
 
 export interface RQ { n: number; goal: string; ok: boolean | null; skill: string | null }
 export interface RecallDay { on: boolean; off: boolean; /** كم مهمة في اليوم، تحدده الإدارة */ max: number; /** النظام العلاجي لليوم */ skill: { skill: string; step: string | null; done: boolean } | null; demo: boolean; recall: RQ[]; train: RQ[]; note: { goal: string; n: Note; done: boolean } | null; prog: { kept: number; total: number }; today: string[] }
 export const recallCall = (action: string, x: Record<string, unknown> = {}) => skillsCall<RecallDay>({ action, ...x }, 'b')
-const B: Record<string, number> = { b1: 1, b2: 1, b3: 1, b4: 7, b5: 7, b6: 11, b7: 11, b8: 11 }
-const lesson = (g: string) => B[g] ?? parseInt(g), SUB = (g: string) => { const n = lesson(g); return n <= 6 ? 'الرياضيات' : n <= 10 ? 'اللغة العربية' : n <= 14 ? 'اللغة الإنجليزية' : 'العلوم' }
+const unit = (g: string) => g[0] === 'b' ? basicUnit(g) : unitAt(parseInt(g)), SUB = (g: string) => unit(g).subj
 interface One { q: SQ; skill: string; en: boolean; passage: Pass | null; done: boolean }
 interface Res { again?: boolean; ok?: boolean; kept?: boolean; help?: boolean; why?: string; more?: string; solution?: unknown }
 
@@ -34,7 +34,7 @@ export function Recall({ list, title, onNext, onExit }: { list: RQ[]; title: str
     {kept.length > 0 && <div className="sk-box"><p>ثبتت في ذاكرتك:</p><ul className="ok">{kept.map((x) => <li key={x}>{x}</li>)}</ul></div>}
     {back.length > 0 ? <div className="sk-box"><p>ستعود إليك في يوم آخر لتتذكّرها:</p><ul>{back.map((x) => <li key={x}>{x}</li>)}</ul></div> : <p>تذكّرتها كلها.</p>}
     <div className="pa-row">{onNext && <button type="button" className="pa-btn" onClick={() => { SND.win(); onNext() }}>إلى درس اليوم</button>}<button type="button" className={onNext ? 'pa-btn g' : 'pa-btn'} onClick={() => { SND.win(); onExit() }}>إلى مهامي</button></div></main></div>
-  const cls = theme(String(lesson(r.goal)))
+  const cls = theme(String(unit(r.goal).from))
   if (!c) return <div className={cls}><Top onBack={onExit} /><main className="pa-play">{err ? <p className="pa-err">{err}</p> : <div className="pa-load" />}</main></div>
   const dir = c.en ? 'ltr' : 'rtl', q = c.q
   return <div className={cls}><Top onBack={onExit}><Bar n={list.length} i={at} /></Top>
