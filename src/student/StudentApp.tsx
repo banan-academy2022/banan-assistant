@@ -7,7 +7,7 @@ import type { JSX } from 'react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import logoMark from '../assets/logo-mark.webp'
 
-import { DEVICE, N, SND, api, emailOf, sb, setDevice } from './core'
+import { DEVICE, N, SND, api, emailOf, sb, setDevice, OUT } from './core'
 import { Lit } from './Lit'
 import { MentalMath } from './Mental'
 import { Reading, readList, readName } from './Reading'
@@ -60,6 +60,7 @@ function Login() {
   const [u, setU] = useState('')
   const [p, setP] = useState('')
   const [err, setErr] = useState('')
+  const [out] = useState(() => { try { const x = sessionStorage.getItem(OUT); sessionStorage.removeItem(OUT); return !!x } catch { return false } })
   const [busy, setBusy] = useState(false)
   const [show, setShow] = useState(false)
   const latin = (x: string) => x.replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
@@ -76,7 +77,7 @@ function Login() {
       <form className="sp-card" onSubmit={submit}>
         <img src={logoMark} alt="" width={84} height={84} />
         <h1>بنان للطلاب</h1>
-        <p>انظر إلى بطاقتك، واكتب ما عليها هنا.</p>
+        <p>{out && <><b>أُغلق حسابك على هذا الجهاز، أو تغيّرت كلمة السر. ادخل من جديد.</b><br /></>}انظر إلى بطاقتك، واكتب ما عليها هنا.</p>
         <label>اسم المستخدم<input dir="ltr" autoCapitalize="none" autoComplete="username" value={u} onChange={(e) => setU(e.target.value)} placeholder="مثال: b1002" /></label>
         <label>كلمة السر<input dir="ltr" type={show ? 'text' : 'password'} inputMode="numeric" autoComplete="current-password" value={p} onChange={(e) => setP(e.target.value)} /></label>
         <button type="button" className="sp-eye" onClick={() => setShow(!show)}>{show ? 'أخفِ كلمة السر' : 'أرني ما كتبت'}</button>
@@ -165,7 +166,7 @@ function Home() {
   const has = (t: string) => !!me?.tracks?.includes(t)
   const live = (items ?? []).filter((i) => i.state === 'open' && i.mode === 'live' && !i.submitted)
   const todo = (items ?? []).filter((i) => i.state !== 'closed' && !i.submitted && !(i.mode === 'live' && i.state === 'open'))
-  if (!ready || !items || !me) return <div className="sp-center" style={{ minHeight: '100vh' }}>{err ? <div className="sp-err">{err}</div> : <span className="sp-spin" />}</div>
+  if (!ready || !items || !me) return <div className="sp-center" style={{ minHeight: '100vh' }}>{err ? <div style={{ display: 'grid', gap: 14, justifyItems: 'center', padding: 20 }}><div className="sp-err">{err}</div><button type="button" className="sp-btn" onClick={() => location.reload()}>حاول مرة أخرى</button><button type="button" className="sp-eye" onClick={() => sb?.auth.signOut({ scope: 'local' })}>ادخل باسم آخر</button></div> : <span className="sp-spin" />}</div>
   // بعد التسليم تختفي المهمة من عند الطالب نهائيًا؛ النتائج عند المعلمة والإدارة فقط
   if (paths.pilot) {
     const first = me.name.split(' ')[0], P = paths.pilot, late = (x?: boolean) => x ? 'فات موعده، أنجزه الآن' : undefined

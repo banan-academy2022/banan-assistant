@@ -4,7 +4,21 @@ import { createClient } from '@supabase/supabase-js'
 const url = import.meta.env.VITE_SUPABASE_URL as string | undefined
 const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined
 // مفتاح تخزين مستقل حتى لا تختلط جلسة الطالب بجلسة الطاقم على نفس الجهاز
-export const sb = url && key ? createClient(url, key, { auth: { storageKey: 'banan-student-auth' } }) : null
+// إذا أُغلقت الجلسة (مثلًا بعد تغيير كلمة السر) نعيده إلى شاشة الدخول، بدل أن يعلق على رسالة خطأ
+const watch: typeof fetch = async (input, init) => {
+  const r = await fetch(input, init), u = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+  if (u.includes('/functions/v1/') && /json/.test(r.headers.get('content-type') ?? '')) r.clone().text().then((t) => { if (t.length < 300 && t.includes('انتهت الجلسة')) void ended() }).catch(() => {})
+  return r
+}
+let asking = false
+export const OUT = 'banan-student-out'
+/** نتأكد من الخادم أولًا: انقطاع عابر لا يُخرج أحدًا */
+async function ended() {
+  if (asking || !sb) return
+  asking = true
+  try { const { error } = await sb.auth.getUser(); if (error && (error.status === 401 || error.status === 403 || error.name === 'AuthSessionMissingError')) { try { sessionStorage.setItem(OUT, '1') } catch { /* */ } await sb.auth.signOut({ scope: 'local' }) } } catch { /* */ } finally { asking = false }
+}
+export const sb = url && key ? createClient(url, key, { auth: { storageKey: 'banan-student-auth' }, global: { fetch: watch } }) : null
 export const emailOf = (u: string) => `${u.trim().toLowerCase()}@students.banan.academy`
 export const N = (x: number | string) => Number(x).toLocaleString('ar-EG')
 /** جهاز الصف كما تختاره المعلمة: آيباد (لوحات لمس كبيرة) أو لاب توب (كيبورد وماوس وتخطيط عريض) */
