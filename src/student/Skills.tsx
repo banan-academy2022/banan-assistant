@@ -122,7 +122,7 @@ export function Skill({ goal, onExit }: { goal: string; onExit: () => void }) {
       {d.passage && (id.endsWith('.1') ? <><p className="pa-note">اقرأ النص أولًا. ويمكنك أن تفتحه مرة أخرى مع كل سؤال.</p><article className="pa-read" dir={d.en ? 'ltr' : 'rtl'}><h2>{d.passage.title}</h2>{d.passage.text.split('\n').map((x) => <p key={x}>{x}</p>)}</article></> : <Passage p={d.passage} en={d.en} />)}
       <div className="pa-row"><button type="button" className="pa-btn" onClick={() => { SND.tap(); setIntro(false); window.scrollTo(0, 0) }}>فهمت، ابدأ</button></div>{toLab}</main></div>
   const q = cur.q
-  if (cur.how && cur.first && saw !== cur.k && !res) return <div className={cls}><Top onBack={onExit}><Bar n={cur.n} i={cur.i} /></Top><main className="pa-play"><Demo key={cur.k} how={cur.how} en={d.en} tap={SND.tap} onGo={() => { SND.tap(); setSaw(cur.k); window.scrollTo(0, 0) }} /></main></div>
+  if (cur.how && cur.first && saw !== cur.k && !res) return <div className={cls}><Top onBack={onExit}><Bar n={cur.n} i={cur.i} /></Top><main className="pa-play"><Demo key={cur.k} how={cur.how} tap={SND.tap} onGo={() => { SND.tap(); setSaw(cur.k); window.scrollTo(0, 0) }} /></main></div>
   return (
     <div className={cls}><Top onBack={onExit}><Bar n={cur.n} i={cur.i} /></Top>
       <main className="pa-play">

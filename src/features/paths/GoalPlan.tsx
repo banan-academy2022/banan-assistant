@@ -5,6 +5,8 @@ import { num } from '../../lib/dates'
 import { supabase } from '../../lib/supabase'
 import { useToast } from '../../pages/admin/shared'
 import { ItemView, Tx, Venn } from './item'
+import { HowPic, dirOf } from './WordAsk'
+import type { HowTo } from './WordAsk'
 import type { PItem } from './item'
 import { Lab, hasLab, labName } from './Lab'
 import { NoteView } from './Note'
@@ -19,7 +21,7 @@ export interface S { id: number; title: string; quizOpen: boolean; quizDone: num
 export interface L { on: boolean; students: number; stations: S[] }
 /** عمل على الدفتر أو تسجيل صوتي ضمن أهداف الدرس */
 interface J { id: string; s: number; k: 'book' | 'rec' | 'story'; t: string; x: string; ask: boolean; note: string | null; at: string | null; sent: number; back: number; /** دفاتر تنتظر تأكيد المشرف */ sup: number; wait: { student: number; name: string; secs: number; again: boolean; texts?: string[] | null; read?: Read | null }[]; marks?: { name: string; mark: number; errs: number }[] }
-export interface Pv { goal: string; body: string; ex: string[]; ideas: { n: string; how?: [string, string[], string] | null; qs: { q: PItem; sol: unknown; e: string; why: [string, string][] }[] }[] }
+export interface Pv { goal: string; body: string; ex: string[]; ideas: { n: string; how?: HowTo | null; qs: { q: PItem; sol: unknown; e: string; why: [string, string][] }[] }[] }
 /** الوحدات التي لها أهداف جاهزة */
 export const GOAL_UNITS = UNITS.map((u) => u.id)
 /** أول درس في كل دالة من دوال الوحدة */
@@ -138,7 +140,7 @@ function Preview({ goal, cls }: { goal: string; cls: number }) {
   return <div className="gp-p pt-light">
     <p><b>التذكير قبل الأسئلة:</b> <Tx t={p.body} /></p>
     {nt && <div><h4>على الدفتر، إن لم تعطي غيره:</h4><NoteView n={nt} /></div>}
-    {p.ideas.map((i) => <div key={i.n}><h4>{i.n}</h4>{i.how && <div className="gp-q"><small className="muted">المثال المحلول الذي يراه الطالب أولًا</small><b dir="auto"><Tx t={i.how[0]} /></b><ol>{i.how[1].map((s) => <li key={s} dir="auto"><Tx t={s} /></li>)}</ol><p>الجواب: <b dir="auto"><Tx t={i.how[2]} /></b></p></div>}{i.qs.map((x, k) => <div key={`${n}${k}`} className="gp-q"><small className="muted">{['سؤال', 'الفكرة نفسها بشكل آخر', 'للمتقدّم', 'في «تذكّر»', 'في «تذكّر» للمتقدّم'][k]}</small><b dir="auto"><Tx t={x.q.q} /></b>
+    {p.ideas.map((i) => <div key={i.n}><h4>{i.n}</h4>{i.how && <div className="gp-q"><small className="muted">المثال المحلول الذي يراه الطالب أولًا</small><b dir={dirOf(i.how[0])}><Tx t={i.how[0]} /></b><HowPic h={i.how} done /><ol>{i.how[1].map((s) => <li key={s} dir="rtl"><Tx t={s} /></li>)}</ol><p>الجواب: <b dir={dirOf(i.how[2])}><Tx t={i.how[2]} /></b></p></div>}{i.qs.map((x, k) => <div key={`${n}${k}`} className="gp-q"><small className="muted">{['سؤال', 'الفكرة نفسها بشكل آخر', 'للمتقدّم', 'في «تذكّر»', 'في «تذكّر» للمتقدّم'][k]}</small><b dir="auto"><Tx t={x.q.q} /></b>
       <QShow q={x.q} sol={x.sol} en={en} />
       {!!x.why.length && <ul>{x.why.map(([a, b]) => <li key={a}>إذا أجاب «<bdi><Tx t={a} /></bdi>»: <Tx t={b} /></li>)}</ul>}<p className="muted"><Tx t={x.e} /></p></div>)}</div>)}
     <button type="button" className="btn btn-ghost btn-sm" onClick={() => setN(n + 1)}>أرني أسئلة أخرى</button></div>

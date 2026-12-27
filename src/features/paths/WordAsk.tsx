@@ -3,9 +3,15 @@
 import { useEffect, useMemo, useState } from 'react'
 import { bank, player } from './readText'
 import { Tx } from './item'
+import { MathFig } from './MathAsk'
+import type { MFig } from './MathAsk'
 import type { PItem } from './item'
 
-export type HowTo = [string, string[], string]
+/** السؤال، خطواته، جوابه، ورسمه إن وُجد: v الحل عليه */
+export type HowTo = [string, string[], string, { m: MFig; kind?: string; v?: unknown }?]
+/** اتجاه السطر: إنجليزي إن بدأ بحرف لاتيني. والأعداد والكسور وحدها من اليمين، مثل السؤال */
+export const dirOf = (t: string) => /^[^\u0621-\u064A]*[a-z]/i.test(t) ? 'ltr' : 'rtl'
+export const HowPic = ({ h, done }: { h: HowTo; done: boolean }) => h[3] ? <MathFig m={h[3].m} kind={h[3].kind} v={done ? h[3].v : undefined} off /> : null
 export interface Help { body: string; ex: string[]; how: HowTo | null }
 const N = (n: number) => String(n).replace(/\d/g, (d) => '٠١٢٣٤٥٦٧٨٩'[+d])
 interface W { t?: string; e?: string }
@@ -18,7 +24,7 @@ export function toolHint(q: PItem): string {
 }
 
 export function WordView({ q, v, set, off, sol }: { q: PItem; v: unknown; set: (v: unknown) => void; off: boolean; sol?: unknown }) {
-  if (q.kind === 'tap') return <div className="wa-s" dir="rtl">{q.m!.tap!.map((w, i) => <button key={i} type="button" disabled={off} aria-pressed={v === i} className={off ? (i === sol ? 'ok' : i === v ? 'no' : '') : v === i ? 'on' : ''} onClick={() => set(i)}>{w}</button>)}</div>
+  if (q.kind === 'tap') return <div className="wa-s" dir={/[a-z]/i.test(q.m!.tap![0]) ? 'ltr' : 'rtl'}>{q.m!.tap!.map((w, i) => <button key={i} type="button" disabled={off} aria-pressed={v === i} className={off ? (i === sol ? 'ok' : i === v ? 'no' : '') : v === i ? 'on' : ''} onClick={() => set(i)}>{w}</button>)}</div>
   return <WordBox q={q} v={v} set={set} off={off} sol={sol} />
 }
 function WordBox({ q, v, set, off, sol }: { q: PItem; v: unknown; set: (v: unknown) => void; off: boolean; sol?: unknown }) {
@@ -36,14 +42,15 @@ function WordBox({ q, v, set, off, sol }: { q: PItem; v: unknown; set: (v: unkno
 }
 
 /** مثال محلول قبل أول سؤال على الفكرة: خطوة بعد خطوة، ثم «دوري الآن» */
-export function Demo({ how, en, onGo, tap }: { how: HowTo; en?: boolean; onGo: () => void; tap?: () => void }) {
+export function Demo({ how, onGo, tap }: { how: HowTo; onGo: () => void; tap?: () => void }) {
   const [n, setN] = useState(0), all = n >= how[1].length
-  return <div className="wa-d"><b className="pa-twin">شاهد كيف نحلّه، خطوة خطوة</b><h1 className="sk-q" dir={en ? 'ltr' : 'rtl'}><Tx t={how[0]} /></h1>
-    <ol>{how[1].slice(0, n).map((s, i) => <li key={i}><i>{N(i + 1)}</i><span dir="auto"><Tx t={s} /></span></li>)}</ol>
-    {all && <p className="wa-a">الجواب: <b dir="auto"><Tx t={how[2]} /></b></p>}
+  return <div className="wa-d"><b className="pa-twin">شاهد كيف نحلّه، خطوة خطوة</b><h1 className="sk-q" dir={dirOf(how[0])}><Tx t={how[0]} /></h1>
+    <HowPic h={how} done={all} />
+    <ol>{how[1].slice(0, n).map((s, i) => <li key={i}><i>{N(i + 1)}</i><span dir="rtl"><Tx t={s} /></span></li>)}</ol>
+    {all && <p className="wa-a">الجواب: <b dir={dirOf(how[2])}><Tx t={how[2]} /></b></p>}
     <div className="pa-row">{all ? <><button type="button" className="pa-btn" onClick={onGo}>فهمت، دوري الآن</button><button type="button" className="pa-btn g" onClick={() => { tap?.(); setN(0) }}>أعد المثال</button></> : <button type="button" className="pa-btn" onClick={() => { tap?.(); setN(n + 1) }}>{n ? 'الخطوة التالية' : 'أرني الخطوة الأولى'}</button>}</div></div>
 }
 /** الخطوات بجانب السؤال: مفتوحة في أول سؤال على الفكرة وبعد الغلط، ومطويّة بعد ذلك */
 export function Steps({ h, open }: { h: Help; open?: boolean }) {
-  return <details className="wa-h" open={open}><summary>لا أعرف كيف أبدأ</summary>{h.how ? <><p className="wa-q">مثال: <Tx t={h.how[0]} /></p><ol>{h.how[1].map((s, i) => <li key={i} dir="auto"><Tx t={s} /></li>)}</ol><p>الجواب: <b dir="auto"><Tx t={h.how[2]} /></b></p></> : <><p><Tx t={h.body} /></p><ul>{h.ex.map((x) => <li key={x}><bdi><Tx t={x} /></bdi></li>)}</ul></>}</details>
+  return <details className="wa-h" open={open}><summary>لا أعرف كيف أبدأ</summary>{h.how ? <><p className="wa-q">مثال:</p><p className="wa-q" dir={dirOf(h.how[0])}><Tx t={h.how[0]} /></p><HowPic h={h.how} done /><ol>{h.how[1].map((s, i) => <li key={i} dir="rtl"><Tx t={s} /></li>)}</ol><p>الجواب: <b dir={dirOf(h.how[2])}><Tx t={h.how[2]} /></b></p></> : <><p><Tx t={h.body} /></p><ul>{h.ex.map((x) => <li key={x}><bdi><Tx t={x} /></bdi></li>)}</ul></>}</details>
 }
