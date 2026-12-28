@@ -74,3 +74,4 @@
 .bd p{position:absolute;inset:64px 24px auto;text-align:center;font-size:17px;color:#6b687b;pointer-events:none}
 .pa.bd-on{padding-bottom:calc(46vh + 16px)}.pa.bd-on .pt-fb{scroll-margin-bottom:48vh}
 @media (min-width:1000px){.pa.bd-on{padding-bottom:0}.bd{inset:132px auto 16px 16px;width:min(44vw,600px);height:auto}.pa.bd-on .pa-play{margin-left:calc(min(44vw,600px) + 32px)!important;margin-right:auto!important;width:auto}}
+.sk-at{margin:0;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;justify-content:center;font-size:17px;color:var(--mu)}.sk-at small{font-size:15.5px}.sk-at b{color:var(--go)}

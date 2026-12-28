@@ -16,7 +16,7 @@ export const unit = (g: string) => g[0] === 'b' ? basicUnit(g) : unitAt(parseInt
 interface One { help?: Help | null; q: SQ; skill: string; en: boolean; passage: Pass | null; done: boolean }
 interface Res { again?: boolean; ok?: boolean; kept?: boolean; help?: boolean; why?: string; more?: string; solution?: unknown }
 
-export function Recall({ list: list0, title, mix, exam, onNext, onExit }: { list: RQ[]; title: string; /** «الخليط»: ما أخطأ فيه يأتيه سؤال آخر عليه في الجلسة نفسها */ mix?: boolean; /** اختبار مبدئي من خطة الامتحان: يجيب وحده، وما أخطأ فيه يراجعه بعده */ exam?: boolean; /** ما بعد «تذكّر»: درس اليوم مباشرة */ onNext?: () => void; onExit: () => void }) {
+export function Recall({ list: list0, title, mix, exam, onExit }: { list: RQ[]; title: string; /** «الخليط»: ما أخطأ فيه يأتيه سؤال آخر عليه في الجلسة نفسها */ mix?: boolean; /** اختبار مبدئي من خطة الامتحان: يجيب وحده، وما أخطأ فيه يراجعه بعده */ exam?: boolean; onExit: () => void }) {
   const [list, setList] = useState(list0), [wait, setWait] = useState(!!mix)
   const [at, setAt] = useState(() => { const i = list.findIndex((x) => x.ok === null); return i < 0 ? list.length : i }), [c, setC] = useState<One | null>(null), [v, setV] = useState<unknown>(), [text, setText] = useState(''), [res, setRes] = useState<Res | null>(null), [err, setErr] = useState(''), [busy, setBusy] = useState(false)
   const [kept, setKept] = useState<string[]>([]), [back, setBack] = useState<string[]>(list.filter((x) => x.ok === false && x.skill).map((x) => x.skill!)), r = list[at]
@@ -39,7 +39,7 @@ export function Recall({ list: list0, title, mix, exam, onNext, onExit }: { list
   if (!r) return <div className="pa pt-dark th-math"><main className="pa-play pa-res"><h1>أنهيت «{title}» ✓</h1>
     {kept.length > 0 && <div className="sk-box"><p>ثبتت في ذاكرتك:</p><ul className="ok">{kept.map((x) => <li key={x}>{x}</li>)}</ul></div>}
     {back.length > 0 ? <div className="sk-box"><p>{exam ? 'راجع هذا، ثم نسألك عنه مرة أخرى:' : mix ? 'أخطأت فيها اليوم، وستعود إليك في يوم آخر:' : 'ستعود إليك في يوم آخر لتتذكّرها:'}</p><ul>{back.map((x) => <li key={x}>{x}</li>)}</ul></div> : <p>{exam ? 'أجبت عنها كلها. أحسنت.' : mix ? 'ميّزت بين أهداف اليوم كلها.' : 'تذكّرتها كلها.'}</p>}
-    <div className="pa-row">{onNext && <button type="button" className="pa-btn" onClick={() => { SND.win(); onNext() }}>إلى درس اليوم</button>}<button type="button" className={onNext ? 'pa-btn g' : 'pa-btn'} onClick={() => { SND.win(); onExit() }}>{exam ? 'إلى خطة الامتحان' : 'إلى مهامي'}</button></div></main></div>
+    <div className="pa-row"><button type="button" className="pa-btn" onClick={() => { SND.win(); onExit() }}>{exam ? 'إلى خطة الامتحان' : 'إلى خطوات اليوم'}</button></div></main></div>
   const cls = theme(String(unit(r.goal).from))
   if (!c) return <div className={cls}><Top onBack={onExit} /><main className="pa-play">{err ? <p className="pa-err">{err}</p> : <div className="pa-load" />}</main></div>
   const dir = c.en ? 'ltr' : 'rtl', q = c.q

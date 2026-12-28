@@ -14,7 +14,7 @@ import './paths.css'
 
 export const SND = { ...SN, ok: () => { tone(784, 0.1); tone(1175, 0.16, 0.08) }, no: () => tone(262, 0.2) }
 
-export interface SkillGoal { id: string; skill: string; star: boolean; status: 'new' | 'open' | 'done' | 'stuck'; today: boolean; /** على الدفتر، أو تسجيل صوتي */ job?: 'book' | 'rec' | 'story'; back?: 'sup' | 'teacher' | false }
+export interface SkillGoal { id: string; skill: string; star: boolean; /** أفكار الهدف بالترتيب */ ideas?: string[]; status: 'new' | 'open' | 'done' | 'stuck'; today: boolean; /** على الدفتر، أو تسجيل صوتي */ job?: 'book' | 'rec' | 'story'; back?: 'sup' | 'teacher' | false }
 export interface SkillLesson { id: number; title: string; subj: string; en: boolean; goals: SkillGoal[]; quiz: 'open' | 'today' | 'done' | null }
 export interface SkillList { on: boolean; lessons: SkillLesson[]; /** تقدّم كل مادة */ progs: { subj: string; done: number; total: number }[] }
 /** لكل درسين أو ثلاثة دالة (رقم الهدف يبدأ برقم الدرس). تعطّل واحدة لا يُخفي باقي المواد */
@@ -46,7 +46,7 @@ export const BACK = { teacher: 'أعادتها إليك معلمتك لتحسّ�
 export const SkillTicks = ({ l }: { l: SkillLesson }) => <ul className="sk-l">{l.goals.map((g) => <li key={g.id} className={g.status === 'done' ? 'd' : g.star ? 's' : ''}><i aria-hidden="true">{g.status === 'done' ? '✓' : g.star ? '★' : ''}</i><span>{g.star ? 'مهارة مميزة: ' : g.job === 'book' ? 'على الدفتر: ' : g.job === 'story' ? 'اكتب: ' : g.job ? 'بصوتك: ' : ''}{g.skill}{g.back && <small>{BACK[g.back]}</small>}{g.status === 'stuck' && <small>ستشرحها لك معلمتك</small>}</span></li>)}</ul>
 
 export type SQ = PItem & { num?: boolean }
-interface View { /** مثال محلول لهذه الفكرة، وfirst: لم يره بعد */ how?: HowTo | null; first?: boolean; k: number; q: SQ; fix: { need: number; idea: string } | null; n: number; i: number }
+interface View { /** أي فكرة من الهدف: رقمها، وعدد الأفكار، واسمها */ at?: [number, number, string]; /** مثال محلول لهذه الفكرة، وfirst: لم يره بعد */ how?: HowTo | null; first?: boolean; k: number; q: SQ; fix: { need: number; idea: string } | null; n: number; i: number }
 export interface Pass { title: string; text: string }
 export const theme = (goal: string) => { const u = unitAt(parseInt(goal.replace('d', ''))); return `pa pt-dark th-${u.th}${u.grade <= 3 ? ' kid' : ''}` }
 interface Start extends View { en: boolean; passage: Pass | null; skill: string; star: boolean; body: string; ex: string[]; fresh: boolean; back: boolean }
@@ -82,7 +82,7 @@ function AskBox({ q, v, set, text, setText, ver, en }: { en?: boolean; q: SQ; v:
 export const ready = (q: SQ, v: unknown, text: string) => q.kind === 'set' ? Array.isArray(v) || !!parts(text).length : q.kind === 'num' || q.kind === 'text' ? !!text.trim() : complete(q, v)
 export const value = (q: SQ, v: unknown, text: string) => q.kind === 'set' ? [...((v ?? []) as string[]), ...parts(text)] : q.kind === 'text' ? text : v
 export const Bar = ({ n, i }: { n: number; i: number }) => <div className="pa-bar" role="img" aria-label={`${N(i + 1)} من ${N(n)}`}>{Array.from({ length: n }, (_, k) => <i key={k} className={k < i ? 'd' : ''} />)}</div>
-export const Top = ({ onBack, children }: { onBack: () => void; children?: React.ReactNode }) => <header className="pa-top"><button type="button" onClick={onBack}>→ واجباتي</button>{children}</header>
+export const Top = ({ onBack, children }: { onBack: () => void; children?: React.ReactNode }) => <header className="pa-top"><button type="button" onClick={onBack}>→ رجوع</button>{children}</header>
 
 export function Skill({ goal, onExit }: { goal: string; onExit: () => void }) {
   const [lab, setLab] = useState(false) // المختبر اختياري، من زره
@@ -111,7 +111,7 @@ export function Skill({ goal, onExit }: { goal: string; onExit: () => void }) {
       {stuck && <div className="sk-box"><p>ستشرحها لك معلمتك، ثم تعود إليك:</p><ul>{end.stuck.map((x) => <li key={x}>{x}</li>)}</ul></div>}
       {!!end.fixed.length && <div className="sk-box"><p>أخطأت ثم فهمت وأصلحت:</p><ul>{end.fixed.map((x) => <li key={x}>{x}</li>)}</ul></div>}
       {n?.star && <p>فُتحت لك مهارة مميزة ★ أسئلتها أصعب.</p>}
-      <div className="pa-row">{n ? <><button type="button" className="pa-btn" onClick={() => { SND.tap(); setId(n.id) }}>{n.star ? 'ابدأ المهارة المميزة' : `المهارة التالية: ${n.skill}`}</button><button type="button" className="pa-btn g" onClick={onExit}>إلى واجباتي</button></> : <button type="button" className="pa-btn" onClick={onExit}>إلى واجباتي</button>}</div>
+      <div className="pa-row">{n ? <><button type="button" className="pa-btn" onClick={() => { SND.tap(); setId(n.id) }}>{n.star ? 'ابدأ المهارة المميزة' : `الهدف التالي: ${n.skill}`}</button><button type="button" className="pa-btn g" onClick={onExit}>إلى خطوات اليوم</button></> : <button type="button" className="pa-btn" onClick={onExit}>إلى خطوات اليوم</button>}</div>
     </main></div>
   }
   if (!d || !cur) return <div className={cls}><Top onBack={onExit} /><main className="pa-play">{err ? <p className="pa-err">{err}</p> : <div className="pa-load" />}</main></div>
@@ -123,10 +123,10 @@ export function Skill({ goal, onExit }: { goal: string; onExit: () => void }) {
       {d.passage && (id.endsWith('.1') ? <><p className="pa-note">اقرأ النص أولًا. ويمكنك أن تفتحه مرة أخرى مع كل سؤال.</p><article className="pa-read" dir={d.en ? 'ltr' : 'rtl'}><h2>{d.passage.title}</h2>{d.passage.text.split('\n').map((x) => <p key={x}>{x}</p>)}</article></> : <Passage p={d.passage} en={d.en} />)}
       <div className="pa-row"><button type="button" className="pa-btn" onClick={() => { SND.tap(); setIntro(false); window.scrollTo(0, 0) }}>فهمت، ابدأ</button></div>{toLab}</main></div>
   const q = cur.q
-  if (cur.how && cur.first && saw !== cur.k && !res) return <div className={cls}><Top onBack={onExit}><Bar n={cur.n} i={cur.i} /></Top><main className="pa-play"><Demo key={cur.k} how={cur.how} tap={SND.tap} onGo={() => { SND.tap(); setSaw(cur.k); window.scrollTo(0, 0) }} /></main></div>
+  if (cur.how && cur.first && saw !== cur.k && !res) return <div className={cls}><Top onBack={onExit}><Bar n={cur.n} i={cur.i} /></Top><main className="pa-play"><Idea at={cur.at} /><Demo key={cur.k} how={cur.how} tap={SND.tap} onGo={() => { SND.tap(); setSaw(cur.k); window.scrollTo(0, 0) }} /></main></div>
   return (
     <div className={cls}><Top onBack={onExit}><Bar n={cur.n} i={cur.i} /></Top>
-      <main className="pa-play">
+      <main className="pa-play"><Idea at={cur.at} />
         {cur.fix && !res && <b className="pa-twin">{cur.fix.need >= 2 ? 'الفكرة نفسها: أجب عن سؤالين صحيحين متتاليين.' : 'أحسنت، بقي سؤال واحد على هذه الفكرة.'}</b>}
         {d.passage && <Passage p={d.passage} en={d.en} />}
         <h1 className="sk-q" dir={d.en ? 'ltr' : 'rtl'}><Tx t={q.q} /></h1><Hear key={`e${cur.k}`} t={q.hear} />{!res && <Arq key={`a${cur.k}`} t={q.arq} open={q.arqOpen} />}
@@ -141,6 +141,8 @@ export function Skill({ goal, onExit }: { goal: string; onExit: () => void }) {
       </main></div>
   )
 }
+/** أين أنا من الهدف: الفكرة ورقمها، فوق كل سؤال */
+const Idea = ({ at }: { at?: [number, number, string] }) => at ? <p className="sk-at">{at[1] > 1 && <small>الفكرة {N(at[0] + 1)} من {N(at[1])}</small>}<b><bdi>{at[2]}</bdi></b></p> : null
 /** الجواب الصحيح لما يُكتب كتابة (الاختيارات والأشكال يظهر جوابها عليها) */
 export const Sol = ({ q, s }: { q: SQ; s: unknown }) => q.kind === 'set' ? <p>الجواب: <b className="sk-a">{(s as string[]).length ? `{${(s as string[]).join('، ')}}` : 'Ø'}</b></p> : q.kind === 'num' ? <p>الجواب: <b className="sk-a">{String(s).replace(/\d/g, (d) => '٠١٢٣٤٥٦٧٨٩'[+d])}</b></p> : q.kind === 'text' ? <p>الجواب: <b className="sk-a" dir="auto">{String(s)}</b></p> : MATH.includes(q.kind) && s !== undefined && q.kind !== 'line' ? <><p>الجواب:</p><MathFig m={q.m!} kind={q.kind} v={q.kind === 'shade' ? Array.from({ length: s as number }, (_, i) => i) : s} off /></> : null
 
