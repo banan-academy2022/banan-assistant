@@ -13,7 +13,7 @@ interface Time { key: string; label: string; est: number; measured: number | nul
 interface Req { id: number; class_id: number; teacher_id: string; draft: { title: string; due_date: string; minutes: number; subject_id: number; details?: string }; reason: string | null }
 /** مهام اليوم الثابتة: العدد والأنظمة العلاجية لكل صف */
 interface Daily { class_id: number; max: number; skills: string[]; /** كم مهارة في اليوم */ n?: number }
-const SKILLS: [string, string][] = [['mental', 'الحساب الذهني'], ['rdar', 'القراءة'], ['rden', 'القراءة بالإنجليزية'], ['pgw', 'الكتابة'], ['pgd', 'الإملاء'], ['pgg', 'القواعد'], ['talk', 'محادثة الإنجليزية']]
+const SKILLS: [string, string][] = [['mental', 'الحساب الذهني'], ['rdar', 'القراءة'], ['rden', 'القراءة بالإنجليزية'], ['pgw', 'الكتابة'], ['pgd', 'الإملاء'], ['pgg', 'القواعد'], ['talk', 'محادثة الإنجليزية'], ['voc', 'كلماتي بالإنجليزية']]
 const sb = () => supabase!
 const minsT = (n: number) => `${num(n)} ${n >= 3 && n <= 10 ? 'دقائق' : 'دقيقة'}`
 const wd = (d: string) => { const x = parseLocal(d); return `${x.toLocaleDateString('ar', { weekday: 'long' })} ${num(x.getDate())}/${num(x.getMonth() + 1)}` }

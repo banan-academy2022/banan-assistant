@@ -7,6 +7,8 @@ import type { JSX } from 'react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import logoMark from '../assets/logo-mark.webp'
 
+import { Vocab, vocList, vocNext } from './Vocab'
+import type { VState } from './Vocab'
 import { DEVICE, N, SND, api, emailOf, sb, setDevice, OUT, loginName, lux, plain } from './core'
 import { Lit } from './Lit'
 import { MentalMath } from './Mental'
@@ -111,7 +113,7 @@ function Home() {
   const [pathU, setPathU] = useState<{ unit: number; station?: number; level?: string; then?: string } | null>(null)
   const [ready, setReady] = useState(false), [hello, setHello] = useState(!hasSeen('welcome'))
   const [skills, setSkills] = useState<SkillList | null>(null), [skill, setSkill] = useState<string | null>(null), [skJob, setSkJob] = useState<'book' | 'rec' | 'story'>('book'), [skQuiz, setSkQuiz] = useState<{ id: number; part: string; title: string } | null>(null)
-  const [reads, setReads] = useState<RLang[]>([]), [rdg, setRdg] = useState<RLang | null>(null), [progs, setProgs] = useState<PLang[]>([]), [prg, setPrg] = useState<PLang | null>(null), loadReads = useCallback(() => { readList().then(setReads).catch(() => {}); progList().then(setProgs).catch(() => {}) }, [])
+  const [reads, setReads] = useState<RLang[]>([]), [rdg, setRdg] = useState<RLang | null>(null), [progs, setProgs] = useState<PLang[]>([]), [prg, setPrg] = useState<PLang | null>(null), [voc, setVoc] = useState<VState | null>(null), [vocOn, setVocOn] = useState<'' | 'go' | 'album'>(''), loadReads = useCallback(() => { vocList().then(setVoc).catch(() => {}); readList().then(setReads).catch(() => {}); progList().then(setProgs).catch(() => {}) }, [])
   const loadPaths = useCallback(() => { pathsCall<PList>({ action: 'list' }).then(async (x) => { setPilot(!!x.pilot); lux(!!x.pilot); if (x.pilot) await Promise.all([skillsList().then(setSkills).catch(() => {}), recallCall('list').then(setRc).catch(() => {}), examCall('list').then((y) => setExams(y.plans)).catch(() => {})]); setPaths(x) }).catch(() => {}).finally(() => setReady(true)) }, [])
   const [rc, setRc] = useState<RecallDay | null>(null), [rcl, setRcl] = useState<{ list: RQ[]; title: string; mix?: boolean; next?: () => void } | null>(null)
   const [exams, setExams] = useState<Exam[]>([]), [exam, setExam] = useState<number | null>(null), loadExams = useCallback(() => { examCall('list').then((x) => setExams(x.plans)).catch(() => {}) }, [])
@@ -146,7 +148,7 @@ function Home() {
   const pathKind = (l: string | null | undefined, unit: number | null): GKind => l === 'aloud' ? (paths.units.find((x) => x.id === unit)?.lang === 'en' ? 'aloudEn' : 'aloud') : l === 'learn' || l === 'quiz' ? l : 'round'
   const demo = !!paths.pilot // صفحة «المطلوب الآن» والدليل: للصف التجريبي أولًا
   // وقت العمل على الجهاز، للمشرف والإدارة فقط. يُحسب والمهمة مفتوحة والطالب يعمل (لمس أو كتب خلال ٣ دقائق)
-  const xm = exam !== null ? exams.find((x) => x.id === exam) : undefined, doing = !demo ? '' : xm ? `امتحان ${xm.subj}` : skill ? (skill[0] === 'd' ? 'الواجبات' : unit(skill).subj) : rcl ? unit(rcl.list[0]?.goal ?? 'b1').subj : skQuiz ? unit(skQuiz.part).subj : mm ? 'الحساب الذهني' : talk ? 'محادثة الإنجليزية' : rdg ? readName(rdg) : prg ? prg.name : recOpen || open ? 'الواجبات' : wr ? 'التعبير' : ''
+  const xm = exam !== null ? exams.find((x) => x.id === exam) : undefined, doing = !demo ? '' : xm ? `امتحان ${xm.subj}` : skill ? (skill[0] === 'd' ? 'الواجبات' : unit(skill).subj) : rcl ? unit(rcl.list[0]?.goal ?? 'b1').subj : skQuiz ? unit(skQuiz.part).subj : mm ? 'الحساب الذهني' : talk ? 'محادثة الإنجليزية' : rdg ? readName(rdg) : prg ? prg.name : vocOn === 'go' ? 'كلماتي بالإنجليزية' : recOpen || open ? 'الواجبات' : wr ? 'التعبير' : ''
   useEffect(() => {
     if (!doing) return
     let last = Date.now(), at = Date.now(); const hit = () => { last = Date.now() }, ev = ['pointerdown', 'keydown', 'scroll'] as const
@@ -155,8 +157,10 @@ function Home() {
     return () => { clearInterval(t); ev.forEach((e) => removeEventListener(e, hit)); send() }
   }, [doing])
   const act = (kind: GKind, exit: () => void, el: JSX.Element) => demo ? <Act kind={kind} onExit={exit}>{el}</Act> : el
-  const shut = { lang: () => { setPrg(null); setRdg(null); loadReads(); loadPaths() }, rec: () => { setRecOpen(null); loadExtras() }, mm: () => { setMm(false); loadPaths() }, sp: () => { setSp(false); loadPaths() }, wr: () => { setWr(false); loadPaths() }, talk: () => { setTalk(0); loadPaths() }, lit: () => { setLit(false); loadPaths() }, path: () => { setPathU(null); loadPaths() }, skill: () => { setSkill(null); setSkQuiz(null); setRcl(null); loadPaths() }, open: () => { setOpen(null); load() } }
+  const shut = { lang: () => { setPrg(null); setRdg(null); setVocOn(''); loadReads(); loadPaths() }, rec: () => { setRecOpen(null); loadExtras() }, mm: () => { setMm(false); loadPaths() }, sp: () => { setSp(false); loadPaths() }, wr: () => { setWr(false); loadPaths() }, talk: () => { setTalk(0); loadPaths() }, lit: () => { setLit(false); loadPaths() }, path: () => { setPathU(null); loadPaths() }, skill: () => { setSkill(null); setSkQuiz(null); setRcl(null); loadPaths() }, open: () => { setOpen(null); load() } }
   if (xm) { const out = () => { setExam(null); loadExams() }; return act('exam', out, <ExamPlan plan={xm} onExit={out} />) }
+  if (voc && vocOn === 'album') return <Vocab v={voc} album onExit={() => setVocOn('')} />
+  if (voc && vocOn) return act('vocab', shut.lang, <Vocab v={voc} onExit={shut.lang} />)
   if (prg) return act(`prog${prg.prog}`, shut.lang, <Program l={prg} onExit={shut.lang} />)
   if (rdg) return act('reading', shut.lang, <Reading l={rdg} onExit={shut.lang} />)
   if (recOpen) return act('rec', shut.rec, <Recorder t={recOpen} onExit={shut.rec} />)
@@ -234,11 +238,11 @@ function Home() {
         if (mx.some((r) => r.ok === null)) return td({ subj: `الخليط: ${names || 'أسئلة على ما تعلّمته اليوم'}`, kind: 'mix', label: some(mx) ? 'أكمل' : 'ابدأ', run: () => setRcl({ list: mx, title: 'الخليط', mix: true }) })
         return { ...base, st: 'done', say: names || 'تدرّبت على ما سبق' }
       })
-      const place = 'أول مرة: أسئلة قصيرة تحدد من أين تبدأ', NAME: Record<string, string> = { mental: 'الحساب الذهني', rdar: 'القراءة', rden: 'القراءة بالإنجليزية', pgw: 'الكتابة', pgd: 'الإملاء', pgg: 'القواعد', talk: 'محادثة الإنجليزية' }
+      const place = 'أول مرة: أسئلة قصيرة تحدد من أين تبدأ', NAME: Record<string, string> = { mental: 'الحساب الذهني', rdar: 'القراءة', rden: 'القراءة بالإنجليزية', pgw: 'الكتابة', pgd: 'الإملاء', pgg: 'القواعد', talk: 'محادثة الإنجليزية', voc: 'كلماتي بالإنجليزية' }
       const mine = (rc.skills ?? (rc.skill ? [rc.skill] : [])).map((k): Fixed => {
         const id = `m${k.skill}`, base = { id, sec: 'مهارتي', title: NAME[k.skill] ?? '' }, rd = k.skill.startsWith('rd') ? reads.find((l) => l.lang === k.skill.slice(2)) : undefined, pg = k.skill.startsWith('pg') ? progs.find((l) => l.prog === k.skill.slice(2)) : undefined
         const td = (subj: string, kind: Todo['kind'], run: () => void, note?: string): Fixed => ({ ...base, st: 'todo', todo: { id, title: base.title, subj, kind, note, run } })
-        return k.done ? { ...base, st: 'done' } : k.skill === 'mental' ? td('الرياضيات', 'mental', () => setMm(k.step || 'day')) : k.skill === 'talk' ? td('اللغة الإنجليزية', 'talk', () => setTalk(Number(k.step)))
+        return k.done ? { ...base, st: 'done' } : k.skill === 'mental' ? td('الرياضيات', 'mental', () => setMm(k.step || 'day')) : k.skill === 'talk' ? td('اللغة الإنجليزية', 'talk', () => setTalk(Number(k.step))) : k.skill === 'voc' && voc && (voc.place || voc.next) ? td(vocNext(voc), 'vocab', () => setVocOn('go'), voc.place ? 'أول مرة: كلمات قصيرة تحدد من أين تبدأ' : undefined)
           : rd && (rd.place || rd.next) ? td(rd.steps.find((x) => !rd.place && x.id === rd.next)?.title ?? 'من أين نبدأ؟', 'reading', () => setRdg(rd), rd.place ? place : undefined) : pg && (pg.place || pg.next) ? td(pg.place ? 'من أين نبدأ؟' : progStep(pg)?.title ?? '', `prog${pg.prog}`, () => setPrg(pg), pg.place ? place : undefined) : { ...base, st: 'none', say: 'لا شيء فيها اليوم' }
       })
       const book: Fixed[] = [...booked, ...paper.map((t): Fixed => { const own = /^[hd]/.test(t.id), s = t.subj.split(':')[0]; return { id: `b${t.id}`, sec: 'الواجبات', title: own ? s : t.title, st: 'todo', todo: { ...t, title: own ? s : t.title, subj: own ? t.title : t.subj } } })]
@@ -249,7 +253,7 @@ function Home() {
         live={live.map((i) => <button key={i.id} type="button" className="sp-live" onClick={() => go(i)}><span className="sp-pulse" /><b>{i.title}</b><small>الآن في الحصة، اضغط لتبدأ</small></button>)}
 exams={exams.length ? <ExamList plans={exams} onOpen={setExam} /> : undefined}
           prog={rc.prog.total > 0 && <Progress week={[]} skills={[{ name: 'أفكار ثبتت في ذاكرتك', what: 'فكرة', done: rc.prog.kept, total: rc.prog.total }]} />}
-        extra={<><NotesList list={notes} />{star && !must && <button type="button" className="sp-more-btn" onClick={() => { SND.tap(); setSkill(star.g!.id) }}>مهارة مميزة ★ {star.l.title} (لمن أراد)</button>}
+        extra={<><NotesList list={notes} />{voc && voc.words.length > 0 && <button type="button" className="sp-more-btn" onClick={() => { SND.tap(); setVocOn('album') }}>ألبوم كلماتي بالإنجليزية ({N(voc.words.length)})</button>}{star && !must && <button type="button" className="sp-more-btn" onClick={() => { SND.tap(); setSkill(star.g!.id) }}>مهارة مميزة ★ {star.l.title} (لمن أراد)</button>}
           {rc.demo && <details className="dy-later"><summary>للتجربة فقط: انتقل بين الأيام</summary><div className="dy-row">{([['اليوم التالي', false], ['بعد أسبوع', true]] as const).map(([t, week]) => <button key={t} type="button" className="gd-low" onClick={() => { setReady(false); recallCall('skip', { week }).then(loadPaths).catch((e) => { setErr(e.message); setReady(true) }) }}>{t}</button>)}</div></details>}</>} />
     }
     // برنامج القراءة: درس واحد في اليوم مهمة، وما زاد عليه باختياره
