@@ -3,12 +3,12 @@
  * الكلمة «مسموعة» إن سمعتها إحداهما، و«غير واضحة» إن لم تسمعها أيٌّ منهما. وأخطاء القواعد الشائعة فقط تُصحَّح، بالجملة الصحيحة وسبب قصير.
  * لا مدح إلا لما يستحق، ولا يُقال «خطأ» في اللفظ لأن الجهاز قد يخطئ.
  */
-const NUM: Record<string, string> = { '1': 'one', '2': 'two', '3': 'three', '4': 'four', '5': 'five', '6': 'six', '7': 'seven', '8': 'eight', '9': 'nine', '10': 'ten', '11': 'eleven', '12': 'twelve', '13': 'thirteen', '14': 'fourteen' }
-const LONG: [RegExp, string][] = [[/\bcan't\b|\bcannot\b/g, 'can not'], [/\bwon't\b/g, 'will not'], [/n't\b/g, ' not'], [/\b(what|where|who|how|that|there|it|he|she|name|when)'s\b/g, '$1 is'], [/'m\b/g, ' am'], [/'re\b/g, ' are'], [/'ve\b/g, ' have'], [/'ll\b/g, ' will'], [/'d\b/g, ' would']]
+const NUM: Record<string, string> = { '1': 'one', '2': 'two', '3': 'three', '4': 'four', '5': 'five', '6': 'six', '7': 'seven', '8': 'eight', '9': 'nine', '10': 'ten', '11': 'eleven', '12': 'twelve', '13': 'thirteen', '14': 'fourteen', '30': 'thirty', '50': 'fifty', '60': 'sixty', '70': 'seventy', '90': 'ninety' }
+const LONG: [RegExp, string][] = [[/\bt v\b/g, 'tv'], [/\bcan't\b|\bcannot\b/g, 'can not'], [/\bwon't\b/g, 'will not'], [/n't\b/g, ' not'], [/\b(what|where|who|how|that|there|it|he|she|name|when)'s\b/g, '$1 is'], [/'m\b/g, ' am'], [/'re\b/g, ' are'], [/'ve\b/g, ' have'], [/'ll\b/g, ' will'], [/'d\b/g, ' would']]
 /** كلمات تُنطق نطقًا واحدًا أو تُكتب بطريقتين: لا يصحّ أن تُحسب خطأ */
 const SAME = [['meet', 'meat'], ['new', 'knew'], ['here', 'hear'], ['four', 'for'], ['two', 'to', 'too'], ['one', 'won'], ['there', 'their'], ['our', 'hour'], ['hours', 'ours'], ['write', 'right'], ['by', 'buy', 'bye'], ['eight', 'ate'], ['no', 'know'], ['week', 'weak'], ['sea', 'see'], ['son', 'sun'], ['favourite', 'favorite', 'favourites', 'favorites'], ['maths', 'math'], ['mum', 'mom'], ['colour', 'color'], ['practise', 'practice'], ['i', 'eye'], ['really', 'rarely'], ['ok', 'okay'], ['grey', 'gray']]
 const KEY = new Map(SAME.flatMap((g) => g.map((w) => [w, g[0]] as const)))
-const NAMES = /^(omar|sami|maryam|hebron|maqluba|ramallah|nablus|jerusalem|bethlehem)$/
+const NAMES = /^(omar|sami|maryam|hebron|maqluba|ramallah|nablus|jerusalem|bethlehem|jericho|lina|adam|hala|rami|yousef|sara)$/
 const clean = (t: string) => t.toLowerCase().replace(/[’‘`]/g, "'").replace(/[^a-z0-9' ]/g, ' ').replace(/\s+/g, ' ').trim()
 /** كلمات النص بصورة موحّدة: I'm تصير i am، و4 تصير four */
 export function wordsOf(t: string): string[] { let s = clean(t); for (const [a, b] of LONG) s = s.replace(a, b); return s.split(' ').map((w) => w.replace(/^'+|'+$/g, '')).filter(Boolean).map((w) => NUM[w] ?? w) }
@@ -60,7 +60,7 @@ const R: Rule[] = [
   [/\b(i am|i'm) agree\b/g, () => 'i agree', 'نقول I agree بلا am.'],
   [new RegExp(`${FREE}\\b(i am|i'm) (${alt(0, (w) => !/^(clean|work|walk|talk|drink|help|need|study|sleep)$/.test(w))}) `, 'g'), (_, _a, b) => `i ${b} `, 'لا يجتمع am مع الفعل: I play، أو I\'m playing.'],
   [new RegExp(`\\b(he|she)(?: is|'s) (${alt(0, (w) => !/^(clean|work|walk|talk|drink|help|need|study|sleep)$/.test(w))}) `, 'g'), (_, a, b) => `${a} ${form(b, 1)} `, 'لا يجتمع is مع الفعل: he plays، أو he\'s playing.'],
-  [new RegExp(`${FREE}\\b(he|she|${KIN}) (${ADV})(${alt(0)})\\b`, 'g'), (_, a, m, b) => `${a} ${m ?? ''}${form(b, 1)}`, 'مع he وshe يأخذ الفعل s.'],
+  [new RegExp(`${FREE}\\b(he|she|${KIN}) (${ADV})(${alt(0, (w) => w !== 'read')})\\b`, 'g'), (_, a, m, b) => `${a} ${m ?? ''}${form(b, 1)}`, 'مع he وshe يأخذ الفعل s.'],
   [new RegExp(`\\b(i|we|they) (${ADV})(${alt(1)})\\b`, 'g'), (_, a, m, b) => `${a} ${m ?? ''}${base(b, 1)}`, 'مع I وwe وthey يأتي الفعل بلا s.'],
   [new RegExp(`(?<!\\b(?:am|is|are|was|were|see|watch|hear) )\\b(i|we|they|he|she) (${alt(2)})\\b`, 'g'), (_, a, b) => `${a} ${BE[a]} ${b}`, 'قبل الفعل الذي ينتهي بـ ing نضع am أو is أو are.'],
   [/(?<!\b(?:of|with|for|to|and) )\b(they|we|you) is\b/g, (_, a) => `${a} are`, 'مع they وwe وyou نقول are.'],
@@ -76,7 +76,7 @@ const R: Rule[] = [
   [/\b(two|three|four|five|six|seven|eight|nine|ten) (brother|sister|friend|book|game|hour|cousin|teacher|lesson|day|minute)\b/g, (_, a, b) => `${a} ${b}s`, 'بعد العدد يأخذ الاسم s.'],
   [/\b(go|goes|went|going|come|comes) to home\b/g, (_, a) => `${a} home`, 'نقول go home بلا to.'],
 ]
-const nice = (s: string) => { const t = s.replace(/\bi\b/g, 'I').replace(/\bi'/g, "I'").replace(/\b(english|arabic|friday|saturday|sunday|monday|tuesday|wednesday|thursday|hebron|ramallah|nablus|omar|sami)(s?)\b/g, (_, a: string, b: string) => a[0].toUpperCase() + a.slice(1) + b); return t[0].toUpperCase() + t.slice(1) + '.' }
+const nice = (s: string) => { const t = s.replace(/\bi\b/g, 'I').replace(/\bi'/g, "I'").replace(/\b(english|arabic|friday|saturday|sunday|monday|tuesday|wednesday|thursday|hebron|ramallah|nablus|omar|sami|maryam|adam|lina|hala|jericho|ramallah|turkey)(s?)\b/g, (_, a: string, b: string) => a[0].toUpperCase() + a.slice(1) + b); return t[0].toUpperCase() + t.slice(1) + '.' }
 const back = (t: string) => clean(t).replace(/\b(do|does|did) not\b/g, "$1n't").replace(/\bmom\b/g, 'mum').split(' ').map((w) => NUM[w] ?? w).join(' ')
 function apply(t: string) { let s = back(t); const why: string[] = []; for (const [re, to, say] of R) { const x = s.replace(re, (...m) => to(...(m as string[]).map((y) => y ?? ''))); if (x !== s) { why.push(say); s = x } } return { s, why } }
 export interface Fix { line: string; why: string }

@@ -59,10 +59,10 @@ export async function bank(list: string[], P: ReturnType<typeof player>): Promis
   await Promise.all([...new Set(list.flatMap((t) => (S.u[t] ? [S.u[t][0]] : [])))].map(async (f) => { src[f] = await file(`${f}.mp3`); await pcm(src[f]) }))
   return { has: (t) => !!S.u[t], say: (t) => { const u = S.u[t]; if (u && src[u[0]]) P.clip(src[u[0]], [u[1], u[2]]) } }
 }
-interface Pcm { d: Int16Array; r: number }
+export interface Pcm { d: Int16Array; r: number }
 const ready = new Map<string, Pcm>(), work = new Map<string, Promise<Pcm>>()
 /** يفكّ ملف الصوت مرة واحدة، فتُؤخذ منه الكلمة بدقة */
-function pcm(src: string): Promise<Pcm> {
+export function pcm(src: string): Promise<Pcm> {
   let p = work.get(src)
   if (!p) { p = fetch(src).then((r) => r.arrayBuffer()).then((b) => new OfflineAudioContext(1, 1, 24000).decodeAudioData(b)).then((b) => { const x = b.getChannelData(0), d = new Int16Array(x.length); for (let i = 0; i < x.length; i++) d[i] = Math.max(-1, Math.min(1, x[i] * 1.45)) * 32767; const o = { d, r: b.sampleRate }; ready.set(src, o); return o }); p.catch(() => work.delete(src)); work.set(src, p) }
   return p
@@ -74,7 +74,7 @@ export const naskh = (): Promise<void> => (nk ??= new FontFace('Banan Naskh', `u
 export const toTop = () => { window.scrollTo(0, 0); document.querySelector('.rpl-full')?.scrollTo(0, 0) }
 const LEAD = 0.3
 /** WAV: سكوت قصير يستيقظ فيه مكبّر الصوت، ثم الكلمة كاملة */
-function slice({ d, r }: Pcm, s: number, e: number, tight: boolean) {
+export function slice({ d, r }: Pcm, s: number, e: number, tight: boolean) {
   const a = Math.max(0, Math.floor((s - (tight ? 0 : 0.06)) * r)), z = Math.min(d.length, Math.ceil((e + (tight ? 0 : 0.16)) * r)), lead = Math.floor(LEAD * r), n = lead + z - a, b = new ArrayBuffer(44 + n * 2), v = new DataView(b), t = (o: number, x: string) => { for (let i = 0; i < x.length; i++) v.setUint8(o + i, x.charCodeAt(i)) }
   t(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); t(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, r, true); v.setUint32(28, r * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); t(36, 'data'); v.setUint32(40, n * 2, true)
   const o = new Int16Array(b, 44 + lead * 2, z - a), f = Math.min(o.length >> 1, Math.floor(r * 0.012)); o.set(d.subarray(a, z)); for (let i = 0; i < f; i++) { o[i] *= i / f; o[o.length - 1 - i] *= i / f } return URL.createObjectURL(new Blob([b], { type: 'audio/wav' }))
