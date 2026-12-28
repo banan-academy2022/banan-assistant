@@ -132,7 +132,11 @@ const PART: Record<Part, { t: string; say: (n: number) => string }> = {
 function split(p: Pool, star: boolean): Record<Part, { idea: number; x: PoolQ }[]> {
   const n = p.ideas.length, used = new Set<PoolQ>(), kid: { idea: number; x: PoolQ }[] = []
   const slots = star ? p.ideas.flatMap((_, i) => [[i, 1], [i, 0]]) : [...Array.from({ length: Math.max(4, n * 2) }, (_, i) => [n === 1 ? 0 : i >> 1, i % 2]), ...(n === 2 ? [[1, 1]] : [])].map(([i, f]) => [i, p.ideas[i].g1 ? 1 - f : f])
-  for (const [idea, f] of slots) { const l = p.ideas[idea].qs.filter((x) => x.form < 2 && !used.has(x)), x = l.find((y) => y.form === f) ?? l[0]; if (x) { used.add(x); kid.push({ idea, x }) } }
+  // للخامس فما فوق: بعد أول اختيار تصنيف أو توصيل (form 5) مرة لكل فكرة، وبعد كتابتين «أيّ حل صحيح؟» (form 6). القاعدة نفسها في other (skills/index.ts)
+  let ch = 0, wr = 0; const pick = (k: string) => k === 'choice' || k === 'tf', typed = (k: string) => ['fill', 'num', 'text', 'set', 'col'].includes(k)
+  for (const [idea, f] of slots) { const l = p.ideas[idea].qs.filter((x) => x.form < 2 && !used.has(x)), o = l.find((y) => y.form === f) ?? l[0]; if (!o) continue
+    const k = o.q.kind, z = p.ideas[idea].qs.find((y) => !used.has(y) && y.form === (pick(k) && ch >= 1 ? 5 : typed(k) && wr >= 2 ? 6 : -1)), x = z ?? o
+    used.add(x); kid.push({ idea, x }); if (pick(x.q.kind) && x.form !== 6) ch++; wr = typed(x.q.kind) ? wr + 1 : 0 }
   const rest = p.ideas.flatMap((d, idea) => d.qs.filter((x) => !used.has(x)).map((x) => ({ idea, x }))), top = (x: PoolQ) => x.form === 2 || x.form === 4
   return { kid, top: rest.filter((y) => top(y.x)), alt: rest.filter((y) => !top(y.x)) }
 }
