@@ -4,7 +4,7 @@ import type { VTopic } from './vocabData'
 import { player, vocBase } from './readText'
 
 /** يُرفع مع كل تغيير في ملفات public/voc */
-const VER = 4
+const VER = 5
 export interface VW { w: string; ar: string; s: string; sar: string; t: string }
 export const WORDS = new Map<string, VW>(TOPICS.flatMap((t) => t.w.map(([w, ar, s, sar]) => [w, { w, ar, s, sar, t: t.id }] as [string, VW])))
 export const topicOf = (id: string): VTopic => TOPICS.find((t) => t.id === id)!
