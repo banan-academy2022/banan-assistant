@@ -7,13 +7,14 @@ import { skillsCall, theme } from './Skills'
 import { ReadJob } from '../features/paths/SpeedRead'
 import type { Read } from '../features/paths/readText'
 import { Tx } from '../features/paths/item'
+import { BookSteps } from './BookTime'
 import './paths.css'
 
 interface D { ask5?: [string, string, string, string[]?][] | null; texts?: string[] | null; k: 'book' | 'rec' | 'story'; en: boolean; skill: string; steps: string[]; text: string | null; ask: string | null; hide?: boolean; back: { note: string; by: 'sup' | 'teacher' } | null; sent: boolean; max: number }
 const clock = (x: number) => `${Math.floor(x / 60)}:${String(Math.floor(x % 60)).padStart(2, '0')}`.replace(/\d/g, (d) => '٠١٢٣٤٥٦٧٨٩'[+d])
 
 export function Job({ id, onExit }: { id: string; onExit: () => void }) {
-  const [d, setD] = useState<D | null>(null), [err, setErr] = useState(''), [busy, setBusy] = useState(false), [done, setDone] = useState(false), [sure, setSure] = useState(false), [plain, setPlain] = useState(false), [said, setSaid] = useState<string[] | null>(null)
+  const [d, setD] = useState<D | null>(null), [err, setErr] = useState(''), [busy, setBusy] = useState(false), [done, setDone] = useState(false), [plain, setPlain] = useState(false), [said, setSaid] = useState<string[] | null>(null)
   const [phase, setPhase] = useState<'read' | 'rec' | 'review'>('read'), [sec, setSec] = useState(0), [url, setUrl] = useState(''), [voice, setVoice] = useState<boolean | null>(null), [play, setPlay] = useState(false)
   const R = useRef<{ rec?: MediaRecorder; st?: MediaStream; chunks: Blob[]; t0: number; took: number; blob?: Blob }>({ chunks: [], t0: 0, took: 0 })
   useEffect(() => { skillsCall<D>({ action: 'open', job: id }, id).then(setD).catch((e) => setErr(e.message)); const r = R.current; return () => { hush(); if (r.rec) r.rec.onstop = null; r.st?.getTracks().forEach((t) => t.stop()) } }, [id])
@@ -47,10 +48,7 @@ export function Job({ id, onExit }: { id: string; onExit: () => void }) {
   const send = async () => {
     setBusy(true); setErr('')
     try {
-      if (d!.k === 'book') await skillsCall({ action: 'done', job: id }, id)
-      else {
-        if (!R.current.blob) return; await upload(R.current.blob, R.current.took)
-      }
+      if (!R.current.blob) return; await upload(R.current.blob, R.current.took)
       SND.win(); setDone(true); window.scrollTo(0, 0)
     } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
   }
@@ -76,7 +74,7 @@ export function Job({ id, onExit }: { id: string; onExit: () => void }) {
         {text}</>}
       {err && <p className="pa-err">{err}</p>}
       <div className={'pa-row' + (phase === 'rec' ? ' pa-stick' : '')}>
-        {d.k === 'book' ? (sure ? <><button type="button" className="pa-btn" disabled={busy} onClick={send}>نعم، كتبته في دفتري</button><button type="button" className="pa-btn g" onClick={() => setSure(false)}>ليس بعد</button></> : <button type="button" className="pa-btn" onClick={() => { SND.tap(); setSure(true) }}>أنجزته</button>)
+        {d.k === 'book' ? <BookSteps item={id} big="pa-btn" low="pa-btn g" onDone={async () => { await skillsCall({ action: 'done', job: id }, id); setDone(true); window.scrollTo(0, 0) }} />
           : phase === 'read' ? <button type="button" className="pa-btn" disabled={busy} onClick={start}>ابدأ التسجيل</button>
             : phase === 'rec' ? <button type="button" className="pa-btn" onClick={stop}>انتهيت</button>
               : <><button type="button" className="pa-btn" disabled={busy} onClick={send}>{busy ? 'يُرسل…' : 'أرسل إلى معلمتي'}</button><button type="button" className="pa-btn g" disabled={busy} onClick={() => { setErr(''); setPhase('read') }}>أعد التسجيل</button></>}

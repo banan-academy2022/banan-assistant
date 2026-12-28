@@ -8,15 +8,27 @@ import { KidExam, examCall } from './ExamPlans'
 import type { ExHead, ExKid } from './exam'
 import './paths-staff.css'
 
-interface Item { id: string; title: string; subj: string; on: 'book' | 'voice' | 'screen'; st: 'todo' | 'check' | 'stuck' | 'done'; info?: string; back?: boolean; how?: 'alone' | 'help' | null; job?: string }
-interface Kid { id: number; name: string; items: Item[]; /** مهام اليوم كما يعدّها الطالب، وما أنجز منها */ n?: number; ok?: number; /** وقت العمل على الجهاز اليوم */ times?: { item: string; secs: number }[] }
+interface Item { id: string; title: string; subj: string; on: 'book' | 'voice' | 'screen'; st: 'todo' | 'check' | 'stuck' | 'done'; info?: string; back?: boolean; how?: 'alone' | 'help' | null; job?: string; /** واجب الدفتر: متى بدأ ومتى انتهى */ bt?: { from: string; to: string | null } }
+/** خطوات المادة اليوم بترتيبها عند الطالب */
+interface Way { subj: string; pc: number; steps: { k: string; t: string; st: 'done' | 'now' | 'later' | 'stuck'; info?: string }[] }
+interface Kid { id: number; name: string; items: Item[]; /** مهام اليوم كما يعدّها الطالب، وما أنجز منها */ n?: number; ok?: number; /** نسبة ما أنجز، ومعها ما بدأ به ولم يكمله */ pc?: number; ways?: Way[]; /** وقت العمل على الجهاز اليوم */ times?: { item: string; secs: number }[] }
 interface R { on: boolean; mgr?: boolean; kids: Kid[] }
 const ON = { book: 'على الدفتر', voice: 'تسجيل صوتي', screen: 'على الجهاز' }
 const ST = { todo: 'لم ينجزه بعد', check: 'انظر إلى دفتره', stuck: 'ينتظر شرح المعلمة', done: 'أنجزه' }
 const left = (n: number) => n === 1 ? 'بقيت عليه مهمة واحدة' : n === 2 ? 'بقيت عليه مهمتان' : `بقيت عليه ${num(n)} ${n < 11 ? 'مهام' : 'مهمة'}`
 
 const mins = (s: number) => { const m = Math.max(1, Math.round(s / 60)); return m === 1 ? 'دقيقة واحدة' : m === 2 ? 'دقيقتان' : `${num(m)} ${m < 11 ? 'دقائق' : 'دقيقة'}` }
-const part = (k: Kid) => k.n ? (k.ok ?? 0) / k.n : 1
+const part = (k: Kid) => k.n ? (k.pc !== undefined ? k.pc / 100 : (k.ok ?? 0) / k.n) : 1
+const at = (d: string) => new Date(d).toLocaleTimeString('ar-EG', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Hebron' })
+/** وقت واجب الدفتر. أكثر من ثلاث ساعات: غالبًا نسي أن يضغط «انتهيت» */
+const took = (b: { from: string; to: string | null }) => { if (!b.to) return `بدأ به الساعة ${at(b.from)} ولم ينهِه بعد`; const s = (Date.parse(b.to) - Date.parse(b.from)) / 1000; return s > 10800 ? `بدأ ${at(b.from)} ولم يضغط «انتهيت» إلا بعد أكثر من ٣ ساعات` : `أخذ ${mins(s)}، من ${at(b.from)} إلى ${at(b.to)}` }
+/** كل مادة: نسبتها، ومربّع لكل خطوة، وأين وصل. وعند الفتح الخطوات بأسمائها */
+function Ways({ l, open }: { l: Way[]; open: boolean }) {
+  return <div className="wy-s">{l.map((w) => { const now = w.steps.find((x) => x.st === 'now'), stuck = w.steps.filter((x) => x.st === 'stuck')
+    return <section key={w.subj}><header><b>{w.subj}</b><span>{num(w.pc)}٪</span></header><div className="wy-d" aria-hidden="true">{w.steps.map((x, i) => <i key={i} className={x.st} />)}</div>
+      <p>{now ? <>{w.pc ? 'وصل إلى' : 'لم يبدأ بعد. أول خطوة'}: {now.k}، <bdi>{now.t}</bdi>{now.info ? ` (${now.info})` : ''}.</> : stuck.length ? 'أنهى ما عليه، وبقي ما ينتظر شرح المعلمة.' : 'أنهى خطوات المادة كلها.'}</p>
+      {open && <ol>{w.steps.map((x, i) => <li key={i} className={x.st}><i aria-label={x.st === 'done' ? 'أنهاها' : x.st === 'now' ? 'خطوته الآن' : x.st === 'stuck' ? 'تنتظر المعلمة' : 'لم يصل إليها'}>{x.st === 'done' ? '✓' : num(i + 1)}</i><span><small>{x.k}</small><bdi>{x.t}</bdi>{x.st === 'stuck' && <small>ينتظر شرح المعلمة</small>}</span></li>)}</ol>}</section> })}</div>
+}
 
 export function Watch({ title = 'طلابي اليوم', onTally }: { title?: string; onTally?: (n: { check: number; todo: number }) => void }) {
   const toast = useToast(), [d, setD] = useState<R | null>(null), [err, setErr] = useState(''), [busy, setBusy] = useState(false), [open, setOpen] = useState<number | null>(null), [pv, setPv] = useState('')
@@ -40,13 +52,15 @@ export function Watch({ title = 'طلابي اليوم', onTally }: { title?: st
         return <article key={k.id} className={'ps-st wt-k' + (fin ? ' fin' : '')}>
           <button type="button" className="gp-h" aria-expanded={on} onClick={() => setOpen(on ? 0 : k.id)}><span className="sq-n" aria-hidden="true">{fin ? '✓' : num(c + t)}</span>
             <span><b>{k.name}</b><small className="muted">{[c ? (c === 1 ? 'دفتر ينتظر أن تنظر إليه' : c === 2 ? 'عملان على الدفتر ينتظرانك' : `${num(c)} أعمال على الدفتر تنتظرك`) : '', t ? left(t) : '', fin ? (k.items.length ? 'انتهت دراسته اليوم' : 'لا مهام له اليوم') : '', s ? 'عالق في مهارة، تنتظر المعلمة' : ''].filter(Boolean).join('، ')}</small></span></button>
-          {!!k.n && <div className="wt-pr"><div className="wt-bar" role="progressbar" aria-label={`تقدّم ${k.name}`} aria-valuenow={pc} aria-valuemin={0} aria-valuemax={100}><i style={{ width: `${pc}%` }} /></div><span><b>أنجز {num(k.ok ?? 0)} من {num(k.n)}</b> ({num(pc)}٪)</span><span className="muted">{sum ? `عمل على الجهاز ${mins(sum)}` : 'لم يبدأ على الجهاز بعد'}</span></div>}
+          {!!k.n && <div className="wt-pr"><div className="wt-bar" role="progressbar" aria-label={`تقدّم ${k.name}`} aria-valuenow={pc} aria-valuemin={0} aria-valuemax={100}><i style={{ width: `${pc}%` }} /></div><span><b>{num(pc)}٪</b> من مهام اليوم، أنهى {num(k.ok ?? 0)} من {num(k.n)}</span><span className="muted">{sum ? `عمل على الجهاز ${mins(sum)}` : 'لم يبدأ على الجهاز بعد'}</span></div>}
+          {!!k.ways?.length && <Ways l={k.ways} open={on} />}
           {on && sum > 0 && <div className="wt-tm"><small className="muted">الوقت على الجهاز اليوم</small>{k.times!.map((x) => <span key={x.item}>{x.item}: {mins(x.secs)}</span>)}</div>}
           {ex.kids.some((x) => x.student === k.id) && <div className="wt-x"><h3>خطط الامتحانات</h3>{ex.plans.flatMap((h) => ex.kids.filter((x) => x.plan === h.id && x.student === k.id).map((x) => <KidExam key={h.id} h={h} k={x} open={on} />))}</div>}
           {on && <ul className="wt-l">{k.items.map((i) => { const key = `${k.id}${i.id}`, ans = (how: string, ok = 'سُجّل') => act({ action: 's_ok', student: k.id, item: i.id, how }, ok)
             return <li key={i.id} className={i.st}>
               <div className="wt-t"><b dir="auto">{i.title}</b><em>{i.back && i.st === 'todo' ? 'عاد إليه ليكمله' : ST[i.st]}</em></div>
               <small className="muted">{[i.subj, ON[i.on], i.info].filter(Boolean).join('، ')}</small>
+              {i.bt && <p className="wt-bt">{took(i.bt)}</p>}
               {i.st === 'check' && <><p>هل كتبه كاملًا في دفتره؟</p><div className="wt-b"><button type="button" className="btn btn-primary" disabled={busy} onClick={() => ans('alone')}>نعم، وحده</button><button type="button" className="btn btn-ghost" disabled={busy} onClick={() => ans('help')}>نعم، بمساعدة</button><button type="button" className="btn btn-ghost" disabled={busy} onClick={() => act({ action: 's_redo', student: k.id, item: i.id }, 'عاد إلى قائمة الطالب')}>ناقص</button></div></>}
               {i.st === 'done' && i.id[0] !== 'q' && <label className="wt-h"><input type="checkbox" checked={i.how === 'help'} disabled={busy} onChange={(e) => ans(e.target.checked ? 'help' : 'alone')} /> احتاج إلى مساعدة</label>}
               {i.job && i.on === 'book' && <button type="button" className="btn btn-ghost btn-sm wt-p" aria-expanded={pv === key} onClick={() => setPv(pv === key ? '' : key)}>{pv === key ? 'أخفِ' : 'شاهد المطلوب والجواب'}</button>}

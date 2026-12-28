@@ -30,7 +30,8 @@ export function KidExam({ h, k, open, name }: { h: ExHead; k: ExKid; open: boole
   const now = k.steps.find((x) => x.st === 'now'), stuck = [...new Set(k.steps.filter((x) => x.res === 'stuck').flatMap((x) => x.ideas ?? []))]
   return <div className="xk">
     <div className="xk-h"><b>{name ?? `امتحان ${h.subj}`}</b><span className="muted">{name ? '' : `${inDays(h.day)}، ${dayName(h.day)}`}</span></div>
-    <div className="wt-pr"><div className="wt-bar" role="progressbar" aria-label={`خطة امتحان ${h.subj}: ${k.name}`} aria-valuenow={pc(k)} aria-valuemin={0} aria-valuemax={100}><i style={{ width: `${pc(k)}%` }} /></div><span><b>أنهى {num(k.ok)} من {num(k.n)} خطوة</b></span></div>
+    <div className="wt-pr"><div className="wt-bar" role="progressbar" aria-label={`خطة امتحان ${h.subj}: ${k.name}`} aria-valuenow={pc(k)} aria-valuemin={0} aria-valuemax={100}><i style={{ width: `${pc(k)}%` }} /></div><span><b>{num(pc(k))}٪</b> من الخطة، أنهى {num(k.ok)} من {num(k.n)} خطوة</span></div>
+    <div className="wy-d" aria-hidden="true">{k.steps.map((x) => <i key={x.id} className={x.res === 'stuck' ? 'stuck' : x.st} />)}</div>
     <p>{!now ? 'أنهى الخطة كلها.' : `${k.ok || now.res ? 'وصل إلى' : 'لم يبدأ بعد. أول خطوة'}: ${now.t}${now.s ? ` (${partOf(h, now.s)})` : ''}.`}{now?.res === 'fix' ? ` يراجع: ${now.ideas?.join('، ')}.` : ''}</p>
     {stuck.length > 0 && <p className="xk-w">علق في: {stuck.join('، ')}. يحتاج إلى شرح المعلمة.</p>}
     {open && <div className="xk-l">{group(k.steps).map((g) => <section key={g.s}><h4>{partOf(h, g.s)}</h4><ol>{g.l.map((x) => <li key={x.id} className={x.st}><i aria-label={x.st === 'done' ? 'أنهاها' : x.st === 'now' ? 'خطوته الآن' : 'لم يصل إليها'}>{x.st === 'done' ? '✓' : ''}</i><span>{x.t}{x.res && <small>{RES[x.res]}{x.ideas?.length ? `: ${x.ideas.join('، ')}` : ''}</small>}</span><em>{x.st === 'done' && x.secs ? mins(x.secs) : ''}</em></li>)}</ol></section>)}</div>}

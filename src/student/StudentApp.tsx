@@ -34,6 +34,7 @@ import type { RecallDay, RQ } from './Recall'
 import type { Fixed } from './Day'
 import { Way, wayNote } from './Way'
 import type { WStep } from './Way'
+import { loadBooks } from './BookTime'
 import { BACK, Skill, SkillQuiz, SkillTicks, nextGoal, skillsCall, skillsList } from './Skills'
 import type { SkillList } from './Skills'
 import { Job } from './Job'
@@ -117,7 +118,7 @@ function Home() {
   const [ready, setReady] = useState(false), [hello, setHello] = useState(!hasSeen('welcome'))
   const [skills, setSkills] = useState<SkillList | null>(null), [skill, setSkill] = useState<string | null>(null), [skJob, setSkJob] = useState<'book' | 'rec' | 'story'>('book'), [skQuiz, setSkQuiz] = useState<{ id: number; part: string; title: string } | null>(null)
   const [reads, setReads] = useState<RLang[]>([]), [rdg, setRdg] = useState<RLang | null>(null), [progs, setProgs] = useState<PLang[]>([]), [prg, setPrg] = useState<PLang | null>(null), [voc, setVoc] = useState<VState | null>(null), [vocOn, setVocOn] = useState<'' | 'go' | 'album'>(''), loadReads = useCallback(() => { vocList().then(setVoc).catch(() => {}); readList().then(setReads).catch(() => {}); progList().then(setProgs).catch(() => {}) }, [])
-  const loadPaths = useCallback(() => { pathsCall<PList>({ action: 'list' }).then(async (x) => { setPilot(!!x.pilot); lux(!!x.pilot); if (x.pilot) await Promise.all([Promise.all([skillsList().catch(() => null), recallCall('list').catch(() => null)]).then(([k, r]) => { if (k) setSkills(k); if (r) setRc(r) }), examCall('list').then((y) => setExams(y.plans)).catch(() => {})]); setPaths(x) }).catch(() => {}).finally(() => setReady(true)) }, [])
+  const loadPaths = useCallback(() => { pathsCall<PList>({ action: 'list' }).then(async (x) => { setPilot(!!x.pilot); lux(!!x.pilot); if (x.pilot) await Promise.all([Promise.all([skillsList().catch(() => null), recallCall('list').catch(() => null)]).then(([k, r]) => { if (k) setSkills(k); if (r) setRc(r) }), examCall('list').then((y) => setExams(y.plans)).catch(() => {}), loadBooks()]); setPaths(x) }).catch(() => {}).finally(() => setReady(true)) }, [])
   const [rc, setRc] = useState<RecallDay | null>(null), [rcl, setRcl] = useState<{ list: RQ[]; title: string; mix?: boolean } | null>(null), [way, setWay] = useState('') // المادة المفتوحة خطواتها
   const [exams, setExams] = useState<Exam[]>([]), [exam, setExam] = useState<number | null>(null), loadExams = useCallback(() => { examCall('list').then((x) => setExams(x.plans)).catch(() => {}) }, [])
   const [hw, setHw] = useState<{ on: boolean; list: Hw[]; /** في المعاينة: واجبات الدفتر لا تظهر لطلاب هذا الصف */ hidden?: boolean } | null>(null)
@@ -257,7 +258,7 @@ function Home() {
         return k.done ? { ...base, st: 'done' } : k.skill === 'mental' ? td('الرياضيات', 'mental', () => setMm(k.step || 'day')) : k.skill === 'talk' ? td('اللغة الإنجليزية', 'talk', () => setTalk(Number(k.step))) : k.skill === 'voc' && voc && (voc.place || voc.next) ? td(vocNext(voc), 'vocab', () => setVocOn('go'), voc.place ? 'أول مرة: كلمات قصيرة تحدد من أين تبدأ' : undefined)
           : rd && (rd.place || rd.next) ? td(rd.steps.find((x) => !rd.place && x.id === rd.next)?.title ?? 'من أين نبدأ؟', 'reading', () => setRdg(rd), rd.place ? place : undefined) : pg && (pg.place || pg.next) ? td(pg.place ? 'من أين نبدأ؟' : progStep(pg)?.title ?? '', `prog${pg.prog}`, () => setPrg(pg), pg.place ? place : undefined) : { ...base, st: 'none', say: 'لا شيء فيها اليوم' }
       })
-      const book: Fixed[] = [...booked, ...paper.map((t): Fixed => { const own = /^[hd]/.test(t.id), s = t.subj.split(':')[0]; return { id: `b${t.id}`, sec: 'الواجبات', title: own ? s : t.title, st: 'todo', todo: { ...t, title: own ? s : t.title, subj: own ? t.title : t.subj } } })]
+      const book: Fixed[] = [...booked, ...paper.map((t): Fixed => { const own = /^[hd]/.test(t.id), s = t.subj.split(':')[0]; return { id: `b${t.id}`, sec: 'الواجبات', title: own ? s : t.title, st: 'todo', todo: { ...t, timed: t.kind === 'paper' ? (t.id === 'note' ? `n${rc.note!.goal}` : t.id) : undefined, title: own ? s : t.title, subj: own ? t.title : t.subj } } })]
       if (!book.length) book.push(rc.note?.done ? { id: 'note', sec: 'الواجبات', title: 'كتبت في دفترك', st: 'done' } : { id: 'bk', sec: 'الواجبات', title: 'لا شيء على الدفتر اليوم', st: 'none' })
       const fixed: Fixed[] = [lessons.length ? lessons : [{ id: 'ls', sec: 'الدروس', title: 'اليوم عطلة', st: 'none' } as Fixed], book, mine].slice(0, rc.max).flat()
       const star = core.map((l) => ({ l, g: nextGoal(l) })).find((x) => x.g?.star)

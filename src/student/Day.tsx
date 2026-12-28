@@ -6,8 +6,9 @@ import { GUIDE } from './Guide'
 import type { GKind } from './Guide'
 import { N, SND, sb } from './core'
 import { pathsCall } from './Paths'
+import { BookSteps, started } from './BookTime'
 
-export interface Todo { id: string; subj: string; title: string; kind: GKind | 'paper'; /** بدل شرح النوع */ tip?: string; note?: string; more?: ReactNode; label?: string; run: () => unknown }
+export interface Todo { id: string; subj: string; title: string; kind: GKind | 'paper'; /** بدل شرح النوع */ tip?: string; note?: string; more?: ReactNode; label?: string; /** واجب دفتر يُقاس وقته: رقمه كما عند المشرف */ timed?: string; run: () => unknown }
 /** مهام اليوم بأقسامها (الدروس، الواجبات، مهارتي): مكانها ورقمها لا يتغيّران. none: لا شيء فيها اليوم، فلا تُحسب */
 export interface Fixed { id: string; sec: string; title: string; st: 'done' | 'todo' | 'none'; say?: string; todo?: Todo; undo?: () => Promise<unknown> }
 export interface Done { id: string; title: string; undo?: () => Promise<unknown> }
@@ -32,7 +33,7 @@ export function Day({ fixed, name, cls, todo, done, live, feel, prog, exams, ext
           <p>{!all ? 'لا مهام عليك اليوم.' : !now ? `أنجزت مهامك كلها، وعددها ${N(all)}.` : done.length ? `${won ? 'أحسنت! ' : ''}أنجزت ${N(done.length)} من ${N(all)}` : `عليك اليوم ${count(all)}. ${fixed ? 'ابدأ بأي مادة تريدها.' : 'ابدأ بالأولى.'}`}</p>
           {all > 0 && <div className="dy-seg" aria-hidden="true">{Array.from({ length: all }, (_, i) => <i key={i} className={i < done.length ? 'on' : i === done.length ? 'at' : ''} />)}</div>}</div>
         {fixed && [...new Set(fixed.map((f) => f.sec))].map((sec) => { const own = fixed.filter((f) => f.sec === sec), n = own.filter((f) => f.st !== 'none').length, ok = own.filter((f) => f.st === 'done').length; return <section key={sec} className="dy-sec"><h2>{sec}{n > 0 && <small>{ok === n ? 'أنجزتها ✓' : ok ? `أنجزت ${N(ok)} من ${N(n)}` : count(n)}</small>}</h2><ol className="dy-day">{own.map((f) => { const i = fixed.filter((x) => x.st !== 'none').indexOf(f); return f.todo && f.todo === now ? <li key={f.id} className="n"><i>{N(i + 1)}</i><Next key={now.id} t={now} /></li>
-          : f.st === 'todo' && f.todo ? <li key={f.id}><i>{N(i + 1)}</i><button type="button" className="dy-l" onClick={() => { SND.tap(); setWon(false); setPick(f.todo!.id); setTimeout(() => document.querySelector('.dy-day .n')?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 60) }}><b dir="auto">{f.title}</b><small>{f.todo.subj}</small><em className="dy-go">ابدأ بهذه</em></button></li>
+          : f.st === 'todo' && f.todo ? <li key={f.id}><i>{N(i + 1)}</i><button type="button" className="dy-l" onClick={() => { SND.tap(); setWon(false); setPick(f.todo!.id); setTimeout(() => document.querySelector('.dy-day .n')?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 60) }}><b dir="auto">{f.title}</b><small>{f.todo.subj}</small><em className="dy-go">{f.todo.timed && started(f.todo.timed) ? 'بدأت به، أكمله' : 'ابدأ بهذه'}</em></button></li>
           : <li key={f.id} className={f.st === 'done' ? 'd' : 'z'}><i aria-label={f.st === 'done' ? 'أنجزتها' : 'لا شيء اليوم'}>{f.st === 'done' ? '✓' : '–'}</i><div className="dy-l"><b dir="auto">{f.title}{f.say && <small>{f.say}</small>}</b>{f.undo && <Undo go={f.undo} />}</div></li> })}</ol></section> })}
         {!fixed && <ol className="dy-day">
           {done.map((d) => <li key={d.id} className="d"><i aria-label="أنجزتها">✓</i><div className="dy-l"><b dir="auto">{d.title}</b>{d.undo && <Undo go={d.undo} />}</div></li>)}
@@ -65,10 +66,10 @@ function Next({ t }: { t: Todo }) {
   const run = async () => { SND.tap(); setErr(''); if (!paper) { t.run(); return } setBusy(true); try { await t.run(); SND.win() } catch (e) { setErr((e as Error).message) } finally { setBusy(false) } }
   return (
     <section className="dy-next"><small>{t.subj}{paper ? '، على الدفتر' : ''}</small><b dir="auto">{t.title}</b>
-      <p>{t.kind === 'paper' ? 'حلّه على دفترك أولًا، ثم ارجع واضغط «أنجزته».' : t.tip ?? GUIDE[t.kind].do}{t.note ? ` ${t.note}.` : ''}</p>
+      {t.timed ? t.note && <p>{t.note}.</p> : <p>{t.kind === 'paper' ? 'حلّه على دفترك أولًا، ثم ارجع واضغط «أنجزته».' : t.tip ?? GUIDE[t.kind].do}{t.note ? ` ${t.note}.` : ''}</p>}
       {t.more}
       {err && <p className="dy-err">{err}</p>}
-      {!sure ? <button type="button" className="gd-hit" onClick={() => (paper ? (SND.tap(), setSure(true)) : run())}>{paper ? 'أنجزته' : t.label ?? 'ابدأ'}</button>
+      {t.timed ? <BookSteps item={t.timed} big="gd-hit" low="gd-low" onDone={async () => t.run()} /> : !sure ? <button type="button" className="gd-hit" onClick={() => (paper ? (SND.tap(), setSure(true)) : run())}>{paper ? 'أنجزته' : t.label ?? 'ابدأ'}</button>
         : <div className="dy-sure"><span>هل حللته كاملًا؟</span><div className="dy-row"><button type="button" className="gd-go" disabled={busy} onClick={run}>نعم، حللته</button><button type="button" className="gd-low" onClick={() => setSure(false)}>ليس بعد</button></div></div>}
     </section>
   )
