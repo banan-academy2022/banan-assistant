@@ -34,14 +34,14 @@ function plan(l: VLesson | null, due: string[]): Card[] {
 const Ear = ({ on, big }: { on: () => void; big?: boolean }) => <button type="button" className={'rp-ear' + (big ? ' big' : '')} aria-label="اسمع" onClick={on}><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor" /><path d="M16.500 8.500a5 5 0 0 1 0 7M19 6a8.500 8.500 0 0 1 0 12" /></svg></button>
 const Slow = ({ on }: { on: () => void }) => <button type="button" className="vc-slow" onClick={on}>اسمعها على مهل</button>
 const topicsOf = (ws: string[]) => ws.map((w) => WORDS.get(w)!.t)
-function useKit(topics: string[]) {
+function useKit(topics: string[], voice?: string) {
   const P = useMemo(() => player(), []), key = [...new Set(topics)].join(), [K, setK] = useState<Kit | null>(null), [err, setErr] = useState('')
-  useEffect(() => { let on = true; kit(key.split(',').filter(Boolean), P).then((k) => { if (on) setK(k) }).catch(() => { if (on) setErr('تعذّر تنزيل الصور والأصوات. تأكد من الإنترنت وحاول مرة أخرى.') }); return () => { on = false; P.stop() } }, [key, P])
+  useEffect(() => { let on = true; kit(key.split(',').filter(Boolean), P).then((k) => { if (on) setK(k) }).catch(() => { if (on) setErr('تعذّر تنزيل الصور والأصوات. تأكد من الإنترنت وحاول مرة أخرى.') }); return () => { on = false; P.stop() } }, [key, P, voice])
   return { K, err, P }
 }
 
-export function VocabPlay({ l, due, api, onExit, onAlbum }: { l: VLesson | null; due: string[]; api: VApi; onExit: () => void; onAlbum?: () => void }) {
-  const D = useMemo(() => due.filter((w) => WORDS.has(w)), [due]), { K, err } = useKit([...topicsOf(D), ...(l ? topicsOf(l.w) : [])])
+export function VocabPlay({ l, due, api, onExit, onAlbum, voice }: { l: VLesson | null; due: string[]; api: VApi; onExit: () => void; onAlbum?: () => void; /** يتغيّر أثناء التجربة، فتُحمَّل أصواته دون أن يعود الدرس إلى أوله */ voice?: string }) {
+  const D = useMemo(() => due.filter((w) => WORDS.has(w)), [due]), { K, err } = useKit([...topicsOf(D), ...(l ? topicsOf(l.w) : [])], voice)
   const [Q, setQ] = useState<Card[]>(() => plan(l, D)), [i, setI] = useState(-1), M = useRef(new Map<string, [number, number]>()), [fin, setFin] = useState<'' | 'wait' | 'ok' | 'err'>(''), [total, setTotal] = useState(0), size = useMemo(() => Q.filter((c) => !c.again).length, [Q])
   const send = async () => { setFin('wait'); try { const r = await api.done(l?.id ?? 'review', [...M.current].map(([w, [n, bad]]) => ({ w, ok: bad === 0 || (n >= 3 && bad === 1) }))); setTotal(r.words ?? 0); setFin('ok'); api.win?.() } catch { setFin('err') } }
   const next = () => { toTop(); if (i + 1 < Q.length) setI(i + 1); else send() }

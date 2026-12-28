@@ -28,7 +28,7 @@ interface Home { mgr: boolean; units: Unit[]; extra: string[]; sum: Record<strin
 interface Goal { id: string; s: number; t: string; skill: string; x: string; star: boolean }
 interface Job { id: string; s: number; k: 'book' | 'rec' | 'story'; t: string; steps: string[]; text: string | null; sol: string[]; en: boolean; ask: string[] | null }
 interface PoolQ { key: string; form: number; q: PItem }
-interface Pool { id: string; goal: string; skill: string; body: string; ex: string[]; en: boolean; passage: { title: string; text: string } | null; ideas: { n: string; how: HowTo | null; all: boolean; qs: PoolQ[] }[] }
+interface Pool { id: string; goal: string; skill: string; body: string; ex: string[]; en: boolean; passage: { title: string; text: string } | null; ideas: { n: string; /** يبدأ بالشكل g لأنه أسهل */ g1?: boolean; how: HowTo | null; all: boolean; qs: PoolQ[] }[] }
 interface Try { ok: boolean; why: string; more: string; solution: unknown; right: string | null }
 
 const GN: Record<number, string> = { 3: 'الصف الثالث', 4: 'الصف الرابع', 5: 'الصف الخامس', 6: 'الصف السادس', 7: 'الصف السابع' }
@@ -131,7 +131,7 @@ const PART: Record<Part, { t: string; say: (n: number) => string }> = {
 /** ما يصل إلى الطالب فعلًا، بترتيب plan في skills/index.ts. وما بقي: للمتميّز أو بديل */
 function split(p: Pool, star: boolean): Record<Part, { idea: number; x: PoolQ }[]> {
   const n = p.ideas.length, used = new Set<PoolQ>(), kid: { idea: number; x: PoolQ }[] = []
-  const slots = star ? p.ideas.flatMap((_, i) => [[i, 1], [i, 0]]) : [...Array.from({ length: Math.max(4, n * 2) }, (_, i) => [n === 1 ? 0 : i >> 1, i % 2]), ...(n === 2 ? [[1, 1]] : [])]
+  const slots = star ? p.ideas.flatMap((_, i) => [[i, 1], [i, 0]]) : [...Array.from({ length: Math.max(4, n * 2) }, (_, i) => [n === 1 ? 0 : i >> 1, i % 2]), ...(n === 2 ? [[1, 1]] : [])].map(([i, f]) => [i, p.ideas[i].g1 ? 1 - f : f])
   for (const [idea, f] of slots) { const l = p.ideas[idea].qs.filter((x) => x.form < 2 && !used.has(x)), x = l.find((y) => y.form === f) ?? l[0]; if (x) { used.add(x); kid.push({ idea, x }) } }
   const rest = p.ideas.flatMap((d, idea) => d.qs.filter((x) => !used.has(x)).map((x) => ({ idea, x }))), top = (x: PoolQ) => x.form === 2 || x.form === 4
   return { kid, top: rest.filter((y) => top(y.x)), alt: rest.filter((y) => !top(y.x)) }
