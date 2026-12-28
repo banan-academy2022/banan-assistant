@@ -32,6 +32,7 @@ function plan(l: VLesson | null, due: string[]): Card[] {
   return [...out, ...sp.map((w): Card => ({ k: 'spell', w })), ...g.map((w): Card => ({ k: 'gap', w, o: opts(w, l.w) })), ...s.map((w): Card => ({ k: 'sent', w }))]
 }
 const Ear = ({ on, big }: { on: () => void; big?: boolean }) => <button type="button" className={'rp-ear' + (big ? ' big' : '')} aria-label="اسمع" onClick={on}><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor" /><path d="M16.500 8.500a5 5 0 0 1 0 7M19 6a8.500 8.500 0 0 1 0 12" /></svg></button>
+const Slow = ({ on }: { on: () => void }) => <button type="button" className="vc-slow" onClick={on}>اسمعها على مهل</button>
 const topicsOf = (ws: string[]) => ws.map((w) => WORDS.get(w)!.t)
 function useKit(topics: string[]) {
   const P = useMemo(() => player(), []), key = [...new Set(topics)].join(), [K, setK] = useState<Kit | null>(null), [err, setErr] = useState('')
@@ -68,6 +69,7 @@ function New({ c, K, next }: CP) {
   return <div className="rp-c"><p className="rp-do">{two ? 'اسمع الجملة، ثم قُلها بصوتك' : 'انظر واسمع، ثم قُل الكلمة بصوتك'}</p>
     <button type="button" className="vc-card" onClick={() => (two ? K.line(c.w) : K.say(c.w))} aria-label={`اسمع ${c.w}`}><img src={K.pic(c.w)} alt="" /><b dir="ltr">{c.w}</b><small>{x.ar}</small></button>
     {two ? <div className="vc-line"><Ear on={() => K.line(c.w)} /><p dir="ltr"><Bold s={x.s} w={c.w} /></p><small>{x.sar}</small></div> : <Ear big on={() => K.say(c.w)} />}
+    <Slow on={() => (two ? K.line(c.w, true) : K.say(c.w, true))} />
     <button type="button" className="rp-go" onClick={() => { if (two) next(); else { setTwo(true); K.line(c.w) } }}>{two ? 'التالي' : 'قُلتها، أرني جملة'}</button></div>
 }
 const Bold = ({ s, w }: { s: string; w: string }) => { const m = s.match(gapRe(w)); if (!m) return <>{s}</>; const a = m.index! + m[1].length; return <>{s.slice(0, a)}<b>{s.slice(a, a + w.length)}</b>{s.slice(a + w.length)}</> }
@@ -76,7 +78,7 @@ function Pick({ c, K, next, mark }: CP) {
   const [a, setA] = useState(''), x = WORDS.get(c.w)!, hear = c.k === 'hear', gap = c.k === 'gap', play = () => (gap ? K.line(c.w) : K.say(c.w)); useSay(() => { if (hear) play() })
   const go = (w: string) => { if (a) return; setA(w); mark(c.w, w === c.w, c); setTimeout(play, w === c.w ? 150 : 350) }
   return <div className="rp-c"><p className="rp-do">{hear ? 'اسمع الكلمة، ثم اختر صورتها' : gap ? 'انظر إلى الصورة، وأكمل الجملة' : 'ما هذه؟ اختر الكلمة'}</p>
-    {hear ? <Ear big on={() => K.say(c.w)} /> : <img className="vc-pic" src={K.pic(c.w)} alt="" />}
+    {hear ? <><Ear big on={() => K.say(c.w)} /><Slow on={() => K.say(c.w, true)} /></> : <img className="vc-pic" src={K.pic(c.w)} alt="" />}
     {gap && <p className="vc-gap" dir="ltr">{a ? <Bold s={x.s} w={c.w} /> : x.s.replace(gapRe(c.w), '$1_____')}</p>}
     <div className={'vc-opts' + (hear ? ' pics' : '')} dir="ltr">{c.o!.map((w) => <button key={w} type="button" disabled={!!a} className={!a ? '' : w === c.w ? 'ok' : w === a ? 'no' : 'dim'} onClick={() => go(w)} aria-label={hear ? `الصورة ${num(c.o!.indexOf(w) + 1)}` : undefined}>{hear ? <img src={K.pic(w)} alt="" /> : w}{hear && a && (w === c.w || w === a) && <small>{w}</small>}</button>)}</div>
     {a && <><div className={'rp-say ' + (a === c.w ? 'ok' : 'no')} role="status">{a === c.w ? 'صحيح، ' : 'انظر واسمع: '}<bdi>{c.w}</bdi> {x.ar}</div><button type="button" className="rp-go" onClick={next}>التالي</button></>}</div>
@@ -106,7 +108,7 @@ function Spell({ c, K, next, mark }: CP) {
 function Sentence({ c, K, next, mark }: CP) {
   const x = WORDS.get(c.w)!, W = useMemo(() => x.s.split(' '), [x]), T = useMemo(() => mix(W), [W]), [put, setPut] = useState<number[]>([]), [st, setSt] = useState<'' | 'ok' | 'no'>(''), first = useRef(true); useSay(() => K.line(c.w))
   const tap = (k: number) => { const l = [...put, k]; setPut(l); if (l.length === W.length) { const ok = l.map((q) => T[q]).join(' ') === x.s; setSt(ok ? 'ok' : 'no'); if (first.current) { first.current = false; mark(c.w, ok, c) } K.line(c.w) } }
-  return <div className="rp-c"><p className="rp-do">اسمع الجملة، ثم رتّب كلماتها</p><div className="vc-two"><img className="vc-pic s" src={K.pic(c.w)} alt="" /><Ear on={() => K.line(c.w, 0.85)} /></div><p>{x.sar}</p>
+  return <div className="rp-c"><p className="rp-do">اسمع الجملة، ثم رتّب كلماتها</p><div className="vc-two"><img className="vc-pic s" src={K.pic(c.w)} alt="" /><Ear on={() => K.line(c.w, true)} /></div><p>{x.sar}</p>
     <div className={'rp-slot s ' + st} dir="ltr" aria-live="polite">{put.map((k) => T[k]).join(' ') || '…'}</div><div className="rp-tiles s" dir="ltr">{T.map((t, k) => <button key={k} type="button" disabled={put.includes(k) || !!st} onClick={() => tap(k)}>{t}</button>)}</div>
     {st === 'no' && <div className="rp-say no" role="status"><bdi>{x.s}</bdi></div>}
     {st === 'ok' ? <button type="button" className="rp-go" onClick={next}>التالي</button> : st === 'no' ? <button type="button" className="rp-go" onClick={() => { setPut([]); setSt('') }}>رتّبها مرة أخرى</button> : <button type="button" className="rp-low" disabled={!put.length} onClick={() => setPut(put.slice(0, -1))}>أرجع آخر كلمة</button>}</div>

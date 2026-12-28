@@ -2,10 +2,10 @@
 import { useEffect, useState } from 'react'
 import { VocabAlbum, VocabPlace, VocabPlay } from '../features/paths/VocabPlay'
 import type { VLesson } from '../features/paths/VocabPlay'
-import { lessonName } from '../features/paths/vocabKit'
+import { lessonName, setPace } from '../features/paths/vocabKit'
 import { SND, sb } from './core'
 
-export interface VState { on: boolean; place: boolean; next: string | null; today: number; more: boolean; words: string[]; kept: number; total: number }
+export interface VState { on: boolean; speed?: number; place: boolean; next: string | null; today: number; more: boolean; words: string[]; kept: number; total: number }
 async function call<T>(body: Record<string, unknown>): Promise<T> {
   if (!sb) throw new Error('الموقع غير متصل.')
   const { data, error } = await sb.functions.invoke('words', { body })
@@ -17,6 +17,7 @@ export const vocList = () => call<VState>({ action: 'list' }).then((x) => (x.on 
 export const vocNext = (v: VState) => (v.place ? 'من أين نبدأ؟' : v.next ? lessonName(v.next) : '')
 export function Vocab({ v, album, onExit }: { v: VState; album?: boolean; onExit: () => void }) {
   const [d, setD] = useState<{ lesson: VLesson | null; due: string[] } | null>(null), [err, setErr] = useState(''), [book, setBook] = useState<string[] | null>(album ? v.words : null)
+  useEffect(() => { setPace(v.speed) }, [v.speed])
   useEffect(() => { if (!v.place && !album) call<NonNullable<typeof d>>({ action: 'get' }).then(setD).catch((e) => setErr(e.message)) }, [v.place, album])
   if (book) return <VocabAlbum words={book} onExit={onExit} />
   if (v.place) return <VocabPlace onExit={onExit} onDone={async (level) => { await call({ action: 'placed', level }); SND.win() }} />
