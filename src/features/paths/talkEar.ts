@@ -9,8 +9,9 @@ export function loadEar(progress: (p: number) => void): Promise<boolean> {
   return (loading ??= new Promise<boolean>((res) => {
     const no = () => { W?.terminate(); W = null; loading = null; for (const f of wait.values()) f(null); wait.clear(); res(false) }
     try {
-      const url = new URL('speech/worker.mjs', location.href).href
-      W = new Worker(url, { type: 'module' }); W.onerror = no
+      // النظام الرئيسي يحمّل المحرّك من موقع الطلاب، والمتصفح لا يقبل عاملًا من موقع آخر إلا عبر استيراد
+      const here = /^(students\.|localhost)/.test(location.hostname), url = here ? new URL('speech/worker.mjs', location.href).href : 'https://students.banan-academy.com/speech/worker.mjs'
+      W = new Worker(here ? url : URL.createObjectURL(new Blob([`import ${JSON.stringify(url)}`], { type: 'text/javascript' })), { type: 'module' }); W.onerror = no
       W.onmessage = ({ data: d }: { data: Msg }) => {
         if (d.t === 'load') onP(d.p ?? 0)
         else if (d.t === 'ready') res(true)
@@ -61,3 +62,12 @@ export function take(level: (x: number) => void, o: { quiet?: number; max?: numb
   })()
   return { done, stop: () => stop(), drop: () => drop() }
 }
+
+function tone(f: number, d: number, delay = 0) {
+  try {
+    AC ??= new AudioContext(); const t = AC.currentTime + delay, o = AC.createOscillator(), g = AC.createGain()
+    o.type = 'sine'; o.frequency.value = f; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.22, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + d)
+    o.connect(g).connect(AC.destination); o.start(t); o.stop(t + d + 0.05)
+  } catch { /* */ }
+}
+export const SND = { tap: () => tone(880, 0.06), win: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.3, i * 0.12)) }

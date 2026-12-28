@@ -8,6 +8,8 @@ import type { AcademicData } from '../../pages/admin/shared'
 import { useToast } from '../../pages/admin/shared'
 import { isDemo } from './Pilot'
 import { speak } from './speech'
+import { TalkPlay } from './TalkPlay'
+import type { TalkStep } from './TalkPlay'
 
 interface Q { q: string; h: string; m?: string; f?: { q: string; h: string }[] }
 interface Step { id: number; week: number; title: string; goal: string; ok: boolean; content: { story?: { t: string; l: [string, string][]; q: { q: string; o: string[] }[] }; swap?: { p: string; ar: string; e: string; c: [string, string][] }[]; hear: [string, string][]; quick: Q[]; chat: Q[] } }
@@ -26,7 +28,7 @@ export function TalkPlan({ d, manager }: { d: AcademicData; manager: boolean }) 
   const classes = useMemo(() => talkClasses(d, manager, user?.id), [d, manager, user?.id])
   const [cid, setCid] = useState(0), cls = classes.some((c) => c.id === cid) ? cid : classes[0]?.id ?? 0
   const studs = useMemo(() => d.students.filter((s) => s.classId === cls && s.status === 'active'), [d, cls])
-  const [x, setX] = useState<{ on: boolean; steps: Step[]; work: Work[] } | null>(null), [look, setLook] = useState(''), [busy, setBusy] = useState(false), [ask, setAsk] = useState(false)
+  const [x, setX] = useState<{ on: boolean; steps: Step[]; work: Work[] } | null>(null), [look, setLook] = useState(''), [busy, setBusy] = useState(false), [ask, setAsk] = useState(false), [play, setPlay] = useState(0)
   const load = useCallback(async () => {
     if (!cls) return
     const [c, s, w] = await Promise.all([sb().from('talk_class').select('active').eq('class_id', cls).maybeSingle(), sb().from('talk_steps').select('id, week, title, goal, ok, content').order('id'), sb().from('talk_work').select('student_id, step, parts, log, done_at').in('student_id', studs.map((y) => y.id))])
@@ -34,8 +36,11 @@ export function TalkPlan({ d, manager }: { d: AcademicData; manager: boolean }) 
     setX({ on: !!c.data?.active, steps: (s.data ?? []) as Step[], work: (w.data ?? []) as Work[] })
   }, [cls, studs]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { setX(null); load() }, [load])
+  // تجربة الإدارة والمعلمة: اليوم نفسه كما يراه الطالب، ولو لم يُعتمد بعد، بلا حفظ
+  const steps = x?.steps, one = useCallback(async (id: number) => { const s = steps?.find((y) => y.id === id); if (!s) throw new Error('هذا اليوم غير موجود.'); return { id: s.id, title: s.title, goal: s.goal, content: s.content, parts: [], done: false, need: false, trial: true, days: steps!.map((y) => [y.id, y.title]) } as TalkStep }, [steps])
   if (!classes.length) return <EmptyState title="لا يوجد صف لك هنا" />
   if (!x) return <LoadingState rows={4} />
+  if (play) return <div className="ps"><div className="rpl-full rpl-try"><p className="rpl-tag">تجربة: ترى المحادثة كما يراها الطالب، ولا يُحفظ شيء</p><TalkPlay step={play} load={one} back="رجوع" onExit={() => setPlay(0)} /></div></div>
   const act = async (fn: string, args: object, ok: string) => { setBusy(true); try { const { error } = await sb().rpc(fn, args); if (error) throw new Error(error.message); toast.ok(ok); await load() } catch (e) { toast.fail(e) } finally { setBusy(false) } }
   const name = classes.find((c) => c.id === cls)!.name, raw = x.steps.filter((s) => !s.ok).length
   const qs = (l: Q[]) => <ol className="wrs-q">{l.map((y) => <li key={y.q}><Say t={y.q} /><br />مثال: <Say t={y.m ?? ''} />{y.f && <><br /><small className="muted">وقد يسأله بعدها حسب جوابه: <span dir="ltr">{y.f.map((z) => z.q).join('  ')}</span></small></>}</li>)}</ol>
@@ -49,7 +54,7 @@ export function TalkPlan({ d, manager }: { d: AcademicData; manager: boolean }) 
       <ol className="sq" style={{ marginTop: 14 }}>{x.steps.map((s) => { const w = x.work.filter((y) => y.step === s.id), done = w.filter((y) => y.done_at), fin = studs.length > 0 && done.length === studs.length; return (
         <li key={s.id} className={fin ? 'done' : s.ok ? 'now' : 'next'}><span className="sq-n" aria-hidden="true">{fin ? '✓' : num(s.id)}</span><div className="sq-b">
           <b>اليوم {num(s.id)}: {s.title}</b><small className="muted">{s.goal}{s.ok ? ` أنجزها ${num(done.length)} من ${num(studs.length)}.` : ' بانتظار اعتماد الإدارة.'}</small>
-          <div className="ps-row"><button type="button" className="btn btn-ghost btn-sm" aria-expanded={look === `c${s.id}`} onClick={() => setLook(look === `c${s.id}` ? '' : `c${s.id}`)}>{look === `c${s.id}` ? 'أخفِ المحتوى' : 'اعرض المحتوى'}</button>
+          <div className="ps-row"><button type="button" className="btn btn-primary btn-sm" onClick={() => setPlay(s.id)}>جرّبه</button><button type="button" className="btn btn-ghost btn-sm" aria-expanded={look === `c${s.id}`} onClick={() => setLook(look === `c${s.id}` ? '' : `c${s.id}`)}>{look === `c${s.id}` ? 'أخفِ المحتوى' : 'اعرض المحتوى'}</button>
             {w.length > 0 && <button type="button" className="btn btn-ghost btn-sm" aria-expanded={look === `w${s.id}`} onClick={() => setLook(look === `w${s.id}` ? '' : `w${s.id}`)}>{look === `w${s.id}` ? 'أخفِ الإجابات' : 'ماذا قال الطلاب؟'}</button>}
             {manager && !s.ok && <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={() => act('talk_approve', { p_step: s.id, p_on: true }, 'اعتُمد اليوم')}>اعتمده</button>}</div>
           {look === `c${s.id}` && <div className="wrs-c">{s.content.story && <><h4>القصة: <span dir="ltr">{s.content.story.t}</span></h4><ul className="wrs-q">{s.content.story.l.map(([t, h]) => <li key={t}><Say t={t} /><br /><small className="muted" dir="auto">{h}</small></li>)}</ul><ol className="wrs-q">{s.content.story.q.map((y) => <li key={y.q}><Say t={y.q} /><br /><small className="muted">الجواب: <span dir="ltr">{y.o[0]}</span></small></li>)}</ol></>}{s.content.hear.length > 0 && <><h4>اسمع وأعد</h4><ul className="wrs-q">{s.content.hear.map(([a, t], i) => <li key={i}>{a}: <Say t={t} /></li>)}</ul></>}{s.content.swap && <><h4>جمل جاهزة يبدّل فيها</h4><ul className="wrs-q">{s.content.swap.map((y) => <li key={y.p}><b dir="ltr">{y.p}</b><br /><small className="muted">{y.ar}</small>{[y.e, ...y.c.map((z) => z[1])].map((z) => <div key={z}><Say t={z} /></div>)}<small className="muted">ثم يقولها بكلماته هو.</small></li>)}</ul></>}<h4>ردّ بسرعة</h4>{qs(s.content.quick)}<h4>محادثة</h4>{qs(s.content.chat)}</div>}

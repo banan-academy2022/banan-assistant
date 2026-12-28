@@ -1,10 +1,10 @@
 /** 🔊 أصوات المحادثة: ملف جاهز لكل يوم في public/talk، وما ليس فيه ينطقه الجهاز. */
-import { hush as mute, speak } from '../features/paths/speech'
-import { pcm, slice } from '../features/paths/readText'
+import { hush as mute, speak } from './speech'
+import { pcm, slice, vocBase } from './readText'
 
 /** يُرفع مع كل تغيير في ملفات public/talk */
 const VER = 1
-const url = (f: string) => new URL(`talk/${f}?v=${VER}`, location.href).href
+const url = (f: string) => `${vocBase().replace(/voc\/$/, 'talk/')}${f}?v=${VER}`
 let idx: Promise<Record<string, [string, number, number]>> | null = null
 const index = () => (idx ??= fetch(url('a.json')).then((r) => { if (!r.ok) throw new Error('a'); return r.json() }).catch((e) => { idx = null; throw e }))
 export const keyOf = (t: string) => { let h = 5381; for (const c of t) h = (Math.imul(h, 33) + c.codePointAt(0)!) >>> 0; return h.toString(16) }

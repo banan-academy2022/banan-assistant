@@ -1,6 +1,7 @@
 /** 🎧 قصة اليوم: يسمعها مع النص والمعنى ← يسمعها بلا كتابة ← يجيب عن ثلاثة أسئلة. */
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { SND } from './core'
+import { toTop } from './readText'
+import { SND } from './talkEar'
 import { hush, say } from './talkVoice'
 
 export interface Story { t: string; /** الجملة، ومعناها: بالعربية أولًا، ثم بإنجليزية أسهل في الأسبوع الثالث */ l: [string, string][]; /** الصحيح هو الأول */ q: { q: string; o: string[] }[] }
@@ -10,7 +11,7 @@ export function TalkStory({ s, slow, onDone }: { s: Story; slow: boolean; onDone
   const [ph, setPh] = useState<'read' | 'ear' | 'ask'>('read'), [at, setAt] = useState(-1), [heard, setHeard] = useState(false), [open, setOpen] = useState(-1), [n, setN] = useState(0), [bad, setBad] = useState<string[]>([]), [ok, setOk] = useState(false)
   const run = useRef(0), log = useRef<StoryLog[]>([]), rate = slow ? 0.85 : 1, easy = !/[\u0600-\u06ff]/.test(s.l[0][1])
   useEffect(() => () => { run.current++; hush() }, [])
-  useEffect(() => { window.scrollTo(0, 0) }, [ph, n])
+  useEffect(() => { toTop() }, [ph, n])
   useEffect(() => { if (at >= 0) document.querySelector('.tk-story .on')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }) }, [at])
   const stop = () => { run.current++; hush(); setAt(-1) }
   const all = async () => { const k = ++run.current; setOpen(-1); for (let i = 0; i < s.l.length; i++) { setAt(i); await say(s.l[i][0], rate); if (k !== run.current) return; await new Promise((r) => setTimeout(r, 450)); if (k !== run.current) return } setAt(-1); setHeard(true) }
