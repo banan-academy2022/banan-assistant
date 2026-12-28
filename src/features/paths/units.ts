@@ -6,7 +6,7 @@ export const UNITS: GoalUnit[] = [
   { id: 2, subj: A, th: 'ar', from: 7, to: 10, grade: 7, parts: ['7', '8', '9', '10'] },
   { id: 3, subj: E, th: 'en', from: 11, to: 14, grade: 7, parts: ['11', '12', '13'] },
   { id: 4, subj: 'العلوم', th: 'sci', from: 15, to: 18, grade: 7, parts: ['15', '16', '17', '18'] },
-  { id: 5, subj: M, th: 'math', from: 19, to: 22, grade: 6, also: [5], parts: ['19', '21'] },
+  { id: 5, subj: M, th: 'math', from: 19, to: 22, grade: 6, also: [5], parts: ['19', '20', '21'] },
   { id: 6, subj: A, th: 'ar', from: 23, to: 26, grade: 6, parts: ['23', '24', '26'] },
   { id: 7, subj: E, th: 'en', from: 27, to: 30, grade: 6, parts: ['27', '29'] },
   { id: 8, subj: M, th: 'math', from: 31, to: 33, grade: 3, parts: ['31'] },
@@ -21,7 +21,7 @@ export const UNITS: GoalUnit[] = [
 ]
 /** وحدة الدرس من رقمه */
 export const unitAt = (lesson: number) => UNITS.find((u) => lesson >= u.from && lesson <= u.to) ?? UNITS[0]
-const FN: [number, string][] = [[1, ''], [2, '-y'], [3, '-t'], [4, '-b'], [5, '-z'], [6, '-k'], [7, '-c'], [8, '-u'], [9, '-d'], [10, '-a7'], [11, '-e'], [12, '-e7'], [14, '-f'], [15, '-g'], [16, '-h'], [17, '-i'], [18, '-j'], [20, '-l'], [22, '-w'], [23, '-m'], [24, '-x'], [25, '-m'], [26, '-m6'], [28, '-n'], [30, '-n6'], [33, '-o'], [37, '-p'], [40, '-q'], [41, '-r'], [43, '-v'], [44, '-r'], [48, '-s'], [50, '-a4'], [52, '-b4'], [57, '-m4'], [60, '-e4'], [61, '-s4'], [63, '-t4']]
+const FN: [number, string][] = [[1, ''], [2, '-y'], [3, '-t'], [4, '-b'], [5, '-z'], [6, '-k'], [7, '-c'], [8, '-u'], [9, '-d'], [10, '-a7'], [11, '-e'], [12, '-e7'], [14, '-f'], [15, '-g'], [16, '-h'], [17, '-i'], [18, '-j'], [19, '-l'], [20, '-l2'], [22, '-w'], [23, '-m'], [24, '-x'], [25, '-m'], [26, '-m6'], [28, '-n'], [30, '-n6'], [33, '-o'], [37, '-p'], [40, '-q'], [41, '-r'], [43, '-v'], [44, '-r'], [48, '-s'], [50, '-a4'], [52, '-b4'], [57, '-m4'], [60, '-e4'], [61, '-s4'], [63, '-t4']]
 /** هل يدرس الصف هذه الوحدة؟ grade: الصف المسجّل لها */
 export const unitIn = (id: number, grade: number, own: number) => own === grade || !!UNITS.find((u) => u.id === id)?.also?.includes(grade)
 /** رقم الهدف يبدأ برقم الدرس، وعليه تُختار الدالة */

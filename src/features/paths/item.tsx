@@ -112,7 +112,7 @@ export function ItemView({ q, v, set, verdict, en }: { q: PItem; v: unknown; set
   if (MATH.includes(q.kind)) return <MathFig m={q.m!} kind={q.kind} v={v} set={set} off={off} sol={sol} />
   const tray = (left: string[]) => (
     <div className="pt-tray" data-drop="">
-      {left.length ? left.map((t) => <button key={t} {...c.chip(t)} className="pt-ch">{t}</button>) : <small>{en ? 'You can still move any card' : 'يمكنك تغيير مكان أي بطاقة قبل التأكيد'}</small>}
+      {left.length ? left.map((t) => <button key={t} {...c.chip(t)} className="pt-ch"><Tx t={t} /></button>) : <small>{en ? 'You can still move any card' : 'يمكنك تغيير مكان أي بطاقة قبل التأكيد'}</small>}
     </div>
   )
   if (q.kind === 'choice' || q.kind === 'tf') {
@@ -124,8 +124,8 @@ export function ItemView({ q, v, set, verdict, en }: { q: PItem; v: unknown; set
   if (q.kind === 'order') {
     const cur = (off ? sol : v ?? []) as string[]
     const left = q.items!.map((t, i) => ({ t, i })).filter(({ t, i }) => { const used = cur.filter((x) => x === t).length; const before = q.items!.slice(0, i).filter((x) => x === t).length; return before >= used })
-    return <div className="pt-order"><div className={'pt-line' + (off ? ' ok' : '')}>{cur.length ? cur.map((t, i) => <button key={i} type="button" disabled={off} onClick={() => set(cur.filter((_, k) => k !== i))}>{t}</button>) : <small>{en ? 'Tap the words in order' : 'اضغط بالترتيب الصحيح'}</small>}</div>
-      {!off && <div className="pt-tray">{left.map(({ t, i }) => <button key={i} type="button" className="pt-ch" onClick={() => set([...cur, t])}>{t}</button>)}</div>}</div>
+    return <div className="pt-order"><div className={'pt-line' + (off ? ' ok' : '')}>{cur.length ? cur.map((t, i) => <button key={i} type="button" disabled={off} onClick={() => set(cur.filter((_, k) => k !== i))}><Tx t={t} /></button>) : <small>{en ? 'Tap the words in order' : 'اضغط بالترتيب الصحيح'}</small>}</div>
+      {!off && <div className="pt-tray">{left.map(({ t, i }) => <button key={i} type="button" className="pt-ch" onClick={() => set([...cur, t])}><Tx t={t} /></button>)}</div>}</div>
   }
   if (q.kind === 'color') {
     const cur = (v ?? []) as Region[], right = (sol ?? []) as Region[]
@@ -141,7 +141,7 @@ export function ItemView({ q, v, set, verdict, en }: { q: PItem; v: unknown; set
   )
   return ( // sort
     <div ref={box} className="pt-sort"><div className="pt-bins" style={{ ['--n' as string]: q.bins!.length }}>{q.bins!.map((b, i) => (
-      <div key={b} className="pt-bin" {...(off ? {} : c.drop(String(i)))}><b>{b}</b><div>{q.items!.filter((t) => String(val[t]) === String(i)).map((t) => <button key={t} {...c.chip(t)} className={'pt-ch' + (bad.includes(t) ? ' bad' : '')}>{t}</button>)}</div></div>
+      <div key={b} className="pt-bin" {...(off ? {} : c.drop(String(i)))}><b><Tx t={b} /></b><div>{q.items!.filter((t) => String(val[t]) === String(i)).map((t) => <button key={t} {...c.chip(t)} className={'pt-ch' + (bad.includes(t) ? ' bad' : '')}><Tx t={t} /></button>)}</div></div>
     ))}</div>{!off && tray(q.items!.filter((t) => val[t] === undefined))}</div>
   )
 }
