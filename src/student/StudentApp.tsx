@@ -9,7 +9,7 @@ import logoMark from '../assets/logo-mark.webp'
 
 import { Vocab, vocList, vocNext } from './Vocab'
 import type { VState } from './Vocab'
-import { DEVICE, N, SND, api, emailOf, sb, setDevice, OUT, loginName, lux, plain } from './core'
+import { DEVICE, N, SND, api, emailOf, sb, setDevice, OUT, loginName, lux, plain, VIEW, viewReady } from './core'
 import { Lit } from './Lit'
 import { MentalMath } from './Mental'
 import { Reading, readList, readName } from './Reading'
@@ -50,11 +50,12 @@ export default function StudentApp() {
   const [session, setSession] = useState<Session | null | undefined>(undefined)
   useEffect(() => {
     if (!sb) { setSession(null); return }
-    sb.auth.getSession().then(({ data }) => setSession(data.session)).catch(() => setSession(null))
-    const { data: sub } = sb.auth.onAuthStateChange((_e, s) => setSession(s))
+    viewReady.then(() => sb!.auth.getSession()).then(({ data }) => setSession(data.session)).catch(() => setSession(null))
+    const { data: sub } = sb.auth.onAuthStateChange((e, s) => { if (!(VIEW && e === 'INITIAL_SESSION')) setSession(s) })
     return () => sub.subscription.unsubscribe()
   }, [])
   if (session === undefined) return <div className="sp-center"><span className="sp-spin" /></div>
+  if (!session && VIEW) return <div className="sp-center" style={{ minHeight: '100vh' }}><p>لم يُفتح الحساب الافتراضي. أغلق هذه النافذة، ثم اضغط «ادخل» مرة أخرى.</p></div>
   if (!session) return <Login />
   loadSeen(session.user)
   return <Home key={session.user.id} />
@@ -117,8 +118,8 @@ function Home() {
   const loadPaths = useCallback(() => { pathsCall<PList>({ action: 'list' }).then(async (x) => { setPilot(!!x.pilot); lux(!!x.pilot); if (x.pilot) await Promise.all([skillsList().then(setSkills).catch(() => {}), recallCall('list').then(setRc).catch(() => {}), examCall('list').then((y) => setExams(y.plans)).catch(() => {})]); setPaths(x) }).catch(() => {}).finally(() => setReady(true)) }, [])
   const [rc, setRc] = useState<RecallDay | null>(null), [rcl, setRcl] = useState<{ list: RQ[]; title: string; mix?: boolean; next?: () => void } | null>(null)
   const [exams, setExams] = useState<Exam[]>([]), [exam, setExam] = useState<number | null>(null), loadExams = useCallback(() => { examCall('list').then((x) => setExams(x.plans)).catch(() => {}) }, [])
-  const [hw, setHw] = useState<{ on: boolean; list: Hw[] } | null>(null)
-  const loadHw = useCallback(() => { api<{ on: boolean; list: Hw[] }>({ action: 'homework' }).then(setHw).catch(() => {}) }, [])
+  const [hw, setHw] = useState<{ on: boolean; list: Hw[]; /** في المعاينة: واجبات الدفتر لا تظهر لطلاب هذا الصف */ hidden?: boolean } | null>(null)
+  const loadHw = useCallback(() => { api<{ on: boolean; list: Hw[]; hidden?: boolean }>({ action: 'homework' }).then(setHw).catch(() => {}) }, [])
   const [recs, setRecs] = useState<RecTask[]>([])
   const [recOpen, setRecOpen] = useState<RecTask | null>(null)
   const [notes, setNotes] = useState<TNote[]>([])
@@ -325,7 +326,7 @@ exams={exams.length ? <ExamList plans={exams} onOpen={setExam} /> : undefined}
             {hw?.on && (
               <section>
                 <h2>📒 واجباتي الورقية</h2>
-                <p className="sp-hint">تأكّد أنها مكتوبة في أجندتك 👌</p>
+                <p className="sp-hint">{hw.hidden ? 'للإدارة: واجبات الدفتر في هذا الصف يراها المشرف فقط، ولا تظهر في حساب الطالب الآن.' : 'تأكّد أنها مكتوبة في أجندتك 👌'}</p>
                 {!hw.list.length ? <p className="sp-empty">لا توجد واجبات حاليًا.</p> : hw.list.map((h) => (
                   <div key={h.id} className="sp-hw">
                     <span className="sp-ic">📒</span>

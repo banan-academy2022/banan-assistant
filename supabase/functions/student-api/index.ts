@@ -9,6 +9,8 @@ const CORS = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 }
+// حساب المعاينة: تفتحه الإدارة لترى صفحة الصف كما يراها طلابه. غير مفعّل، فلا يدخل القوائم ولا العلامات
+const PREVIEW = /^طالب افتراضي/
 class UserError extends Error {}
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...CORS, 'Content-Type': 'application/json' } })
 const GRACE = 2 * 60_000 // دقيقتان بعد الإغلاق لتصل التسليمات المتأخرة قليلًا
@@ -27,9 +29,9 @@ Deno.serve(async (req) => {
     const { data: acc } = await db.from('student_accounts').select('student_id, username').eq('user_id', u.user.id).maybeSingle()
     if (!acc) throw new UserError('هذا الحساب ليس حساب طالب.')
     const { data: st } = await db.from('students').select('id, full_name, class_id, status, extra_tracks, classes(name, student_tracks)').eq('id', acc.student_id).single()
-    if (!st || st.status !== 'active') throw new UserError('الحساب غير مفعّل.')
+    if (!st || (st.status !== 'active' && !PREVIEW.test(st.full_name))) throw new UserError('الحساب غير مفعّل.')
     const b = await req.json()
-    const sid = st.id as number
+    const sid = st.id as number, view = PREVIEW.test(st.full_name), NOSAVE = 'هذا حساب افتراضي للمعاينة، فلا يُرسل منه شيء.'
     // المسارات: المفعّلة لصف الطالب + المفتوحة له شخصيًا
     // deno-lint-ignore no-explicit-any
     const TRACKS: string[] = [...new Set([...(((st as any).classes?.student_tracks ?? []) as string[]), ...(((st as any).extra_tracks ?? []) as string[])])]
@@ -47,7 +49,7 @@ Deno.serve(async (req) => {
 
     if (b.action === 'list') {
       const { data: links } = await db.from('assignment_students').select('assignment_id').eq('student_id', sid)
-      const ids = (links ?? []).map((l) => l.assignment_id)
+      const ids = view ? ((await db.from('assignments').select('id').eq('class_id', st.class_id).order('created_at', { ascending: false }).limit(60)).data ?? []).map((x) => x.id) : (links ?? []).map((l) => l.assignment_id)
       if (!ids.length) return json([])
       const [{ data: as }, { data: subs }] = await Promise.all([
         db.from('assignments').select('id, title, mode, opens_at, closes_at, status, show_results, time_limit_min, subject_id, subjects(name), material_id, generated_materials(kind, format:content->>format)').in('id', ids).order('created_at', { ascending: false }).limit(60),
@@ -71,7 +73,7 @@ Deno.serve(async (req) => {
       const { data: c } = await db.from('classes').select('hw_to_students, status, grade_level').eq('id', st.class_id).maybeSingle()
       // طلاب التجربة يرون واجبات صفّهم دائمًا، والحساب التجريبي يرى واجبات معلمته التجريبية
       const { data: pilot } = await db.from('pilot_students').select('student_id').eq('student_id', sid).eq('active', true).maybeSingle()
-      if (!c?.hw_to_students && !pilot) return json({ on: false, list: [] })
+      if (!c?.hw_to_students && !pilot && !view) return json({ on: false, list: [] })
       const classIds = [st.class_id]
       const today = new Date(Date.now() + 2 * 3600_000).toISOString().slice(0, 10)
       const { data: hw } = await db.from('homework').select('id, title, details, kind, minutes, due_date, assigned_date, attachment_path, attachment_name, attachment_type, attachments, subjects(name)')
@@ -99,7 +101,7 @@ Deno.serve(async (req) => {
         const back = new Date(Date.parse(h.due_date + 'T12:00:00Z') - ((h.minutes ?? 10) > 20 ? 2 : 1) * 86400_000).toISOString().slice(0, 10)
         return { id: h.id, title: h.title, details: h.details, kind: h.kind, due: h.due_date, on: back > h.assigned_date ? back : h.assigned_date, subject: h.subjects?.name ?? '', ...(pilot ? { done: !!doneAt(h.id) && !redo(h.id), redo: redo(h.id), doneOn: doneAt(h.id) ? new Date(Date.parse(doneAt(h.id)!) + 2 * 3600_000).toISOString().slice(0, 10) : null } : {}), atts: atts.filter((a) => a.url), file: f0?.url ?? null, fileName: f0?.name ?? null, fileType: f0 && 'mime' in f0 ? f0.mime : null }
       }))
-      return json({ on: true, list })
+      return json({ on: true, list, ...(view && !c?.hw_to_students ? { hidden: true } : {}) })
     }
 
     // ===== مهام التسجيل الصوتي =====
@@ -115,6 +117,7 @@ Deno.serve(async (req) => {
       }))
     }
     if (b.action === 'rec_url' || b.action === 'rec_done') {
+      if (view) throw new UserError(NOSAVE)
       const tid = Number(b.task)
       const { data: t } = await db.from('rec_tasks').select('id, class_id, status, max_secs').eq('id', tid).maybeSingle()
       if (!t || t.class_id !== st.class_id) throw new UserError('هذه المهمة غير متاحة لك.')
@@ -183,9 +186,12 @@ Deno.serve(async (req) => {
 
     const aid = Number(b.assignmentId)
     const { data: link } = await db.from('assignment_students').select('assignment_id').eq('assignment_id', aid).eq('student_id', sid).maybeSingle()
-    if (!link) throw new UserError('هذه المهمة غير متاحة لك.')
+    if (!link && !view) throw new UserError('هذه المهمة غير متاحة لك.')
     const { data: a } = await db.from('assignments').select('*, generated_materials(kind, content)').eq('id', aid).single()
-    if (!a) throw new UserError('المهمة غير موجودة.')
+    if (!a || (view && a.class_id !== st.class_id)) throw new UserError('المهمة غير موجودة.')
+    // المعاينة: تفتح أسئلة المهمة ولو انتهت، ولا يُحفظ منها شيء
+    if (view && b.action === 'submit') return json({ done: true, title: a.title, showResults: false })
+    if (view && b.action === 'save') return json({ ok: true })
     const now = Date.now()
     const content = a.generated_materials?.content ?? {}
     const qs = toQuestions(content)
@@ -195,7 +201,7 @@ Deno.serve(async (req) => {
     const personal = sub && a.time_limit_min ? Date.parse(sub.started_at) + a.time_limit_min * 60_000 : null
     const deadline = [a.closes_at ? Date.parse(a.closes_at) : null, personal].filter((x): x is number => x != null)
     const endsAt = deadline.length ? Math.min(...deadline) : null
-    const isOpen = a.status === 'open' && Date.parse(a.opens_at) <= now && (endsAt == null || endsAt + GRACE >= now)
+    const isOpen = view || (a.status === 'open' && Date.parse(a.opens_at) <= now && (endsAt == null || endsAt + GRACE >= now))
     // كشف الأسئلة وإجابات الطالب بعد إغلاق المهمة للجميع فقط (لا بعد انتهاء وقته الشخصي، حتى لا يطّلع عليها زملاؤه)
     const allClosed = a.status === 'closed' || (!!a.closes_at && Date.parse(a.closes_at) + GRACE < now)
     const finalize = async (answers: Record<string, unknown>) => {
@@ -232,7 +238,7 @@ Deno.serve(async (req) => {
       const html = { done: false, title: a.title, kind: 'html', html: String(content.html ?? ''), closesAt: endsAt != null ? new Date(endsAt).toISOString() : null, finished: !!sub?.submitted_at, questions: [], saved: {}, passage: null, fresh: !sub }
       if (b.action === 'start' || b.action === 'result') {
         if (!sub?.submitted_at && !isOpen) throw new UserError(Date.parse(a.opens_at) > now ? 'لم يبدأ هذا النشاط بعد.' : 'انتهى وقت هذا النشاط.')
-        if (!sub) await db.from('submissions').insert({ assignment_id: aid, student_id: sid })
+        if (!sub && !view) await db.from('submissions').insert({ assignment_id: aid, student_id: sid })
         return json(html)
       }
       if (b.action === 'ping') return json({ done: false, closesAt: html.closesAt })
@@ -252,11 +258,12 @@ Deno.serve(async (req) => {
       if (!isOpen) throw new UserError(Date.parse(a.opens_at) > now ? 'لم تبدأ هذه المهمة بعد.' : 'انتهى وقت هذه المهمة.')
       if (!qs.length) throw new UserError('هذه المادة لا تحتوي أسئلة تُحل على الجهاز.')
       let startedAt = sub?.started_at
-      if (!sub) {
+      if (view) startedAt = new Date().toISOString()
+      else if (!sub) {
         const { data: ins } = await db.from('submissions').insert({ assignment_id: aid, student_id: sid }).select('started_at').single()
         startedAt = ins?.started_at ?? new Date().toISOString()
       }
-      const ends = [a.closes_at ? Date.parse(a.closes_at) : null, a.time_limit_min ? Date.parse(startedAt) + a.time_limit_min * 60_000 : null].filter((x): x is number => x != null)
+      const ends = [a.closes_at && !view ? Date.parse(a.closes_at) : null, a.time_limit_min ? Date.parse(startedAt) + a.time_limit_min * 60_000 : null].filter((x): x is number => x != null)
       const ps = content.passage && typeof content.passage === 'object' ? content.passage : null
       return json({
         done: false, title: a.title, mode: a.mode, closesAt: ends.length ? new Date(Math.min(...ends)).toISOString() : null, kind: a.generated_materials?.kind,

@@ -10,6 +10,8 @@ const CORS = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 }
+// حساب المعاينة: تفتحه الإدارة لترى صفحة الصف كما يراها طلابه. غير مفعّل، فلا يدخل القوائم ولا العلامات
+const PREVIEW = /^طالب افتراضي/
 class UserError extends Error {}
 interface Key { K: Record<string, string | number>; COUNT: Record<string, number>; SKILL: Record<string, string>; SPEED_TEXT: Record<string, string>; WRITE_IDS: string[]; STEP_IDS: string[]; PRACT: Record<string, string[]>; REQ: Record<string, string>; MS: number; MM: number; J: { P: Record<string, number>; L: Record<string, number>; n: number; t: number; pp: number; tp: number; box: number[]; T?: Record<string, Record<string, string>> }; LV?: { S: Record<string, { p: string[][]; t: string[]; tasks?: string[]; task?: string; aloud?: { p: string; w: number; acc: number } }>; SEC: Record<string, string[]>; max: number; ps: number; pp: number; tp: number } }
 const KEY_URL = Deno.env.get('LIT_KEY_URL') ?? 'https://banan-academy2022.github.io/banan-assistant/litkey.json'
@@ -68,8 +70,8 @@ Deno.serve(async (req) => {
     if (!u?.user) throw new UserError('انتهت الجلسة، سجّل الدخول من جديد.')
     const { data: acc } = await db.from('student_accounts').select('student_id').eq('user_id', u.user.id).maybeSingle()
     if (!acc) throw new UserError('هذا الحساب ليس حساب طالب.')
-    const { data: st } = await db.from('students').select('id, status, class_id, classes(name)').eq('id', acc.student_id).single()
-    if (!st || st.status !== 'active') throw new UserError('الحساب غير مفعّل.')
+    const { data: st } = await db.from('students').select('id, status, full_name, class_id, classes(name)').eq('id', acc.student_id).single()
+    if (!st || (st.status !== 'active' && !PREVIEW.test(st.full_name))) throw new UserError('الحساب غير مفعّل.')
     const sid = st.id as number
     // deno-lint-ignore no-explicit-any
     const className = String((st as any).classes?.name ?? '')

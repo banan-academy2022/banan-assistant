@@ -180,3 +180,6 @@ body.dev-laptop .sp-main { max-width: 1180px; }
 .sp-steps{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}.sp-steps i{font-style:normal;font-size:15px;font-weight:700;padding:4px 12px;border-radius:99px;background:#eaf0ea;color:#4a614c}.sp-steps .n{background:var(--g1);color:#fff}.sp-steps .d{background:#dce6dc;color:#323142}
 
 .sp-card input::placeholder{color:#a5a3b0;font-weight:400;font-size:18px}
+
+/* معاينة الإدارة: الخروج من زر الإغلاق فوق الإطار */
+.view .sp-out,.view .dy-top .lo{display:none}

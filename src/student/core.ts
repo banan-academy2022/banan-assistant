@@ -18,7 +18,13 @@ async function ended() {
   asking = true
   try { const { error } = await sb.auth.getUser(); if (error && (error.status === 401 || error.status === 403 || error.name === 'AuthSessionMissingError')) { try { sessionStorage.setItem(OUT, '1') } catch { /* */ } await sb.auth.signOut({ scope: 'local' }) } } catch { /* */ } finally { asking = false }
 }
-export const sb = url && key ? createClient(url, key, { auth: { storageKey: 'banan-student-auth' }, global: { fetch: watch } }) : null
+// المعاينة: الإدارة تفتح هذه الصفحة داخل إطار من «حساب افتراضي»، برمز دخول لمرة واحدة. جلستها منفصلة عن جلسة أي طالب على الجهاز، وتنتهي بإغلاق الإطار
+const framed = (() => { try { return window.self !== window.top } catch { return true } })()
+const ticket = framed ? /^#view=(.+)$/.exec(location.hash)?.[1] : undefined
+export const VIEW = framed && (!!ticket || location.hash === '#view')
+export const sb = url && key ? createClient(url, key, { auth: VIEW ? { storageKey: 'banan-view-auth', storage: sessionStorage, detectSessionInUrl: false } : { storageKey: 'banan-student-auth' }, global: { fetch: watch } }) : null
+/** يفتح جلسة المعاينة مرة واحدة، قبل أن تقرأ الصفحة الجلسة */
+export const viewReady: Promise<void> = ticket && sb ? (history.replaceState(null, '', location.pathname + '#view'), document.documentElement.classList.add('view'), sb.auth.verifyOtp({ token_hash: decodeURIComponent(ticket), type: 'magiclink' }).then(() => {}, () => {})) : Promise.resolve()
 /** أرقام عربية وفارسية إلى إنجليزية، وبلا مسافات ولا علامات اتجاه خفية تأتي مع النسخ */
 export const plain = (x: string) => x.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x660)).replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x6f0)).replace(/[\s\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '')
 /** اسم الدخول كما كتبه الطالب: 1052 أو ب1052 أو B-1052 أو البريد كاملًا، كلها b1052 */

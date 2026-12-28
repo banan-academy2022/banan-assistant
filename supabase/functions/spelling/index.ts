@@ -9,6 +9,8 @@ const CORS = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 }
+// حساب المعاينة: تفتحه الإدارة لترى صفحة الصف كما يراها طلابه. غير مفعّل، فلا يدخل القوائم ولا العلامات
+const PREVIEW = /^طالب افتراضي/
 class UserError extends Error {}
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...CORS, 'Content-Type': 'application/json' } })
 
@@ -22,8 +24,8 @@ Deno.serve(async (req) => {
     if (!u?.user) throw new UserError('انتهت الجلسة، سجّل الدخول من جديد.')
     const { data: acc } = await db.from('student_accounts').select('student_id').eq('user_id', u.user.id).maybeSingle()
     if (!acc) throw new UserError('هذا الحساب ليس حساب طالب.')
-    const { data: st } = await db.from('students').select('id, status, class_id').eq('id', acc.student_id).single()
-    if (!st || st.status !== 'active') throw new UserError('الحساب غير مفعّل.')
+    const { data: st } = await db.from('students').select('id, status, full_name, class_id').eq('id', acc.student_id).single()
+    if (!st || (st.status !== 'active' && !PREVIEW.test(st.full_name))) throw new UserError('الحساب غير مفعّل.')
     const sid = st.id as number
     const b = await req.json()
 

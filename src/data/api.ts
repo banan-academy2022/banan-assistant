@@ -202,7 +202,7 @@ const STUDENT_COLS = 'id, student_code, full_name, class_id, status, birth_date,
 
 export const studentsApi = {
   async list(): Promise<StudentRow[]> {
-    const rows = await q<StudentDb[]>(sb().from('students').select(STUDENT_COLS).order('full_name'))
+    const rows = await q<StudentDb[]>(sb().from('students').select(STUDENT_COLS).not('full_name', 'like', 'طالب افتراضي%').order('full_name'))
     return rows.map(toStudent)
   },
   async get(id: number): Promise<StudentRow | null> {

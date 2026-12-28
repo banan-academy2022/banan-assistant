@@ -72,6 +72,37 @@ Deno.serve(async (req) => {
       for (const a of accs ?? []) await db.auth.admin.deleteUser(a.user_id)
       return json({ ok: true })
     }
+    // الحساب الافتراضي: تختار الإدارة صفًّا، فترى صفحة طلابه دون كلمة سر.
+    // الصف الحقيقي له طالب افتراضي غير مفعّل (لا يظهر في القوائم ولا الحضور ولا العلامات)، والصف التجريبي نفتح أول حساباته
+    if (b.action === 'view') {
+      const { data: c } = await db.from('classes').select('id, name, status').eq('id', Number(b.classId)).maybeSingle()
+      if (!c) throw new UserError('اختر الصف.')
+      let user = ''
+      if (c.status === 'archived') {
+        if (!c.name.includes('(تجريبي)')) throw new UserError('هذا الصف مؤرشف.')
+        const { data: l } = await db.from('students').select('id, full_name, student_accounts(username)').eq('class_id', c.id).eq('status', 'active').like('full_name', '%تجريبي%').order('full_name')
+        // deno-lint-ignore no-explicit-any
+        user = (l ?? []).map((x: any) => [x.student_accounts].flat()[0]?.username).find(Boolean) ?? ''
+        if (!user) throw new UserError('لا يوجد حساب تجريبي في هذا الصف.')
+      } else {
+        user = `view${c.id}`
+        const code = `V${c.id}`
+        let { data: s } = await db.from('students').select('id, student_accounts(username)').eq('student_code', code).maybeSingle()
+        if (!s) { const { data, error } = await db.from('students').insert({ full_name: `طالب افتراضي (${c.name})`, class_id: c.id, status: 'inactive', student_code: code }).select('id, student_accounts(username)').single(); if (error) throw error; s = data }
+        // deno-lint-ignore no-explicit-any
+        if (![(s as any).student_accounts].flat()[0]) {
+          await db.from('pending_provisions').upsert({ email: studentEmail(user), created_at: new Date().toISOString() })
+          const { data: cu, error } = await db.auth.admin.createUser({ email: studentEmail(user), password: crypto.randomUUID() + crypto.randomUUID(), email_confirm: true, app_metadata: { provisioned: 'true', kind: 'student', student_id: s!.id } })
+          if (error || !cu.user) throw error ?? new Error('user')
+          const { error: e2 } = await db.from('student_accounts').insert({ student_id: s!.id, user_id: cu.user.id, username: user })
+          if (e2) { await db.auth.admin.deleteUser(cu.user.id); throw e2 }
+        }
+      }
+      // رمز دخول لمرة واحدة، لا يُرسل إلى أحد
+      const { data: k, error } = await db.auth.admin.generateLink({ type: 'magiclink', email: studentEmail(user) })
+      if (error || !k.properties?.hashed_token) throw error ?? new Error('link')
+      return json({ token: k.properties.hashed_token, demo: c.status === 'archived' })
+    }
     throw new UserError('طلب غير معروف.')
   } catch (e) {
     const msg = e instanceof UserError ? e.message : 'حدث خطأ، أعد المحاولة.'
