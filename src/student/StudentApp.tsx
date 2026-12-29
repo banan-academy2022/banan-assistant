@@ -302,6 +302,7 @@ exams={exams.length ? <ExamList plans={exams} onOpen={setExam} /> : undefined}
       <main className="sp-main">
         {err && <div className="sp-err">{err}</div>}
         <Tracks paths={{ units: [], tasks: [] }} has={has} open={(k) => { SND.tap(); if (k === 'mental') setMm(true); else if (k === 'spelling') setSp(true); else if (k === 'write') setWr(true); else setLit(true) }} />
+        {TRAIN.filter(([k]) => has(k)).map(([k, name]) => <Restart key={k} prog={k} name={name} />)}
       </main>
     </div>
   )
@@ -372,6 +373,19 @@ exams={exams.length ? <ExamList plans={exams} onOpen={setExam} /> : undefined}
       </main>
     </div>
   )
+}
+const TRAIN = [['mental', 'الحساب الذهني'], ['spelling', 'القراءة والإملاء'], ['write', 'التعبير المتدرّج']] as const
+/** لحسابات التدريب: متدرّب جديد يبدأ البرنامج من أوله. الخادم يرفضه لغيرها */
+function Restart({ prog, name }: { prog: string; name: string }) {
+  const [st, setSt] = useState<'' | 'ask' | 'busy' | 'done'>(''), [err, setErr] = useState('')
+  const go = async () => {
+    setSt('busy'); setErr('')
+    try { const r = await sb!.rpc('train_reset', { p_prog: prog }); if (r.error) throw r.error; SND.win(); setSt('done') } catch { setErr('لم يتم. تأكد من الإنترنت، ثم حاول مرة أخرى.'); setSt('ask') }
+  }
+  if (st === 'done') return <p className="sp-empty" role="status">{name}: صار جديدًا، ويبدأ المتدرّب من أوله.</p>
+  if (!st) return <button type="button" className="sp-more-btn" onClick={() => { SND.tap(); setSt('ask') }}>متدرّب جديد؟ ابدأ {name} من جديد</button>
+  return <div className="sp-card" role="group" aria-label="تأكيد البدء من جديد"><b>هل تمسح تقدّم {name} في هذا الحساب؟</b><p>تُمسح النجوم والجولات كلها، ولا يمكن استرجاعها.</p>{err && <div className="sp-err">{err}</div>}
+    <div className="sp-nav"><button type="button" className="sp-btn ghost" disabled={st === 'busy'} onClick={() => setSt('')}>لا، اتركه</button><button type="button" className="sp-btn gold" disabled={st === 'busy'} onClick={go}>{st === 'busy' ? 'لحظة…' : 'نعم، ابدأ من جديد'}</button></div></div>
 }
 /** مسارات الطالب ومهاراته حسب المادة */
 function Tracks({ paths, has, open }: { paths: PList; has: (t: string) => boolean; open: (k: string, unit?: number) => void }) {
