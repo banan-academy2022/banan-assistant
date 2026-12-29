@@ -70,7 +70,7 @@ function Chain({ q, v, set, off, sol }: VP) {
       return k === cur ? <li key={k} className="cur"><b>{t}</b><div>{O.map((o, i) => <button key={o} type="button" aria-pressed={mine === i} onClick={() => put(k, i)}>{o}</button>)}</div></li>
         : <li key={k}><b>{t}</b><button type="button" className="got" aria-label={`غيّر ${t}`} onClick={() => setRe(k)}>{O[mine as number]}<small>تغيير</small></button></li>
     })}</ol>
-    {m.view && (off || first < 0) && <div className="wa-ad"><small>{off ? 'الإعلان:' : 'هذا إعلانك. اقرأه قبل أن تؤكّد:'}</small>{m.s.map(([t, O], k) => <p key={t} className={k ? '' : 'h'}>{O[off ? best[k] : l[k] as number]}</p>)}</div>}
+    {m.view && (off || first < 0) && <div className="wa-ad"><small>{off ? 'بعد التركيب:' : 'هذا ما ركّبته. اقرأه قبل أن تؤكّد:'}</small>{m.s.map(([t, O], k) => <p key={t} className={/عنوان/.test(t) ? 'h' : ''}>{O[off ? best[k] : l[k] as number]}</p>)}</div>}
   </div>
 }
 /** صوت مسجّل: كلمة أو جملة. يسمعه كما يشاء */
