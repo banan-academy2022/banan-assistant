@@ -183,3 +183,9 @@ body.dev-laptop .sp-main { max-width: 1180px; }
 
 /* معاينة الإدارة: الخروج من زر الإغلاق فوق الإطار */
 .view .sp-out,.view .dy-top .lo{display:none}
+/* حسابات التدريب: اسم المتدرّب */
+.tr-who{margin:0 auto}
+.tr-who form{display:grid;gap:14px}
+.tr-names{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px}
+.tr-names button{min-height:54px;border:0;border-radius:16px;background:#dfe8df;color:#2b2938;font:inherit;font-size:17px;font-weight:700;padding:8px 12px;cursor:pointer;overflow-wrap:anywhere}
+.tr-swap{margin-inline-start:auto}

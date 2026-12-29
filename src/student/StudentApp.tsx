@@ -40,6 +40,7 @@ import type { SkillList } from './Skills'
 import { Job } from './Job'
 import { Act, Welcome, hasSeen, loadSeen } from './Guide'
 import type { GKind } from './Guide'
+import { Who, useTrainee } from './Trainee'
 import { Badges, NotesList, RecRow, Recorder } from './Extras'
 import type { Badge, RecTask, TNote } from './Extras'
 
@@ -150,6 +151,8 @@ function Home() {
     return () => clearInterval(t)
   }, [load, loadExtras, loadPaths, loadHw, loadReads])
   const pathKind = (l: string | null | undefined, unit: number | null): GKind => l === 'aloud' ? (paths.units.find((x) => x.id === unit)?.lang === 'en' ? 'aloudEn' : 'aloud') : l === 'learn' || l === 'quiz' ? l : 'round'
+  const train = !!me?.className.startsWith('تدريب البرامج'), who = useTrainee(train)
+  useEffect(() => { if (train && !who.me) { setMm(false); setSp(false); setWr(false); setLit(false) } }, [train, who.me])
   const demo = !!paths.pilot // صفحة «المطلوب الآن» والدليل: للصف التجريبي أولًا
   // وقت العمل على الجهاز، للمشرف والإدارة فقط. يُحسب والمهمة مفتوحة والطالب يعمل (لمس أو كتب خلال ٣ دقائق)
   const xm = exam !== null ? exams.find((x) => x.id === exam) : undefined, doing = !demo ? '' : xm ? `امتحان ${xm.subj}` : skill ? (skill[0] === 'd' ? 'الواجبات' : unit(skill).subj) : rcl ? unit(rcl.list[0]?.goal ?? 'b1').subj : skQuiz ? unit(skQuiz.part).subj : mm ? 'الحساب الذهني' : talk ? 'محادثة الإنجليزية' : rdg ? readName(rdg) : prg ? prg.name : vocOn === 'go' ? 'كلماتي بالإنجليزية' : recOpen || open ? 'الواجبات' : wr ? 'التعبير' : ''
@@ -162,6 +165,8 @@ function Home() {
   }, [doing])
   const act = (kind: GKind, exit: () => void, el: JSX.Element) => demo ? <Act kind={kind} onExit={exit}>{el}</Act> : el
   const shut = { lang: () => { setPrg(null); setRdg(null); setVocOn(''); loadReads(); loadPaths() }, rec: () => { setRecOpen(null); loadExtras() }, mm: () => { setMm(false); loadPaths() }, sp: () => { setSp(false); loadPaths() }, wr: () => { setWr(false); loadPaths() }, talk: () => { setTalk(0); loadPaths() }, lit: () => { setLit(false); loadPaths() }, path: () => { setPathU(null); loadPaths() }, skill: () => { setSkill(null); setSkQuiz(null); setRcl(null); loadPaths() }, open: () => { setOpen(null); load() } }
+  // حساب التدريب: لا يُفتح شيء قبل اسم المتدرّب
+  if (train && !who.me) return who.st || who.err ? <Who t={who} user={me!.username} onOut={() => { who.leave(); void sb?.auth.signOut() }} /> : <div className="sp-center" style={{ minHeight: '100vh' }}><span className="sp-spin" /></div>
   if (xm) { const out = () => { setExam(null); loadExams() }; return act('exam', out, <ExamPlan plan={xm} onExit={out} />) }
   if (voc && vocOn === 'album') return <Vocab v={voc} album onExit={() => setVocOn('')} />
   if (voc && vocOn) return act('vocab', shut.lang, <Vocab v={voc} onExit={shut.lang} />)
@@ -292,17 +297,18 @@ exams={exams.length ? <ExamList plans={exams} onOpen={setExam} /> : undefined}
       extra={<><NotesList list={notes} />{reads.filter((l) => l.next && !list.some((t) => t.id === `rd${l.lang}`)).map((l) => <button key={l.lang} type="button" className="sp-more-btn" onClick={() => { SND.tap(); setRdg(l) }}>{readName(l)}: أريد درسًا آخر</button>)}{!list.some((t) => t.id.startsWith('pg')) && progs.filter((l) => l.next || l.place).map((l) => <button key={l.prog} type="button" className="sp-more-btn" onClick={() => { SND.tap(); setPrg(l) }}>{l.name}: أريد درسًا آخر</button>)}{(paths.units.length > 0 || badges.some((b) => b.on)) && <details className="sp-more"><summary>أريد أن أتدرّب أكثر</summary><Tracks paths={paths} has={has} open={(k, v) => { SND.tap(); if (k === 'path') setPathU({ unit: v! }); else if (k === 'mental') setMm(true); else if (k === 'spelling') setSp(true); else if (k === 'write') setWr(true); else setLit(true) }} /><Badges list={badges} /></details>}</>} />
   }
   // حسابات التدريب (t01…): بلا مهام ولا دروس، البرامج المفتوحة لها فقط
-  if (me.className.startsWith('تدريب البرامج')) return (
+  if (train && who.me) return (
     <div className="sp-app">
       <header className="sp-top">
         <img src={logoMark} alt="" width={40} height={40} />
-        <div><b>أهلًا بك</b><small>حساب التدريب <span dir="ltr">{me.username}</span></small></div>
-        <button type="button" className="sp-out" onClick={() => sb?.auth.signOut()}>خروج</button>
+        <div><b>أهلًا {who.me.name}</b><small>حساب التدريب <span dir="ltr">{me.username}</span></small></div>
+        <button type="button" className="sp-out" onClick={() => { setMm(false); who.leave() }}>شخص آخر</button>
       </header>
       <main className="sp-main">
         {err && <div className="sp-err">{err}</div>}
         <Tracks paths={{ units: [], tasks: [] }} has={has} open={(k) => { SND.tap(); if (k === 'mental') setMm(true); else if (k === 'spelling') setSp(true); else if (k === 'write') setWr(true); else setLit(true) }} />
         {TRAIN.filter(([k]) => has(k)).map(([k, name]) => <Restart key={k} prog={k} name={name} />)}
+        <button type="button" className="sp-more-btn" onClick={() => { who.leave(); void sb?.auth.signOut() }}>خروج من الحساب</button>
       </main>
     </div>
   )
@@ -375,16 +381,16 @@ exams={exams.length ? <ExamList plans={exams} onOpen={setExam} /> : undefined}
   )
 }
 const TRAIN = [['mental', 'الحساب الذهني'], ['spelling', 'القراءة والإملاء'], ['write', 'التعبير المتدرّج']] as const
-/** لحسابات التدريب: متدرّب جديد يبدأ البرنامج من أوله. الخادم يرفضه لغيرها */
+/** لحسابات التدريب: يمسح المتدرّب تقدّمه هو ويبدأ البرنامج من أوله. الخادم يرفضه لغيرها */
 function Restart({ prog, name }: { prog: string; name: string }) {
   const [st, setSt] = useState<'' | 'ask' | 'busy' | 'done'>(''), [err, setErr] = useState('')
   const go = async () => {
     setSt('busy'); setErr('')
     try { const r = await sb!.rpc('train_reset', { p_prog: prog }); if (r.error) throw r.error; SND.win(); setSt('done') } catch { setErr('لم يتم. تأكد من الإنترنت، ثم حاول مرة أخرى.'); setSt('ask') }
   }
-  if (st === 'done') return <p className="sp-empty" role="status">{name}: صار جديدًا، ويبدأ المتدرّب من أوله.</p>
-  if (!st) return <button type="button" className="sp-more-btn" onClick={() => { SND.tap(); setSt('ask') }}>متدرّب جديد؟ ابدأ {name} من جديد</button>
-  return <div className="sp-card" role="group" aria-label="تأكيد البدء من جديد"><b>هل تمسح تقدّم {name} في هذا الحساب؟</b><p>تُمسح النجوم والجولات كلها، ولا يمكن استرجاعها.</p>{err && <div className="sp-err">{err}</div>}
+  if (st === 'done') return <p className="sp-empty" role="status">{name}: صار جديدًا، وتبدأ من أوله.</p>
+  if (!st) return <button type="button" className="sp-more-btn" onClick={() => { SND.tap(); setSt('ask') }}>ابدأ {name} من جديد</button>
+  return <div className="sp-card" role="group" aria-label="تأكيد البدء من جديد"><b>هل تمسح تقدّمك في {name}؟</b><p>تُمسح النجوم والجولات كلها، ولا يمكن استرجاعها.</p>{err && <div className="sp-err">{err}</div>}
     <div className="sp-nav"><button type="button" className="sp-btn ghost" disabled={st === 'busy'} onClick={() => setSt('')}>لا، اتركه</button><button type="button" className="sp-btn gold" disabled={st === 'busy'} onClick={go}>{st === 'busy' ? 'لحظة…' : 'نعم، ابدأ من جديد'}</button></div></div>
 }
 /** مسارات الطالب ومهاراته حسب المادة */
