@@ -5,6 +5,7 @@ import { bank, player, voices } from './readText'
 import { Tx, Venn } from './item'
 import { MathFig } from './MathAsk'
 import { hush, speak, whenVoice } from './speech'
+import { stepsHint } from './StepAsk'
 import type { MFig } from './MathAsk'
 import type { PItem, Region } from './item'
 
@@ -23,6 +24,7 @@ export const wordReady = (q: PItem, v: unknown) => { if (q.kind === 'mark') { co
 export function toolHint(q: PItem): string {
   const m = q.m?.word, k = q.m?.mark
   if (k) return k.g.length > 1 ? `اضغط على «${k.g[0]}» في النص، ثم على «${k.g[1]}». لكل واحد لون.` : k.set ? `اضغط على كل ما هو مطلوب، وعدده ${N(k.n!)}. اضغط مرة ثانية لتلغي اختيارك.` : `اضغط على ${k.big ? 'الجزء المطلوب' : 'الكلمة المطلوبة'} في النص نفسه، ثم اضغط «تأكيد».`
+  if (q.kind === 'steps') return stepsHint(q)
   if (q.kind === 'chain') return 'اختر في الخطوة الأولى، فتظهر لك الخطوة التي بعدها.'
   if (q.kind === 'text' && q.kb) return 'اكتب بلوحة الحروف التي في الأسفل. ثم اضغط «تأكيد».'
   if (m) return m.say ? '' : m.bank ? (m.ops.length ? '' : 'اضغط الكلمة فتدخل في الجملة. ثم اضغط «تأكيد».') : 'اضغط الزر الذي تراه صحيحًا، وانظر كيف تصير الكلمة. ثم اضغط «تأكيد».'

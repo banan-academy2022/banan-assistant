@@ -5,6 +5,7 @@ import type { ReactNode } from 'react'
 import { MATH, MathFig, TxFrac, mathReady } from './MathAsk'
 import type { MFig } from './MathAsk'
 import { WORD, WordView, wordReady } from './WordAsk'
+import { StepsView, stepsReady } from './StepAsk'
 import './paths.css'
 
 export type Region = 'a' | 'b' | 'ab' | 'o'
@@ -86,6 +87,7 @@ const obj = (v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? v
 /** هل اكتملت إجابة السؤال؟ */
 export function complete(q: PItem, v: unknown) {
   if (WORD.includes(q.kind)) return wordReady(q, v)
+  if (q.kind === 'steps') return stepsReady(q, v)
   if (MATH.includes(q.kind)) return mathReady(q, v)
   if (q.kind === 'choice' || q.kind === 'tf') return v !== undefined && v !== null
   if (q.kind === 'color') return Array.isArray(v) && v.length > 0
@@ -108,7 +110,8 @@ export function ItemView({ q, v, set, verdict, en }: { q: PItem; v: unknown; set
     old.current = now
   }, [v])
   if (WORD.includes(q.kind)) return <WordView q={q} v={v} set={set} off={off} sol={sol} />
-  const show = <>{q.m && <MathFig m={q.m} />}{q.show && <div className="pt-show"><Venn names={q.show.names} at={q.show.at} /></div>}</>
+  const show = <>{q.m && (q.kind !== 'steps' || q.m.grid) && <MathFig m={q.m} />}{q.show && <div className="pt-show"><Venn names={q.show.names} at={q.show.at} /></div>}</>
+  if (q.kind === 'steps') return <>{show}<StepsView q={q} v={v} set={set} off={off} sol={sol} ok={verdict?.ok} /></>
   if (MATH.includes(q.kind)) return <MathFig m={q.m!} kind={q.kind} v={v} set={set} off={off} sol={sol} />
   const tray = (left: string[]) => (
     <div className="pt-tray" data-drop="">

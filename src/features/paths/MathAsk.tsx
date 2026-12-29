@@ -3,7 +3,8 @@ import { useRef } from 'react'
 import type { KeyboardEvent, PointerEvent, ReactNode } from 'react'
 import './math.css'
 
-export interface MFig { t?: string; col?: { op: string; rows: string[]; w: number }; line?: { n: number; lab: Record<number, string>; jumps?: number; mark?: number }; grid?: { r: number; c: number; red?: number; green?: number }; bars?: number[]; cuts?: { n: number; d: number; take?: number }; clock?: number; tap?: string[]; /** يعلّم في النص نفسه */ mark?: { t: string[]; g: string[]; set?: boolean; n?: number; big?: boolean }; /** خطوات بالأزرار */ chain?: { s: [string, string[]][]; view?: boolean }; word?: { pre: string; post: string; base?: string; bank?: string[]; say?: string; ops: [string, string][] } }
+import type { StepsFig } from './StepAsk'
+export interface MFig { /** خطوات بالكتابة */ steps?: StepsFig; t?: string; col?: { op: string; rows: string[]; w: number }; line?: { n: number; lab: Record<number, string>; jumps?: number; mark?: number }; grid?: { r: number; c: number; red?: number; green?: number }; bars?: number[]; cuts?: { n: number; d: number; take?: number }; clock?: number; tap?: string[]; /** يعلّم في النص نفسه */ mark?: { t: string[]; g: string[]; set?: boolean; n?: number; big?: boolean }; /** خطوات بالأزرار */ chain?: { s: [string, string[]][]; view?: boolean }; word?: { pre: string; post: string; base?: string; bank?: string[]; say?: string; ops: [string, string][] } }
 export const MATH = ['col', 'fill', 'shade', 'line']
 type Val = Record<string, unknown>
 const obj = (v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {}) as Val

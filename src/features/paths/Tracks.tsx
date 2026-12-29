@@ -15,6 +15,7 @@ import type { PLesson, Prog } from './ProgPlay'
 import { ReadPlay } from './ReadPlay'
 import type { RLesson } from './ReadPlay'
 import { UNITS } from './units'
+import { stepsWords } from './StepAsk'
 import { Arq, Ear, Hear, HowPic, dirOf, solWords, toolHint } from './WordAsk'
 import type { HowTo } from './WordAsk'
 import './paths-staff.css'
@@ -27,7 +28,7 @@ interface Unit { track: string; id: number; title: string; grade: number; subjec
 interface Home { mgr: boolean; units: Unit[]; extra: string[]; sum: Record<string, { ok: number; open: number }>; staff: { id: string; name: string; own: string[]; more: string[] }[] | null }
 interface Goal { id: string; s: number; t: string; skill: string; x: string; star: boolean }
 interface Job { id: string; s: number; k: 'book' | 'rec' | 'story'; t: string; steps: string[]; text: string | null; sol: string[]; en: boolean; ask: string[] | null }
-interface PoolQ { key: string; form: number; q: PItem }
+interface PoolQ { key: string; form: number; /** ترتيبه في خطة الهدف (plan). الهدف الذي له خطة: هذا كل ما يحلّه الطالب */ at?: number; q: PItem }
 interface Pool { id: string; goal: string; skill: string; body: string; ex: string[]; en: boolean; passage: { title: string; text: string } | null; ideas: { n: string; /** يبدأ بالشكل g لأنه أسهل */ g1?: boolean; /** لها تصنيف مكتوب، فيأتي أيضًا بعد كتابة واحدة */ v1?: boolean; how: HowTo | null; all: boolean; qs: PoolQ[] }[] }
 interface Try { ok: boolean; why: string; more: string; solution: unknown; right: string | null }
 
@@ -130,6 +131,8 @@ const PART: Record<Part, { t: string; say: (n: number) => string }> = {
 }
 /** ما يصل إلى الطالب فعلًا، بترتيب plan في skills/index.ts. وما بقي: للمتميّز أو بديل */
 function split(p: Pool, star: boolean): Record<Part, { idea: number; x: PoolQ }[]> {
+  const pl = p.ideas.flatMap((d, idea) => d.qs.map((x) => ({ idea, x })))
+  if (pl.some((y) => y.x.at !== undefined)) return { kid: pl.filter((y) => y.x.at !== undefined).sort((a, b) => a.x.at! - b.x.at!), top: [], alt: pl.filter((y) => y.x.at === undefined) }
   const n = p.ideas.length, used = new Set<PoolQ>(), kid: { idea: number; x: PoolQ }[] = []
   const slots = star ? p.ideas.flatMap((_, i) => [[i, 1], [i, 0]]) : [...Array.from({ length: Math.max(4, n * 2) }, (_, i) => [n === 1 ? 0 : i >> 1, i % 2]), ...(n === 2 ? [[1, 1]] : [])].map(([i, f]) => [i, p.ideas[i].g1 ? 1 - f : f])
   // للخامس فما فوق: بعد أول اختيار تصنيف أو توصيل (form 5) مرة لكل فكرة، وبعد كتابتين «أيّ حل صحيح؟» (form 6). القاعدة نفسها في other (skills/index.ts)
@@ -184,7 +187,7 @@ function AskIn({ q, v, set, ver, en }: { q: PItem & { num?: boolean }; v: unknow
   return <ItemView en={en} q={q} v={ver && q.kind === 'shade' && v === undefined ? sol : v} set={set} verdict={ver ? { ok: ver.ok, solution: ver.solution } : null} />
 }
 const filled = (q: PItem, v: unknown) => ['set', 'num', 'text'].includes(q.kind) ? v !== undefined : complete(q, v)
-const solT = (q: PItem, t: Try) => t.right ?? (q.kind === 'mark' || q.kind === 'chain' ? solWords(q, t.solution) : q.kind === 'tf' ? (t.solution ? 'صح' : 'خطأ') : q.kind === 'tap' ? q.m!.tap![t.solution as number] : q.kind === 'num' || q.kind === 'text' ? arn(String(t.solution)) : Array.isArray(t.solution) ? t.solution.join('، ') : '')
+const solT = (q: PItem, t: Try) => t.right ?? (q.kind === 'steps' ? stepsWords(q, t.solution) : q.kind === 'mark' || q.kind === 'chain' ? solWords(q, t.solution) : q.kind === 'tf' ? (t.solution ? 'صح' : 'خطأ') : q.kind === 'tap' ? q.m!.tap![t.solution as number] : q.kind === 'num' || q.kind === 'text' ? arn(String(t.solution)) : Array.isArray(t.solution) ? t.solution.join('، ') : '')
 function Question({ g, p, s, R, onNext }: { g: Goal; p: Pool; s: Extract<Step, { k: 'q' }>; R: Revs; onNext: () => void }) {
   const q = s.x.q, d = p.ideas[s.idea], [v, setV] = useState<unknown>(), [t, setT] = useState<Try | null>(null), [busy, setBusy] = useState(false), [f, setF] = useState<'swap' | 'edit' | 'off' | null>(null), [note, setNote] = useState('')
   const all = R.r.filter((r) => r.goal === g.id && r.item === s.x.key), m = all.find((r) => r.mine), others = all.filter((r) => !r.mine)
