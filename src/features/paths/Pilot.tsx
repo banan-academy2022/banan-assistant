@@ -19,6 +19,7 @@ import { UNITS, unitIn } from './units'
 import { Watch } from './Watch'
 import { PeriodDesk } from './PeriodDesk'
 import { ReadTest } from './ReadTest'
+import { AutoTeach } from './AutoTeach'
 import type { PlanTrack } from './TrackPlan'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -216,7 +217,7 @@ export function PilotBoard({ onAloud }: { onAloud: () => void }) {
   return (
     <div className="ps pi">
       <Tabs tabs={[{ id: 'try' as const, label: 'جرّب الشاشات' }, { id: 'kids' as const, label: 'الطلاب' }, { id: 'errs' as const, label: 'الأخطاء والمشاكل', count: x.issues.filter((i) => !i.fixed_at).length || undefined }, { id: 'accs' as const, label: 'الحسابات', count: noAcc.length || undefined }, { id: 'log' as const, label: 'السجل' }]} value={tab} onChange={setTab} />
-      {tab === 'try' && <><WatchDemo /><DeskDemo /><ReadDemo /></>}
+      {tab === 'try' && <><AutoTeach /><WatchDemo /><DeskDemo /><ReadDemo /></>}
       {tab === 'accs' && <>
       {noAcc.length > 0 && <NewAccounts ids={noAcc} demo={noAcc.filter((i) => isDemo(stud(i)?.fullName))} busy={busy} create={(ids, fixed) => act(async () => setCreds(await accountsApi.create(ids, fixed)))} />}
       <DemoTeacher big staff={d.staff} teaching={d.teaching} busy={busy} act={(f, ok) => act(async () => { try { await f() } finally { await reloadD() } }, ok)} />
