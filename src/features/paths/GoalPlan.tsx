@@ -127,7 +127,7 @@ export function JobView({ body }: { body: Record<string, unknown> }) {
 }
 const ans = (q: PItem, s: unknown) => q.kind === 'set' ? ((s as string[]).length ? `{${(s as string[]).join('، ')}}` : 'Ø') : q.kind === 'num' ? String(s).replace(/\d/g, (x) => '٠١٢٣٤٥٦٧٨٩'[+x]) : q.kind === 'text' ? String(s) : ''
 /** سؤال مع جوابه، كما يراه الطالب */
-export const QShow = ({ q, sol, en }: { q: PItem; sol: unknown; en: boolean }) => q.kind === 'set' || q.kind === 'num' || q.kind === 'text' ? <>{q.m && <MathFig m={q.m} />}{q.show && <div className="pt-show"><Venn names={q.show.names} at={q.show.at} /></div>}<p>الجواب: <b dir="auto">{ans(q, sol)}</b></p></> : <div dir={en ? 'ltr' : 'rtl'}><ItemView en={en} q={q} v={q.kind === 'shade' ? Array.from({ length: sol as number }, (_, i) => i) : sol} set={() => {}} verdict={{ ok: true, solution: sol }} /></div>
+export const QShow = ({ q, sol, en }: { q: PItem; sol: unknown; en: boolean }) => q.kind === 'set' || q.kind === 'num' || q.kind === 'text' ? <>{q.m && <MathFig m={q.m} />}{q.show && <div className="pt-show"><Venn names={q.show.names} at={q.show.at} /></div>}<p>الجواب: <b dir="auto">{ans(q, sol)}</b></p></> : <div dir={en ? 'ltr' : 'rtl'}><ItemView en={en} q={q} v={q.kind === 'shade' ? Array.from({ length: sol as number }, (_, i) => i) : q.kind === 'mark' || q.kind === 'chain' ? (sol as number[][])[0] : sol} set={() => {}} verdict={{ ok: true, solution: sol }} /></div>
 /** نماذج من أسئلة الهدف كما تصل إلى الطالب، ومعها الجواب وشرح الأخطاء المتوقعة. تتغيّر أرقامها كل مرة */
 function Preview({ goal, cls }: { goal: string; cls: number }) {
   const [nt, setNt] = useState<Note | null>(null)

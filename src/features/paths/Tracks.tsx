@@ -15,7 +15,7 @@ import type { PLesson, Prog } from './ProgPlay'
 import { ReadPlay } from './ReadPlay'
 import type { RLesson } from './ReadPlay'
 import { UNITS } from './units'
-import { Arq, Hear, HowPic, dirOf, toolHint } from './WordAsk'
+import { Arq, Ear, Hear, HowPic, dirOf, solWords, toolHint } from './WordAsk'
 import type { HowTo } from './WordAsk'
 import './paths-staff.css'
 import './tracks.css'
@@ -174,7 +174,8 @@ const How = ({ h }: { h: HowTo }) => <><p className="trv-qt" dir={dirOf(h[0])}><
 
 const arn = (t: string) => t.replace(/\d/g, (d) => '٠١٢٣٤٥٦٧٨٩'[+d])
 /** ما يُكتب كتابة. والباقي يعرضه ItemView كما عند الطالب */
-function Ask({ q, v, set, ver, en }: { q: PItem & { num?: boolean }; v: unknown; set: (v: unknown) => void; ver: Try | null; en: boolean }) {
+const Ask = (p: Parameters<typeof AskIn>[0]) => <>{p.q.say && <Ear key={p.q.say} t={p.q.say} />}<AskIn {...p} /></>
+function AskIn({ q, v, set, ver, en }: { q: PItem & { num?: boolean }; v: unknown; set: (v: unknown) => void; ver: Try | null; en: boolean }) {
   const fig = <>{q.m && <MathFig m={q.m} />}</>
   if (q.kind === 'set') return <>{fig}<label className="trv-f">اكتبي العناصر وبينها فاصلة<input className="input" disabled={!!ver} value={((v as string[] | undefined) ?? []).join('، ')} onChange={(e) => { const t = arn(e.target.value); set(t ? t.split(/[،,]\s?/) : undefined) }} /></label></>
   if (q.kind === 'num') return <>{fig}<input className="input trv-num" disabled={!!ver} inputMode="numeric" aria-label="الجواب" placeholder="اكتبي العدد" value={String(v ?? '')} onChange={(e) => set(arn(e.target.value.replace(/[^\d٠-٩]/g, '')).slice(0, 8) || undefined)} /></>
@@ -183,7 +184,7 @@ function Ask({ q, v, set, ver, en }: { q: PItem & { num?: boolean }; v: unknown;
   return <ItemView en={en} q={q} v={ver && q.kind === 'shade' && v === undefined ? sol : v} set={set} verdict={ver ? { ok: ver.ok, solution: ver.solution } : null} />
 }
 const filled = (q: PItem, v: unknown) => ['set', 'num', 'text'].includes(q.kind) ? v !== undefined : complete(q, v)
-const solT = (q: PItem, t: Try) => t.right ?? (q.kind === 'tf' ? (t.solution ? 'صح' : 'خطأ') : q.kind === 'tap' ? q.m!.tap![t.solution as number] : q.kind === 'num' || q.kind === 'text' ? arn(String(t.solution)) : Array.isArray(t.solution) ? t.solution.join('، ') : '')
+const solT = (q: PItem, t: Try) => t.right ?? (q.kind === 'mark' || q.kind === 'chain' ? solWords(q, t.solution) : q.kind === 'tf' ? (t.solution ? 'صح' : 'خطأ') : q.kind === 'tap' ? q.m!.tap![t.solution as number] : q.kind === 'num' || q.kind === 'text' ? arn(String(t.solution)) : Array.isArray(t.solution) ? t.solution.join('، ') : '')
 function Question({ g, p, s, R, onNext }: { g: Goal; p: Pool; s: Extract<Step, { k: 'q' }>; R: Revs; onNext: () => void }) {
   const q = s.x.q, d = p.ideas[s.idea], [v, setV] = useState<unknown>(), [t, setT] = useState<Try | null>(null), [busy, setBusy] = useState(false), [f, setF] = useState<'swap' | 'edit' | 'off' | null>(null), [note, setNote] = useState('')
   const all = R.r.filter((r) => r.goal === g.id && r.item === s.x.key), m = all.find((r) => r.mine), others = all.filter((r) => !r.mine)
@@ -211,7 +212,7 @@ function QForm({ from, onSave, busy, en, sure }: { from?: Partial<NewQ>; onSave:
     <label className="trv-f">السؤال<textarea className="input" rows={2} required minLength={3} maxLength={400} dir={dir} value={q} onChange={(x) => setQ(x.target.value)} /></label>
     {k === 'choice' && <>{sure && <small>اكتبي الجواب الصحيح في الخانة الأولى.</small>}{o.map((x, i) => <label key={i} className="trv-f">{i ? `جواب خاطئ ${num(i)}` : 'الجواب الصحيح'}<input className="input" required={i < 2} maxLength={160} dir={dir} value={x} onChange={(y) => setO(o.map((z, j) => (j === i ? y.target.value : z)))} /></label>)}</>}
     {k === 'tf' && <div className="chips"><button type="button" className="mg-pick mg-chip" aria-pressed={a !== false} onClick={() => setA(true)}>الجملة صحيحة</button><button type="button" className="mg-pick mg-chip" aria-pressed={a === false} onClick={() => setA(false)}>الجملة خاطئة</button></div>}
-    {k === 'text' && <label className="trv-f">الجواب الصحيح، كما يكتبه الطالب<input className="input" required maxLength={160} dir={dir} value={String(a ?? '')} onChange={(x) => setA(x.target.value)} /></label>}
+    {k === 'text' && <label className="trv-f">الجواب الصحيح، كما يكتبه الطالب<input className="input" required maxLength={160} dir={dir} value={String(a ?? '')} onChange={(x) => setA(x.target.value)} /><small><b>انتبهي:</b> النظام يقارن جواب الطالب بهذا الجواب حرفًا بحرف. استعمليه لكلمة أو كلمتين لهما كتابة واحدة، مثل: مفرد «أبواب». أما الفكرة العامة والرأي والسبب، فاجعليها «اختيار من متعدد».</small></label>}
     <label className="trv-f">الشرح الذي يراه الطالب إذا أخطأ (اختياري)<input className="input" maxLength={400} value={e} onChange={(x) => setE(x.target.value)} /></label>
     <button className="btn btn-primary" disabled={busy}>احفظي السؤال</button></form>
 }

@@ -4,14 +4,14 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { MATH, MathFig, TxFrac, mathReady } from './MathAsk'
 import type { MFig } from './MathAsk'
-import { WordView, wordReady } from './WordAsk'
+import { WORD, WordView, wordReady } from './WordAsk'
 import './paths.css'
 
 export type Region = 'a' | 'b' | 'ab' | 'o'
 export interface Show { names: string[]; at: Record<string, Region> }
 export interface PItem {
   id: number; kind: string; q: string; twin?: boolean
-  options?: { i: number; t: string }[]; bins?: string[]; items?: string[]; names?: string[]; show?: Show; /** يسمعها بصوت الجهاز */ hear?: string; /** معنى السؤال الإنجليزي بالعربية، وهل يظهر من البداية */ arq?: string; arqOpen?: boolean; /** رسم أو خانات الرياضيات */ m?: MFig
+  options?: { i: number; t: string }[]; bins?: string[]; items?: string[]; names?: string[]; show?: Show; /** يسمعها بصوت الجهاز */ hear?: string; /** معنى السؤال الإنجليزي بالعربية، وهل يظهر من البداية */ arq?: string; arqOpen?: boolean; /** صوت مسجّل يسمعه قبل أن يجيب */ say?: string; /** يكتب بلوحة الصفحة: ١ كلمة، ٢ جملة */ kb?: number; /** رسم أو خانات الرياضيات */ m?: MFig
 }
 export interface Verdict { ok: boolean; why?: string; explain?: string; solution?: unknown }
 
@@ -85,7 +85,7 @@ const obj = (v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? v
 
 /** هل اكتملت إجابة السؤال؟ */
 export function complete(q: PItem, v: unknown) {
-  if (q.kind === 'tap' || q.kind === 'word') return wordReady(q, v)
+  if (WORD.includes(q.kind)) return wordReady(q, v)
   if (MATH.includes(q.kind)) return mathReady(q, v)
   if (q.kind === 'choice' || q.kind === 'tf') return v !== undefined && v !== null
   if (q.kind === 'color') return Array.isArray(v) && v.length > 0
@@ -107,7 +107,7 @@ export function ItemView({ q, v, set, verdict, en }: { q: PItem; v: unknown; set
     })
     old.current = now
   }, [v])
-  if (q.kind === 'tap' || q.kind === 'word') return <WordView q={q} v={v} set={set} off={off} sol={sol} />
+  if (WORD.includes(q.kind)) return <WordView q={q} v={v} set={set} off={off} sol={sol} />
   const show = <>{q.m && <MathFig m={q.m} />}{q.show && <div className="pt-show"><Venn names={q.show.names} at={q.show.at} /></div>}</>
   if (MATH.includes(q.kind)) return <MathFig m={q.m!} kind={q.kind} v={v} set={set} off={off} sol={sol} />
   const tray = (left: string[]) => (

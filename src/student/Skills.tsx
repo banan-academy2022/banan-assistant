@@ -5,8 +5,9 @@ import type { PItem } from '../features/paths/item'
 import { SND as SN, N, sb, tone } from './core'
 import { pilotLog } from './Paths'
 import { MathFig, MATH } from '../features/paths/MathAsk'
-import { Arq, Demo, Hear, Steps, toolHint } from '../features/paths/WordAsk'
+import { Arq, Demo, Ear, Hear, Steps, Where, toolHint } from '../features/paths/WordAsk'
 import type { HowTo } from '../features/paths/WordAsk'
+import { Keys } from '../features/paths/Keys'
 import { UNITS, goalFn, unitAt } from '../features/paths/units'
 import { Lab, hasLab, labName } from '../features/paths/Lab'
 import { Board } from './Board'
@@ -70,12 +71,13 @@ const parts = (t: string) => t.split(/[،,؛;\s{}]+/).map((x) => x.replace(/\d/g
 
 export function Ask(p: Parameters<typeof AskBox>[0]) {
   const t = p.ver ? '' : toolHint(p.q)
-  return <>{t && <p className="wa-t" dir="rtl">{t}</p>}<AskBox {...p} /></>
+  return <>{t && <p className="wa-t" dir="rtl">{t}</p>}{p.q.say && <Ear key={p.q.say} t={p.q.say} />}<AskBox {...p} /></>
 }
 function AskBox({ q, v, set, text, setText, ver, en }: { en?: boolean; q: SQ; v: unknown; set: (v: unknown) => void; text: string; setText: (t: string) => void; ver: { ok: boolean; solution?: unknown } | null }) {
   const show = <>{q.m && <MathFig m={q.m} />}{q.show && <div className="pt-show"><Venn names={q.show.names} at={q.show.at} /></div>}</>
   if (q.kind === 'set') return <>{show}<SetBox v={v} set={set} num={q.num} items={q.items as string[] | undefined} text={text} setText={setText} off={!!ver} /></>
   if (q.kind === 'num') return <>{show}<input className="sk-num" value={text} disabled={!!ver} onChange={(e) => { const t = e.target.value.replace(/[^\d٠-٩۰-۹]/g, '').slice(0, 8).replace(/\d/g, (d) => '٠١٢٣٤٥٦٧٨٩'[+d]); setText(t); set(t || undefined) }} inputMode="numeric" autoComplete="off" aria-label="اكتب العدد" placeholder="اكتب العدد" /></>
+  if (q.kind === 'text' && q.kb) { const put = (t: string) => { const x = t.replace(/^\s+/, '').slice(0, 160); SND.tap(); setText(x); set(x.trim() || undefined) }; return <>{show}<div className="sk-kb"><p className={ver ? 'off' : ''} aria-live="polite">{text || <span>اكتب هنا</span>}</p>{!ver && <Keys v={text} set={put} more={q.kb === 1} line={q.kb === 2 ? '،.؟!' : undefined} onGo={() => {}} />}</div></> }
   if (q.kind === 'text') return <>{show}<textarea className="sk-text" dir={en ? 'ltr' : 'rtl'} rows={2} value={text} disabled={!!ver} onChange={(e) => { const t = e.target.value.replace(/\n/g, ' ').slice(0, 160); setText(t); set(t.trim() || undefined) }} autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false} aria-label={en ? 'Write your answer' : 'اكتب جوابك'} placeholder={en ? 'Write here' : 'اكتب هنا'} /></>
   return <ItemView en={en} q={q} v={v} set={(x) => { SND.tap(); set(x) }} verdict={ver} />
 }
@@ -132,7 +134,7 @@ export function Skill({ goal, onExit }: { goal: string; onExit: () => void }) {
         <h1 className="sk-q" dir={d.en ? 'ltr' : 'rtl'}><Tx t={q.q} /></h1><Hear key={`e${cur.k}`} t={q.hear} />{!res && <Arq key={`a${cur.k}`} t={q.arq} open={q.arqOpen} />}
         <div dir={d.en ? 'ltr' : 'rtl'} key={cur.k}><Ask en={d.en} q={q} v={v} set={setV} text={text} setText={setText} ver={res ? { ok: !!res.ok, solution: res.solution ?? (res.ok ? v : undefined) } : null} /></div>
         {res && <div className={'pt-fb' + (res.ok ? '' : ' no')} aria-live="polite"><b>{res.ok ? 'إجابة صحيحة' : 'انظر أين الخطأ'}</b>
-          {!res.ok && <><p><Tx t={res.why ?? ''} /></p>{!!res.steps?.length ? <ol className="sk-steps">{res.steps.map((s) => <li key={s} dir="auto"><Tx t={s} /></li>)}</ol> : res.more && <p><Tx t={res.more} /></p>}<Sol q={q} s={res.solution} />{res.stop && <p>هذه الفكرة ستشرحها لك معلمتك. أكمل الآن باقي الأسئلة.</p>}</>}</div>}
+          {!res.ok && <><p><Tx t={res.why ?? ''} /></p>{!!res.steps?.length ? <ol className="sk-steps">{res.steps.map((s) => <li key={s} dir="auto"><Tx t={s} /></li>)}</ol> : res.more && <p><Tx t={res.more} /></p>}<Sol q={q} s={res.solution} />{q.kind !== 'mark' && <Where text={d.passage?.text} hints={[res.why, res.more, q.q]} />}{res.stop && <p>هذه الفكرة ستشرحها لك معلمتك. أكمل الآن باقي الأسئلة.</p>}</>}</div>}
         {err && <p className="pa-err">{err}</p>}
         <div className="pa-row">{res ? <button type="button" className="pa-btn" onClick={next}>{res.ok || res.stop ? 'التالي' : 'فهمت، سؤال آخر'}</button> : <button type="button" className="pa-btn" disabled={busy || !ready(q, v, text)} onClick={send}>تأكيد</button>}</div>
         {unitAt(st).th === 'math' && <Board key={`b${cur.k}`} />}
@@ -146,7 +148,7 @@ const Idea = ({ at }: { at?: [number, number, string] }) => at ? <p className="s
 /** الجواب الصحيح لما يُكتب كتابة (الاختيارات والأشكال يظهر جوابها عليها) */
 export const Sol = ({ q, s }: { q: SQ; s: unknown }) => q.kind === 'set' ? <p>الجواب: <b className="sk-a">{(s as string[]).length ? `{${(s as string[]).join('، ')}}` : 'Ø'}</b></p> : q.kind === 'num' ? <p>الجواب: <b className="sk-a">{String(s).replace(/\d/g, (d) => '٠١٢٣٤٥٦٧٨٩'[+d])}</b></p> : q.kind === 'text' ? <p>الجواب: <b className="sk-a" dir="auto">{String(s)}</b></p> : MATH.includes(q.kind) && s !== undefined && q.kind !== 'line' ? <><p>الجواب:</p><MathFig m={q.m!} kind={q.kind} v={q.kind === 'shade' ? Array.from({ length: s as number }, (_, i) => i) : s} off /></> : null
 
-interface QV { en?: boolean; passage?: Pass | null; q: SQ | null; i: number; n: number; end?: { good: string[]; back: string[] } }
+interface QV { /** معاني الكلمات: بلا نص */ hide?: boolean; en?: boolean; passage?: Pass | null; q: SQ | null; i: number; n: number; end?: { good: string[]; back: string[] } }
 export function SkillQuiz({ lesson, part, title, onExit }: { lesson: number; /** أي هدف من الدرس */ part: string; title: string; onExit: () => void }) {
   const [c, setC] = useState<QV | null>(null), [v, setV] = useState<unknown>(), [text, setText] = useState(''), [err, setErr] = useState(''), [busy, setBusy] = useState(false), [ps, setPs] = useState<Pass | null>(null), cls = theme(part)
   useEffect(() => { skillsCall<QV>({ action: 'quiz', station: lesson }, part).then((x) => { setC(x); setPs(x.passage ?? null) }).catch((e) => setErr(e.message)) }, [lesson, part])
@@ -162,7 +164,7 @@ export function SkillQuiz({ lesson, part, title, onExit }: { lesson: number; /**
   return (
     <div className={cls}><Top onBack={onExit}>{c && <Bar n={c.n} i={c.i} />}</Top>
       <main className="pa-play">{!c?.q ? (err ? <p className="pa-err">{err}</p> : <div className="pa-load" />) : <>
-        {ps && <Passage p={ps} en={c.en} />}<h1 className="sk-q" dir={c.en ? 'ltr' : 'rtl'}><Tx t={c.q.q} /></h1><Hear key={`e${c.i}`} t={c.q.hear} /><Arq key={`a${c.i}`} t={c.q.arq} open={c.q.arqOpen} /><div dir={c.en ? 'ltr' : 'rtl'} key={c.i}><Ask en={c.en} q={c.q} v={v} set={setV} text={text} setText={setText} ver={null} /></div>{err && <p className="pa-err">{err}</p>}
+        {ps && !c.hide && <Passage p={ps} en={c.en} />}<h1 className="sk-q" dir={c.en ? 'ltr' : 'rtl'}><Tx t={c.q.q} /></h1><Hear key={`e${c.i}`} t={c.q.hear} /><Arq key={`a${c.i}`} t={c.q.arq} open={c.q.arqOpen} /><div dir={c.en ? 'ltr' : 'rtl'} key={c.i}><Ask en={c.en} q={c.q} v={v} set={setV} text={text} setText={setText} ver={null} /></div>{err && <p className="pa-err">{err}</p>}
         <div className="pa-row"><button type="button" className="pa-btn" disabled={busy || !ready(c.q, v, text)} onClick={send}>{c.i < c.n - 1 ? 'التالي' : 'سلّم الكويز'}</button></div>{unitAt(parseInt(part)).th === 'math' && <Board key={`b${c.i}`} />}</>}</main></div>
   )
 }
