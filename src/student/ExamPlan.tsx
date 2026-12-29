@@ -22,7 +22,7 @@ export function ExamList({ plans, onOpen }: { plans: Exam[]; onOpen: (id: number
   const week = new Date(Date.now() + 7 * 86400_000).toLocaleDateString('en-CA', { timeZone: 'Asia/Hebron' }), G = ([['امتحانات الأسبوع', plans.filter((e) => e.day <= week)], ['امتحانات بعد هذا الأسبوع', plans.filter((e) => e.day > week)]] as [string, Exam[]][]).filter((x) => x[1].length)
   return <>{G.map(([t, l0], i) => <section key={t} className="dy-sec ex-l"><h2>{t}</h2>{!i && <p>هذه ليست من مهام اليوم. ابدأ بها متى شئت، والأفضل كل يوم خطوتان أو ثلاث.</p>}
     {l0.map((e) => { const l = left(e), n = e.steps.length; return <button key={e.id} type="button" className="ex-c" onClick={() => { SND.tap(); onOpen(e.id) }}>
-      <span><b>{e.subj}</b><em>{inDays(e.day)}</em></span><small>{e.title}، {dayName(e.day)}</small><Bar e={e} /><small>{!l ? 'أنهيت الخطة كلها ✓' : l === n ? `${N(n)} خطوة، ابدأ بالأولى` : `أنهيت ${N(n - l)} من ${N(n)}`}</small></button> })}</section>)}</>
+      <span><b>{e.subj}</b><em>{inDays(e.day)}</em></span><small>{e.title}، {dayName(e.day)}</small><Bar e={e} /><small>{!l ? 'أنهيت الخطة كلها ✓' : l === n ? `${N(n)} ${n > 10 ? 'خطوة' : 'خطوات'}، ابدأ بالأولى` : `أنهيت ${N(n - l)} من ${N(n)}`}</small></button> })}</section>)}</>
 }
 
 export function ExamPlan({ plan: first, onExit }: { plan: Exam; onExit: () => void }) {
@@ -37,7 +37,7 @@ export function ExamPlan({ plan: first, onExit }: { plan: Exam; onExit: () => vo
   const parts = [...new Set(e.steps.map((x) => x.s))], l = left(e), n = e.steps.length
   return <div className="dy"><header className="dy-top"><div><b>امتحان {e.subj}</b><small>{inDays(e.day)}، {dayName(e.day)}</small></div><button type="button" onClick={onExit}>رجوع</button></header>
     <main>
-      <div className="dy-h"><h1>خطة الامتحان</h1><p>{!l ? 'أنهيت الخطة كلها. أنت مستعد، نم مبكرًا.' : l === n ? `${N(n)} خطوة بالترتيب. ابدأ بالأولى.` : `أنهيت ${N(n - l)} من ${N(n)}.`}</p><Bar e={e} /></div>
+      <div className="dy-h"><h1>خطة الامتحان</h1><p>{!l ? 'أنهيت الخطة كلها. أنت مستعد، نم مبكرًا.' : l === n ? `${N(n)} ${n > 10 ? 'خطوة' : 'خطوات'} بالترتيب. ابدأ بالأولى.` : `أنهيت ${N(n - l)} من ${N(n)}.`}</p><Bar e={e} /></div>
       {err && <p className="dy-err">{err}</p>}
       {parts.map((s) => { const own = e.steps.filter((x) => x.s === s), d = own.filter((x) => x.st === 'done').length; return <section key={s} className="dy-sec"><h2><span dir="auto">{e.parts.find((p) => p.id === s)?.title ?? 'آخر الخطة'}</span>{d > 0 && <small>{d === own.length ? 'أنهيته ✓' : `${N(d)} من ${N(own.length)}`}</small>}</h2>
         <ol className="dy-day">{own.map((x) => x.st === 'now' ? <li key={x.id} className="n ex-n"><i>{N(e.steps.indexOf(x) + 1)}</i><Now x={x} busy={busy} go={(a) => go(a, x)} /></li>
