@@ -33,7 +33,7 @@ export const result = (o: Out[], reach: number, x: Pick<Read, 'why' | 'tries' | 
 
 /* ===== الصوت النموذجي ===== */
 /** يُرفع مع كل تغيير في ملفات public/read حتى لا يختلط فهرس جديد بصوت قديم محفوظ في الجهاز */
-const VER = 8
+const VER = 9
 const HOME = 'https://students.banan-academy.com/read/', base = () => (/^(students\.|localhost)/.test(location.hostname) ? new URL('read/', location.href).href : HOME)
 /** مجلد «كلماتي بالإنجليزية» بجانب ملفات القراءة */
 export const vocBase = () => base().replace(/read\/$/, 'voc/')

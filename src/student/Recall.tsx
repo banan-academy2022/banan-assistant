@@ -49,7 +49,7 @@ export function Recall({ list: list0, title, mix, exam, onExit }: { list: RQ[]; 
       <h1 className="sk-q" dir={dir}><Tx t={q.q} /></h1><Hear key={`e${r.n}`} t={q.hear} /><Arq key={`a${r.n}`} t={q.arq} open={q.arqOpen} />
       <div dir={dir} key={r.n}><Ask en={c.en} q={q} v={v} set={setV} text={text} setText={setText} ver={res ? { ok: !!res.ok, solution: res.solution ?? (res.ok ? v : undefined) } : null} /></div>
       {res && <div className={'pt-fb' + (res.ok ? '' : ' no')} aria-live="polite"><b>{res.ok ? (res.kept ? 'صحيح، وثبتت في ذاكرتك' : 'إجابة صحيحة') : 'انظر أين الخطأ'}</b>
-        {!res.ok && <><p><Tx t={res.why ?? ''} /></p>{res.more && <p><Tx t={res.more} /></p>}<Sol q={q} s={res.solution} /><p>{res.help ? 'ستشرحها لك معلمتك من جديد.' : exam ? 'ستراجع هذه الفكرة بعد الاختبار.' : mix ? 'سيأتيك سؤال آخر على الفكرة نفسها.' : 'ستعود إليك هذه الفكرة في يوم آخر.'}</p></>}</div>}
+        {!res.ok && <><p><Tx t={res.why ?? ''} /></p>{res.more && <p>{/[؀-ۿ]/.test(res.more) ? <Tx t={res.more} /> : <bdi><Tx t={res.more} /></bdi>}</p>}<Sol q={q} s={res.solution} /><p>{res.help ? 'ستشرحها لك معلمتك من جديد.' : exam ? 'ستراجع هذه الفكرة بعد الاختبار.' : mix ? 'سيأتيك سؤال آخر على الفكرة نفسها.' : 'ستعود إليك هذه الفكرة في يوم آخر.'}</p></>}</div>}
       {err && <p className="pa-err">{err}</p>}
       <div className="pa-row">{res ? <button type="button" className="pa-btn" onClick={() => setAt(at + 1)}>التالي</button> : <button type="button" className="pa-btn" disabled={busy || !ready(q, v, text)} onClick={send}>تأكيد</button>}</div>
       {unit(r.goal).th === 'math' && <Board key={`b${r.n}`} />}

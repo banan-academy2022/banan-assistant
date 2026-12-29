@@ -66,11 +66,11 @@ function Chain({ q, v, set, off, sol }: VP) {
     <ol>{m.s.map(([t, O], k) => {
       const mine = l[k], done = typeof mine === 'number'
       if (!off && !done && k !== cur) return first >= 0 && k > first && re < 0 ? null : <li key={k} className="w"><b>{t}</b></li>
-      if (off) { const ok = mine === best[k]; return <li key={k} className={ok ? 'ok' : 'no'}><b>{t}</b><span>{!ok && done && <del>{O[mine as number]}</del>}<em>{O[best[k]]}</em></span></li> }
-      return k === cur ? <li key={k} className="cur"><b>{t}</b><div>{O.map((o, i) => <button key={o} type="button" aria-pressed={mine === i} onClick={() => put(k, i)}>{o}</button>)}</div></li>
-        : <li key={k}><b>{t}</b><button type="button" className="got" aria-label={`غيّر ${t}`} onClick={() => setRe(k)}>{O[mine as number]}<small>تغيير</small></button></li>
+      if (off) { const ok = mine === best[k]; return <li key={k} className={ok ? 'ok' : 'no'}><b>{t}</b><span>{!ok && done && <del><bdi>{O[mine as number]}</bdi></del>}<em><bdi>{O[best[k]]}</bdi></em></span></li> }
+      return k === cur ? <li key={k} className="cur"><b>{t}</b><div>{O.map((o, i) => <button key={o} type="button" aria-pressed={mine === i} onClick={() => put(k, i)}><bdi>{o}</bdi></button>)}</div></li>
+        : <li key={k}><b>{t}</b><button type="button" className="got" aria-label={`غيّر ${t}`} onClick={() => setRe(k)}><bdi>{O[mine as number]}</bdi><small>تغيير</small></button></li>
     })}</ol>
-    {m.view && (off || first < 0) && <div className="wa-ad"><small>{off ? 'بعد التركيب:' : 'هذا ما ركّبته. اقرأه قبل أن تؤكّد:'}</small>{m.s.map(([t, O], k) => <p key={t} className={/عنوان/.test(t) ? 'h' : ''}>{O[off ? best[k] : l[k] as number]}</p>)}</div>}
+    {m.view && (off || first < 0) && <div className="wa-ad"><small>{off ? 'بعد التركيب:' : 'هذا ما ركّبته. اقرأه قبل أن تؤكّد:'}</small>{m.s.map(([t, O], k) => <p key={t} className={/عنوان/.test(t) ? 'h' : ''}><bdi>{O[off ? best[k] : l[k] as number]}</bdi></p>)}</div>}
   </div>
 }
 /** صوت مسجّل: كلمة أو جملة. يسمعه كما يشاء */
