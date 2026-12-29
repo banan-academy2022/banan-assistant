@@ -5,7 +5,9 @@ import type { Card, PItem, Verdict } from '../features/paths/item'
 import { N, sb, tone } from './core'
 import { Listen } from './Listen'
 import type { Gloss } from '../features/paths/speech'
-import './paths.css'
+import { Route } from '../features/paths/Route'
+import type { Stop, Theme } from '../features/paths/Route'
+import '../features/paths/kid.css'
 
 type Lv = 'learn' | 'aloud' | 'easy' | 'medium' | 'hard' | 'quiz' | 'support' | 'champ' | 'review'
 interface Station { id: number; title: string; levels: Lv[]; stars: Record<string, number>; learned: boolean; quiz: string | null; hasAloud: boolean; free?: boolean; aloud: string | null }
@@ -62,42 +64,8 @@ function unlocked(s: Station, k: Lv) {
   return i === 0 ? !s.levels.includes('learn') || s.learned : !s.levels.includes(PLAY[i - 1] as Lv) || (s.stars[PLAY[i - 1]] ?? 0) > 0
 }
 
-type Theme = 'math' | 'ar' | 'en'
 const themeOf = (u: PUnit): Theme => (u.lang === 'en' ? 'en' : /رياض/.test(u.subject) ? 'math' : 'ar')
 const thClass = (t: Theme) => `pa pt-dark th-${t}`
-// شكل المحطة لكل مادة: دائرة بتدريج هندسي، نجمة ثمانية، سداسي
-const SHAPE: Record<Theme, React.ReactNode> = {
-  math: <><circle cx="50" cy="50" r="38" className="f" />{Array.from({ length: 24 }, (_, i) => <path key={i} className="t" d={`M50 ${i % 6 ? 5 : 2}V9`} transform={`rotate(${i * 15} 50 50)`} />)}</>,
-  ar: <><path className="t" d="M50 2 64 16H84V36L98 50 84 64V84H64L50 98 36 84H16V64L2 50 16 36V16H36z" /><path className="f" d="M50 10 61.5 22H78V38.5L90 50 78 61.5V78H61.5L50 90 38.5 78H22V61.5L10 50 22 38.5V22H38.5z" /></>,
-  en: <><path className="t" d="M50 2 91.6 26V74L50 98 8.4 74V26z" /><path className="f" d="M50 11 83.8 30.5V69.5L50 89 16.200 69.5V30.5z" /></>,
-}
-interface Stop { key: string | number; label: string; ltr?: boolean; sub: React.ReactNode; mark: React.ReactNode; state: 'done' | 'cur' | 'open' | 'lock'; onClick: () => void }
-const ROW = 132
-/** خط السير: محطات متعرّجة على خط واحد، والجزء المنجز مضاء */
-function Route({ stops, theme }: { stops: Stop[]; theme: Theme }) {
-  const x = (i: number) => (i % 2 ? 26 : 74), y = (i: number) => ROW * i + ROW / 2
-  const seg = (i: number) => { const a = y(i), b = y(i + 1), m = (a + b) / 2; return `M${x(i)} ${a}C${x(i)} ${m} ${x(i + 1)} ${m} ${x(i + 1)} ${b}` }
-  return (
-    <div className="pa-route" style={{ height: ROW * stops.length }}>
-      <svg className="pa-line" viewBox={`0 0 100 ${ROW * stops.length}`} preserveAspectRatio="none" aria-hidden="true">
-        {stops.slice(1).map((_, i) => <g key={i}><path className="rail" d={seg(i)} />{stops[i].state === 'done' && <path className="lit" d={seg(i)} />}</g>)}
-      </svg>
-      {stops.map((s, i) => {
-        const right = x(i) > 50
-        return (
-          <div key={s.key}>
-            <button type="button" className={'pa-stop ' + s.state} disabled={s.state === 'lock'} aria-label={s.label} style={{ left: `${x(i)}%`, top: y(i) }} onClick={s.onClick}>
-              <svg viewBox="0 0 100 100" aria-hidden="true">{SHAPE[theme]}</svg><span>{s.mark}</span>
-            </button>
-            <div className={'pa-tag ' + s.state} style={{ top: y(i), ...(right ? { right: 'calc(26% + 58px)', left: 0, textAlign: 'left' } : { left: 'calc(26% + 58px)', right: 0, textAlign: 'right' }) }}>
-              <b dir={s.ltr ? 'ltr' : 'rtl'}>{s.label}</b>{s.sub}
-            </div>
-          </div>
-        )
-      })}
-    </div>
-  )
-}
 /** نجوم الصف كله معًا: هدف جماعي بلا ترتيب بين الطلاب */
 const ClassGoal = ({ have, goal }: { have: number; goal: number }) => (
   <section className="pa-goal"><div><b>هدف الصف</b><span>{N(have)} من {N(goal)} نجمة</span></div><i><u style={{ width: `${Math.min(100, (have / goal) * 100)}%` }} /></i><p>نجومك ونجوم زملائك تتجمّع هنا للوصول إلى الهدف معًا.</p></section>

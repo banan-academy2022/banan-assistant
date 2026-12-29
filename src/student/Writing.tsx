@@ -5,7 +5,7 @@ import type { PItem, Verdict } from '../features/paths/item'
 import { PIECE, Para, WCardView, pieceRole } from '../features/writing/parts'
 import type { WCard, WTask } from '../features/writing/parts'
 import { N, sb, tone } from './core'
-import './paths.css'
+import '../features/paths/kid.css'
 
 interface Row { id: number; title: string; goal: string; status: string; learned: boolean; passed: boolean }
 interface St { id: number; title: string; goal: string; cards: WCard[]; write: WTask; carry: { k: string; t: string }[]; topic: string | null; learned: boolean; passed: boolean; status: string; parts: Record<string, string>; note: string | null; marks: string[] | null }

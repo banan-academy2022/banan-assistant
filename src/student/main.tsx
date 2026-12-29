@@ -4,7 +4,7 @@ import './fonts.css'
 import './student.css'
 import './day.css'
 import StudentApp from './StudentApp'
-import './lux.css'
+import '../features/paths/lux.css'
 import { lux } from './core'
 
 lux()

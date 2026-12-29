@@ -3,12 +3,13 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { hush, sentences, speak, whenVoice } from '../features/paths/speech'
 import { SND, sb } from './core'
 import { pilotLog } from './Paths'
-import { skillsCall, theme } from './Skills'
+import { skillsCall } from './Skills'
+import { theme } from '../features/paths/KidAsk'
 import { ReadJob } from '../features/paths/SpeedRead'
 import type { Read } from '../features/paths/readText'
 import { Tx } from '../features/paths/item'
 import { BookSteps } from './BookTime'
-import './paths.css'
+import '../features/paths/kid.css'
 
 interface D { ask5?: [string, string, string, string[]?][] | null; texts?: string[] | null; k: 'book' | 'rec' | 'story'; en: boolean; skill: string; steps: string[]; text: string | null; ask: string | null; hide?: boolean; back: { note: string; by: 'sup' | 'teacher' } | null; sent: boolean; max: number }
 const clock = (x: number) => `${Math.floor(x / 60)}:${String(Math.floor(x % 60)).padStart(2, '0')}`.replace(/\d/g, (d) => '٠١٢٣٤٥٦٧٨٩'[+d])

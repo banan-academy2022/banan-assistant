@@ -1,7 +1,7 @@
 // ألوان «حبر وذهبي» لصفحة الطالب. لا تغيّر ملفات CSS نفسها: كل لون من ألوان الشعار القديمة
 // يصير var(--lx-…, اللون القديم)، والقيم الجديدة لا تعمل إلا مع html.lux (تضعه StudentApp).
 // ألوان «صحيح/خطأ» لا تتغيّر حتى لا يختلط الذهبي بمعنى الإجابة.
-import { readFileSync, readdirSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import postcss from 'postcss'
 import type { Plugin } from 'vite'
 
@@ -65,7 +65,7 @@ export function luxPlugin(): Plugin {
       if (!f.endsWith('.css') || !DIRS.some((d) => f.includes('/' + d + '/'))) return
       if (!f.endsWith('/lux.css')) return { code: run(code, new Map(), f), map: null }
       const defs = new Map<string, string>()
-      for (const d of DIRS) for (const n of readdirSync(d)) if (n.endsWith('.css') && n !== 'lux.css') run(readFileSync(`${d}/${n}`, 'utf8'), defs)
+      for (const d of DIRS.filter((x) => existsSync(x))) for (const n of readdirSync(d)) if (n.endsWith('.css') && n !== 'lux.css') run(readFileSync(`${d}/${n}`, 'utf8'), defs)
       return { code: `.lux{${[...defs].map(([k, v]) => `${k}:${v}`).join(';')}}\n${code}`, map: null }
     },
   }
