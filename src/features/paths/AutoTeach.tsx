@@ -6,12 +6,12 @@ import { supabase } from '../../lib/supabase'
 import { useToast } from '../../pages/admin/shared'
 
 interface Item { subj: string; title: string; goals: number; jobs: number }
-interface AutoDay { n: number; items: Item[]; exams: { subj: string; title: string; days: number }[] | null }
+interface AutoDay { n: number; skills: string | null; items: Item[]; exams: { subj: string; title: string; days: number }[] | null }
 interface Cls { id: number; name: string; active: boolean; n: number; last: string | null; days: AutoDay[] }
 const cnt = (n: number, one: string, two: string, few: string) => n === 1 ? one : n === 2 ? two : `${num(n)} ${few}`
 const what = (i: Item) => [i.goals > 0 && cnt(i.goals, 'هدف', 'هدفان', 'أهداف'), i.jobs > 0 && cnt(i.jobs, 'واجب', 'واجبان', 'واجبات')].filter(Boolean).join(' و')
 function DayRow({ d, label }: { d: AutoDay; label: string }) {
-  return <div><b>{label}</b><ul>{d.items.map((i, k) => <li key={k}>{i.subj}، <span dir="auto">{i.title}</span>: {what(i)}</li>)}{(d.exams ?? []).map((e, k) => <li key={`e${k}`}>خطة امتحان {e.subj} ({e.title})، موعده {e.days === 1 ? 'في اليوم التالي' : e.days === 2 ? 'بعد يومين' : `بعد ${num(e.days)} أيام`}</li>)}</ul></div>
+  return <div><b>{label}</b><ul>{d.items.map((i, k) => <li key={k}>{i.subj}، <span dir="auto">{i.title}</span>: {what(i)}</li>)}{d.skills && <li>مهارتي: {d.skills}</li>}{(d.exams ?? []).map((e, k) => <li key={`e${k}`}>خطة امتحان {e.subj} ({e.title})، موعده {e.days === 1 ? 'في اليوم التالي' : e.days === 2 ? 'بعد يومين' : `بعد ${num(e.days)} أيام`}</li>)}</ul></div>
 }
 export function AutoTeach() {
   const toast = useToast(), [l, setL] = useState<Cls[] | null>(null), [busy, setBusy] = useState(false), [ask, setAsk] = useState<Cls | null>(null)
