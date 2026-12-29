@@ -1,12 +1,12 @@
 /** 📖 برنامج القراءة عند الطالب: أول مرة قراءة قصيرة تحدد البداية، ثم درس بعد درس. */
 import { useEffect, useState } from 'react'
-import { ReadPlace, ReadPlay } from '../features/paths/ReadPlay'
-import type { PlayApi, Probe, RLesson } from '../features/paths/ReadPlay'
+import { ReadPlace, ReadPlaceTexts, ReadPlay } from '../features/paths/ReadPlay'
+import type { PlayApi, Probe, RLesson, TextProbe } from '../features/paths/ReadPlay'
 import type { Read } from '../features/paths/readText'
 import { SND, sb } from './core'
 import { pilotLog } from './Paths'
 
-export interface RLang { lang: 'ar' | 'en'; track: 'base' | 'creative'; place: boolean; grade: number; next: string | null; today: number; soon: boolean; steps: { id: string; stage: number; title: string; st: 'done' | 'skip' | 'open' | 'lock' | 'soon'; back: string | null }[] }
+export interface RLang { lang: 'ar' | 'en'; track: 'base' | 'creative'; place: boolean; /** اختبار البداية بنصوص كاملة، لا بحروف وكلمات */ texts?: boolean; grade: number; next: string | null; today: number; soon: boolean; steps: { id: string; stage: number; title: string; st: 'done' | 'skip' | 'open' | 'lock' | 'soon'; back: string | null }[] }
 async function call<T>(body: Record<string, unknown>): Promise<T> {
   if (!sb) throw new Error('الموقع غير متصل.')
   const { data, error } = await sb.functions.invoke('reading', { body })
@@ -29,6 +29,7 @@ export function Reading({ l, onExit }: { l: RLang; onExit: () => void }) {
       await call({ action: 'sent', lesson: l.next, path, secs, read })
     },
   }
+  if (l.place && l.texts) return <ReadPlaceTexts en={en} api={api} onExit={onExit} get={(text) => call<TextProbe>({ action: 'probe', lang: l.lang, text })} onDone={async (level, log) => { await call({ action: 'placed', lang: l.lang, level, log }); SND.win() }} />
   if (l.place) return <ReadPlace en={en} grade={l.grade} api={api} onExit={onExit} get={(stage) => call<Probe>({ action: 'probe', lang: l.lang, stage })} onDone={async (stage, log) => { await call({ action: 'placed', lang: l.lang, stage, log }); SND.win() }} />
   if (!d) return <div className="rp"><header className="rp-top"><button type="button" onClick={onExit}>→ رجوع</button></header><main><div className="rp-c">{err ? <p className="rp-err">{err}</p> : <p>لحظة…</p>}</div></main></div>
   return <ReadPlay l={d.lesson} gate={d.gate} note={d.note} api={api} onExit={onExit} />

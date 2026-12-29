@@ -203,3 +203,18 @@ export function ReadPlace({ en, grade, get, onDone, onExit, api }: { en: boolean
   return wrap(part === 'pick' ? <Pick key={`p${d.stage}${R.current.log.length}`} title="اسمع، ثم اختر ما سمعته" items={d.items.map((x) => ({ ...x, a: x.t }))} en={en} say={(t) => B.say(B.has(t) ? t : `/${t}/`)} score={(ok) => { R.current.total++; if (ok) R.current.right++ }} api={api} onDone={nextPart} />
     : <ReadJob key={`r${d.stage}`} text={d.read!} en={en} title="اقرأ بصوتك" note={null} quick once lone={d.stage <= 4} lim={d.lim} pace={d.stage <= 4 ? 4 : 1.8} local log={api.log} onPlain={() => settle(null)} onSend={async (_, __, r) => settle(r.why === 'done' || r.why === 'user' ? r.bad.length + (r.reach < d.read!.split(/\s+/).length - 1 ? 99 : 0) : 99)} />)
 }
+export interface TextProbe { stage: number; read: string; qs: [string, string, string, string][]; lim: number }
+/** اختبار البداية بالنصوص: يقرأ نصًّا بصوته ثم يجيب عنه، والنص الثاني أطول لمن نجح في الأول. لا حروف ولا كلمات مفردة */
+export function ReadPlaceTexts({ en, get, onDone, onExit, api }: { en: boolean; get: (n: number) => Promise<TextProbe>; onDone: (level: number, log: { stage: number; pct: number; errs: number | null }[]) => Promise<void>; onExit: () => void; api: PlayApi }) {
+  const [n, setN] = useState(-1), [d, setD] = useState<TextProbe | null>(null), [qs, setQs] = useState(false), [err, setErr] = useState(''), [fin, setFin] = useState(false), R = useRef({ right: 0, errs: null as number | null, log: [] as { stage: number; pct: number; errs: number | null }[] })
+  const load = async (i: number) => { setN(i); setD(null); setQs(false); setErr(''); try { R.current.right = 0; R.current.errs = null; setD(await get(i)); toTop() } catch (e) { setErr((e as Error).message || 'تعذّر التحميل. حاول مرة أخرى.') } }
+  const judge = async () => { const r = R.current, pct = d!.qs.length ? Math.round((r.right / d!.qs.length) * 100) : 100, ok = pct >= 65 && (r.errs === null || r.errs <= d!.lim); r.log.push({ stage: d!.stage, pct, errs: r.errs }); if (ok && n < 1) { load(n + 1); return } setFin(true); setD(null); try { await onDone(n + (ok ? 1 : 0), r.log) } catch (e) { setErr((e as Error).message) } }
+  const after = (errs: number | null) => { R.current.errs = errs; if (d!.qs.length) { setQs(true); toTop() } else judge() }
+  const wrap = (x: ReactNode) => <div className="rp"><header className="rp-top"><button type="button" onClick={onExit}>→ رجوع</button><b>من أين نبدأ؟</b></header><main>{x}</main></div>
+  if (err) return wrap(<div className="rp-c"><p className="rp-err">{err}</p><button type="button" className="rp-go" onClick={onExit}>رجوع</button></div>)
+  if (fin) return wrap(<div className="rp-c rp-end"><h1>عرفنا من أين نبدأ</h1><p>درسك الأول جاهز في مهامك.</p><button type="button" className="rp-go" onClick={onExit}>إلى مهامي</button></div>)
+  if (n < 0) return wrap(<div className="rp-c"><h1>{en ? 'القراءة بالإنجليزية' : 'القراءة'}</h1><p className="rp-tip">تقرأ نصًّا قصيرًا بصوتك، ثم تجيب عن أسئلة عنه، حتى نعرف من أين نبدأ. ليس امتحانًا، ولا علامة عليه.</p><button type="button" className="rp-go" onClick={() => load(0)}>ابدأ</button></div>)
+  if (!d) return wrap(<div className="rp-c"><p>لحظة…</p></div>)
+  return wrap(qs ? <Pick key={`q${n}`} title="" items={d.qs.map(([q, a, b, c]) => ({ t: q, a, o: mixUp([a, b, c]), q }))} en={en} say={() => {}} score={(ok) => { if (ok) R.current.right++ }} api={api} onDone={judge} text={d.read} />
+    : <ReadJob key={`t${n}`} text={d.read} en={en} title="اقرأ بصوتك" note={null} quick once lim={d.lim} pace={1.8} local log={api.log} onPlain={() => after(null)} onSend={async (_, __, r) => after(r.why === 'done' || r.why === 'user' ? r.bad.length + (r.reach < d.read.split(/\s+/).length - 1 ? 99 : 0) : 99)} />)
+}
