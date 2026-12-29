@@ -76,7 +76,7 @@ cd ../banan-academy && git pull && cp ../banan-academy-/dist/index.html index.ht
 - المولّد: `src/features/materials/MaterialsPage.tsx` (صفحة المادة: مادة جديدة بثلاث طرق + «موادي» مجلد لكل درس).
 - الخطط: `src/pages/plans/PlansPages.tsx` — الجدول: `src/pages/timetable/TimetablePages.tsx` و`src/features/timetable/solver.ts`.
 - الواجبات: `src/pages/homework/HomeworkPages.tsx` (مرفقات متعددة، فيديو يُحذف بعد التسليم).
-- الشهادات (`CertificatePages.tsx`): الرابع فما دون تقديرات، ومعها خيار «بالعلامات» عند الإخراج (الأصل التقديرات).
+- الشهادات (`CertificatePages.tsx`): الرابع فما دون تقديرات، ومعها خيار «بالعلامات» عند الإخراج (الأصل التقديرات). **الصف المطبوع وهيئة الشهادة حسب صف الطالب في الوزارة** (`student_ids.gov_grade`، `20270218_student_gov_grade.sql`، طلب ماجد ٢٩/١٢)، وهو غير صفه الأكاديمي (`students.class_id`)، ولا يظهر إلا في الشهادات. المواد والعلامات من الصف الأكاديمي.
 - الأدوار والصلاحيات: `src/config/roles.ts`، الأقسام: `src/config/modules.ts`.
 
 ## مسارات بنان
