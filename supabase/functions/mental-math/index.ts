@@ -38,7 +38,9 @@ function openFor(classOpen: number[], st: Record<string, number>, seq = false) {
 const TITLES = ['الجمع ضمن ١٠', 'الطرح ضمن ١٠', 'تكوين العشرة', 'الطرح ضمن ٢٠', 'جمع العشرات وطرحها', 'منزلتان ± منزلة', 'منزلتان ± منزلة مع حمل', 'منزلتان ± منزلتان', 'المضاعفات والأنصاف',
   'الضرب ٢، ٥، ١٠', 'الضرب ٣، ٤، ٦', 'الضرب ٧، ٨، ٩', 'القسمة', 'المئات والعشرات', 'ثلاث منازل ± منزلتين', 'الضرب في ١٠ و١٠٠', 'منزلتان × منزلة', 'مسائل كلامية']
 /** حدود الجدية: محاولات فاشلة بنفس الدرجة باليوم، ومحاولات اختبار العبور باليوم */
-const MAX_FAILS = 3, MAX_GATE = 2
+const DAY_FAILS = 3, DAY_GATE = 2
+/** حسابات التدريب t01–t07: بلا حد يومي للمحاولات */
+const TRAIN = /^تدريب تجريبي/
 
 // ✖️➗ رحلة الضرب والقسمة (المستوى ٣) — مطابقة لـ src/features/mental/times.ts
 const TT_ORDER = [2, 10, 5, 3, 4, 11, 9, 6, 8, 7, 12]
@@ -75,7 +77,7 @@ Deno.serve(async (req) => {
     if (!acc) throw new UserError('هذا الحساب ليس حساب طالب.')
     const { data: st } = await db.from('students').select('id, status, full_name, class_id').eq('id', acc.student_id).single()
     if (!st || (st.status !== 'active' && !PREVIEW.test(st.full_name))) throw new UserError('الحساب غير مفعّل.')
-    const sid = st.id as number
+    const sid = st.id as number, free = TRAIN.test(st.full_name), MAX_FAILS = free ? 999 : DAY_FAILS, MAX_GATE = free ? 999 : DAY_GATE
     const b = await req.json()
 
     const load = async () => {
@@ -135,6 +137,7 @@ Deno.serve(async (req) => {
       return { secs: ttSecs(cl?.grade_level), skip: !!mc?.tt_skip || ((mc?.tt_skip_students ?? []) as number[]).includes(sid) }
     }
     const ttFailsToday = async (code: number) => {
+      if (free) return 0
       const { data } = await db.from('mm_sessions').select('created_at, passed').eq('student_id', sid).eq('stage', code).gte('created_at', new Date(Date.now() - 40 * 3600_000).toISOString())
       const d0 = localDay(new Date())
       return (data ?? []).filter((x) => !x.passed && localDay(x.created_at) === d0).length

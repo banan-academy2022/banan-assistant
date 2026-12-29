@@ -233,7 +233,7 @@ function GateIntro({ lv, passed, left, size, pass, onBack, onGo }: { lv: number;
           <b>أسئلة مخلوطة من كل الدرجات</b>
           <ol>{ss.map((s, i) => <li key={s.n} style={{ animationDelay: `${0.2 + i * 0.15}s` }}>{s.title} <small>({N(qSecs(s.n, 0))} ث)</small></li>)}</ol>
         </div>
-        <p className={'mm-limit' + (left > 0 ? ' soft' : '')}>{left <= 0 ? '⛔ انتهت محاولتاك اليوم. تدرّب وعُد غدًا 💪' : `للاختبار محاولتان في اليوم · بقي لك ${left === 1 ? 'محاولة واحدة' : 'محاولتان'}`}</p>
+        <p className={'mm-limit' + (left > 0 ? ' soft' : '')}>{left > 9 ? 'أعد الاختبار كما تشاء.' : left <= 0 ? '⛔ انتهت محاولتاك اليوم. تدرّب وعُد غدًا 💪' : `للاختبار محاولتان في اليوم · بقي لك ${left === 1 ? 'محاولة واحدة' : 'محاولتان'}`}</p>
         <p className="mm-rule">{N(size)} سؤالًا مخلوطًا · انجح بـ {N(Math.ceil((size * pass) / 100))} إجابة صحيحة {lv < LEVELS.length ? `لتنتقل للمستوى ${N(lv + 1)}` : 'لتصير بطل الحساب الذهني'}{passed ? ' · اجتزته من قبل 🏆' : ''}</p>
         <div className="mm-row">
           <button type="button" className="mm-btn ghost" onClick={onBack}>الخريطة</button>
@@ -367,7 +367,7 @@ function Play({ m, size, onQuit, onDone }: { m: Mode; size: number; onQuit: () =
           <div className="mm-modal" role="dialog">
             <div className="mm-card">
               <h2>هل أنت متأكد أنك تريد الخروج؟</h2>
-              <p className="mm-limit">إذا خرجت الآن <b>تُحتسب محاولة</b> في هذه الدرجة. {left - 1 <= 0 ? 'وهذه آخر محاولة لك اليوم.' : `يبقى لك ${left - 1 === 1 ? 'محاولة واحدة' : 'محاولتان'} اليوم.`}</p>
+              {left <= 9 && <p className="mm-limit">إذا خرجت الآن <b>تُحتسب محاولة</b> في هذه الدرجة. {left - 1 <= 0 ? 'وهذه آخر محاولة لك اليوم.' : `يبقى لك ${left - 1 === 1 ? 'محاولة واحدة' : 'محاولتان'} اليوم.`}</p>}
               <div className="mm-row">
                 <button type="button" className="mm-btn" onClick={() => setAskQuit(false)}>أكمل الجولة 💪</button>
                 <button type="button" className="mm-btn ghost" onClick={() => { ended.current = true; if (sess) call({ action: 'quit', session: sess }).catch(() => {}); onQuit() }}>اخرج</button>
@@ -422,7 +422,7 @@ function Result({ home, m, r, next, onMap, onAgain, onIntro }: { home?: () => vo
           </div>
         )}
         {!r.passed && r.left === 0 && <p className="mm-limit">⛔ {gate ? 'انتهت محاولتاك لاختبار العبور اليوم.' : 'انتهت محاولاتك لهذه الدرجة اليوم.'} تدرّب على درجة أخرى، وعُد غدًا 💪</p>}
-        {!r.passed && (r.left ?? 1) > 0 && <p className="mm-limit soft">ضايلك {r.left === 1 ? 'محاولة وحدة' : `${N(r.left ?? 0)} محاولات`} اليوم{gate ? ' للاختبار' : ' بهالدرجة'}</p>}
+        {!r.passed && (r.left ?? 1) > 0 && (r.left ?? 1) < 10 && <p className="mm-limit soft">ضايلك {r.left === 1 ? 'محاولة وحدة' : `${N(r.left ?? 0)} محاولات`} اليوم{gate ? ' للاختبار' : ' بهالدرجة'}</p>}
         {!home && <div className="mm-row">
           <button type="button" className="mm-btn ghost" onClick={onMap}>الخريطة</button>
           {!r.passed && <button type="button" className="mm-btn ghost" onClick={onIntro}>💡 الطريقة</button>}
