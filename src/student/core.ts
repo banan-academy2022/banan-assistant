@@ -27,8 +27,8 @@ export const sb = url && key ? createClient(url, key, { auth: VIEW ? { storageKe
 export const viewReady: Promise<void> = ticket && sb ? (history.replaceState(null, '', location.pathname + '#view'), document.documentElement.classList.add('view'), sb.auth.verifyOtp({ token_hash: decodeURIComponent(ticket), type: 'magiclink' }).then(() => {}, () => {})) : Promise.resolve()
 /** أرقام عربية وفارسية إلى إنجليزية، وبلا مسافات ولا علامات اتجاه خفية تأتي مع النسخ */
 export const plain = (x: string) => x.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x660)).replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x6f0)).replace(/[\s\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '')
-/** اسم الدخول كما كتبه الطالب: 1052 أو ب1052 أو B-1052 أو البريد كاملًا، كلها b1052 */
-export const loginName = (u: string) => { const x = plain(u).toLowerCase().replace(/@.*$/, '').replace(/^ب/, 'b').replace(/^b[-_.]+/, 'b'); return /^\d+$/.test(x) ? 'b' + x : x }
+/** اسم الدخول كما كتبه الطالب: 1052 أو ب1052 أو B-1052 أو البريد كاملًا، كلها b1052. وحسابات التدريب t01: تُقبل t1 وT-01 وت01 */
+export const loginName = (u: string) => { const x = plain(u).toLowerCase().replace(/@.*$/, '').replace(/^ب/, 'b').replace(/^b[-_.]+/, 'b'); const t = /^[tت][-_.]?(\d{1,2})$/.exec(x); return t ? 't' + t[1].padStart(2, '0') : /^\d+$/.test(x) ? 'b' + x : x }
 export const emailOf = (u: string) => `${loginName(u)}@students.banan.academy`
 export const N = (x: number | string) => Number(x).toLocaleString('ar-EG')
 /** جهاز الصف كما تختاره المعلمة: آيباد (لوحات لمس كبيرة) أو لاب توب (كيبورد وماوس وتخطيط عريض) */

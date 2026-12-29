@@ -75,7 +75,7 @@ function Login() {
     e.preventDefault()
     if (!sb) return setErr('الموقع غير متصل بقاعدة البيانات.')
     const name = loginName(u)
-    if (!/^b\d{4}$/.test(name)) return setErr('اسم المستخدم حرف b وبعده أربعة أرقام، مثل b1002. راجع بطاقتك.')
+    if (!/^(b\d{4}|t\d{2})$/.test(name)) return setErr('اسم المستخدم حرف b وبعده أربعة أرقام، مثل b1002. راجع بطاقتك.')
     setBusy(true); setErr('')
     let msg = ''
     try {
@@ -291,6 +291,20 @@ exams={exams.length ? <ExamList plans={exams} onOpen={setExam} /> : undefined}
       prog={P.prog && <Progress week={P.prog.week} skills={[...P.prog.skills.map((s) => ({ name: { mental: 'الحساب الذهني', write: 'التعبير المتدرّج', talk: 'محادثة الإنجليزية' }[s.k] ?? '', what: { mental: 'درجة', write: 'محطات', talk: 'أيام' }[s.k] ?? '', done: s.done, total: s.total })), ...(skills?.progs ?? []).map((p) => ({ name: `مهارات ${p.subj}`, what: 'مهارة', done: p.done, total: p.total })), ...paths.units.filter((u) => !skills?.progs.some((p) => p.subj === u.subject)).map((u) => ({ name: `دروس ${u.subject}`, what: 'دروس', done: u.stations.filter((x) => x.quiz === 'done').length, total: u.stations.length }))]} />}
       extra={<><NotesList list={notes} />{reads.filter((l) => l.next && !list.some((t) => t.id === `rd${l.lang}`)).map((l) => <button key={l.lang} type="button" className="sp-more-btn" onClick={() => { SND.tap(); setRdg(l) }}>{readName(l)}: أريد درسًا آخر</button>)}{!list.some((t) => t.id.startsWith('pg')) && progs.filter((l) => l.next || l.place).map((l) => <button key={l.prog} type="button" className="sp-more-btn" onClick={() => { SND.tap(); setPrg(l) }}>{l.name}: أريد درسًا آخر</button>)}{(paths.units.length > 0 || badges.some((b) => b.on)) && <details className="sp-more"><summary>أريد أن أتدرّب أكثر</summary><Tracks paths={paths} has={has} open={(k, v) => { SND.tap(); if (k === 'path') setPathU({ unit: v! }); else if (k === 'mental') setMm(true); else if (k === 'spelling') setSp(true); else if (k === 'write') setWr(true); else setLit(true) }} /><Badges list={badges} /></details>}</>} />
   }
+  // حسابات التدريب (t01…): بلا مهام ولا دروس، البرامج المفتوحة لها فقط
+  if (me.className.startsWith('تدريب البرامج')) return (
+    <div className="sp-app">
+      <header className="sp-top">
+        <img src={logoMark} alt="" width={40} height={40} />
+        <div><b>أهلًا بك</b><small>حساب التدريب <span dir="ltr">{me.username}</span></small></div>
+        <button type="button" className="sp-out" onClick={() => sb?.auth.signOut()}>خروج</button>
+      </header>
+      <main className="sp-main">
+        {err && <div className="sp-err">{err}</div>}
+        <Tracks paths={{ units: [], tasks: [] }} has={has} open={(k) => { SND.tap(); if (k === 'mental') setMm(true); else if (k === 'spelling') setSp(true); else if (k === 'write') setWr(true); else setLit(true) }} />
+      </main>
+    </div>
+  )
   return (
     <div className="sp-app">
       <header className="sp-top">

@@ -165,6 +165,14 @@ function DemoTeacher({ staff, teaching, busy, act, big }: { staff: { id: string;
       : <><p>تعلّم كل مواد السابع التجريبي وحده، ولا ترى طلابًا حقيقيين. اسم الدخول: <b dir="ltr">demo.teacher</b></p><div className="ps-row"><label>كلمة سر مؤقتة (٨ خانات على الأقل)<input className="input" dir="ltr" autoComplete="off" maxLength={40} value={v} onChange={(e) => setV(e.target.value)} /></label><button type="button" className="btn btn-primary" disabled={busy || v.trim().length < 8} onClick={() => act(async () => { await link(await accounts.create({ username: 'demo.teacher', fullName: 'المعلمة التجريبية', role: 'teacher', tempPassword: v.trim() })); setV('') }, 'جهز حساب المعلمة ورُبط بالصف التجريبي')}>أنشئ حساب المعلمة</button></div><small className="muted">عند أول دخول يطلب النظام تغيير كلمة السر.</small></>}</section>
 }
 interface Cap { class_id: number; minutes: number; max_tasks: number | null }
+/** حسابات التدريب t01–t07: بلا مهام، برامج فقط. كلمة سر واحدة تكتبها الإدارة */
+function TrainAccounts({ ids, made, busy, create, reset }: { ids: number[]; made: number[]; busy: boolean; create: (ids: number[], v: string) => void; reset: (ids: number[], v: string) => void }) {
+  const [v, setV] = useState(''), todo = ids.filter((i) => !made.includes(i)), ok = /^\d{6,12}$/.test(v)
+  if (!ids.length) return null
+  return <section className="ps-st"><h3>حسابات التدريب <span dir="ltr">t01 – t{String(ids.length).padStart(2, '0')}</span></h3>
+    <p>{todo.length ? `${num(ids.length)} حسابات للحساب الذهني فقط، بلا مهام. اكتب كلمة سر واحدة لها كلها، من ٦ أرقام على الأقل.` : 'الحسابات جاهزة، وفيها الحساب الذهني فقط. لتغيير كلمة سرها كلها اكتب كلمة جديدة. تقدّمهم في «الحساب الذهني»، واختر صف «تدريب البرامج».'}</p>
+    <form className="ps-row" onSubmit={(e) => { e.preventDefault(); if (!ok) return; if (todo.length) create(todo, v); else reset(ids, v); setV('') }}><label>كلمة سر حسابات التدريب<input className="input" dir="ltr" inputMode="numeric" autoComplete="off" maxLength={12} value={v} onChange={(e) => setV(e.target.value.replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 1632)).replace(/\D/g, ''))} /></label><button className="btn btn-primary" disabled={busy || !ok}>{todo.length ? 'أنشئ حسابات التدريب' : 'غيّرها للكل'}</button></form></section>
+}
 const minsT = (n: number) => `${num(n)} ${n >= 3 && n <= 10 ? 'دقائق' : 'دقيقة'}`
 export function PilotBoard({ onAloud }: { onAloud: () => void }) {
   const toast = useToast()
@@ -213,6 +221,8 @@ export function PilotBoard({ onAloud }: { onAloud: () => void }) {
       {noAcc.length > 0 && <NewAccounts ids={noAcc} demo={noAcc.filter((i) => isDemo(stud(i)?.fullName))} busy={busy} create={(ids, fixed) => act(async () => setCreds(await accountsApi.create(ids, fixed)))} />}
       <DemoTeacher big staff={d.staff} teaching={d.teaching} busy={busy} act={(f, ok) => act(async () => { try { await f() } finally { await reloadD() } }, ok)} />
       {(() => { const l = x.ps.map((p) => p.student_id).filter((i) => isDemo(stud(i)?.fullName) && !noAcc.includes(i)); return l.length > 0 && <DemoPass n={l.length} busy={busy} save={(v) => act(async () => setCreds(await accountsApi.reset(l, v)))} /> })()}
+      {(() => { const t = d.classes.find((c) => c.name.startsWith('تدريب البرامج')), ids = t ? d.students.filter((s) => s.classId === t.id && s.status === 'active').map((s) => s.id) : []
+        return <TrainAccounts ids={ids} made={ids.filter((i) => x.accs[i])} busy={busy} create={(l, v) => act(async () => setCreds(await accountsApi.create(l, v)))} reset={(l, v) => act(async () => setCreds(await accountsApi.reset(l, v)))} /> })()}
       {creds && <section className="ps-st"><div className="ps-sth"><h3>بيانات الدخول</h3><button type="button" className="btn btn-ghost btn-sm" onClick={() => setCreds(null)}>حفظتها، أخفها</button></div><p className="muted">الدخول من students.banan-academy.com</p>
         <div className="ps-scroll"><table className="pi-cred"><thead><tr><th>الطالب</th><th>اسم المستخدم</th><th>كلمة السر</th></tr></thead><tbody>{creds.map((c) => <tr key={c.studentId}><td>{c.name}</td><td dir="ltr">{c.username ?? '—'}</td><td dir="ltr">{c.password ?? c.error}</td></tr>)}</tbody></table></div></section>}
       <DemoTeacher big={false} staff={d.staff} teaching={d.teaching} busy={busy} act={act} />

@@ -40,7 +40,8 @@ Deno.serve(async (req) => {
       const out: unknown[] = []
       for (const s of studs ?? []) {
         if (have.has(s.id) || s.status !== 'active') continue
-        const username = 'b' + (String(s.student_code ?? '').replace(/\D/g, '') || String(1000 + s.id))
+        // حسابات التدريب رمزها T01، فاسم دخولها t01
+        const username = /^t\d{2}$/i.test(s.student_code ?? '') ? s.student_code.toLowerCase() : 'b' + (String(s.student_code ?? '').replace(/\D/g, '') || String(1000 + s.id))
         const password = fixed ?? pin()
         await db.from('pending_provisions').upsert({ email: studentEmail(username), created_at: new Date().toISOString() })
         const { data: cu, error } = await db.auth.admin.createUser({
