@@ -34,11 +34,17 @@ export async function call<T>(body: Record<string, unknown>, goal: string): Prom
   if (data?.error) throw new Error(data.error)
   return data as T
 }
+/** انتهى وقت كويزه قبل أن يصل إلى كل الأسئلة. un: الأهداف التي لم يصل إليها، وgot: كم سؤالًا أجاب عنه */
+interface Late { station: number; student: number; name: string; un: string[]; got: number; n: number; mins: number }
 export function GoalPlan({ unit, cls, demo, onOff, onProg }: { unit: number; cls: number; demo: boolean; onOff: () => void; onProg: (t: string) => void }) {
   const toast = useToast()
   const [d, setD] = useState<L | null>(null), [err, setErr] = useState(''), [busy, setBusy] = useState(false), [sel, setSel] = useState<string[]>([])
   const [open, setOpen] = useState<number | null>(null), [pv, setPv] = useState<string | null>(null), [undo, setUndo] = useState<{ id: string; t: string } | null>(null)
   const [jobs, setJobs] = useState<J[]>([]), [helped, setHelped] = useState<{ s: number; name: string; item: string }[]>([]), [own, setOwn] = useState('')
+  const [late, setLate] = useState<Late[]>([]), [again, setAgain] = useState<Late | null>(null)
+  const loadLate = useCallback(() => { supabase?.rpc('quiz_late', { p_class: cls }).then(({ data }) => setLate((data as Late[] | null) ?? [])) }, [cls])
+  useEffect(loadLate, [loadLate])
+  const redoQuiz = async (x: Late) => { setBusy(true); const { error } = await supabase!.rpc('quiz_again', { p_class: cls, p_station: x.station, p_student: x.student }); setBusy(false); if (error) toast.fail(new Error(error.message)); else toast.ok('عاد إليه الكويز بأسئلة جديدة ووقت جديد'); loadLate() }
   const put = useCallback((x: L) => {
     if (!x.on) { onOff(); return }
     setD(x); const b = x.stations.flatMap((s) => s.goals).filter((g) => !g.star)
@@ -78,13 +84,15 @@ export function GoalPlan({ unit, cls, demo, onOff, onProg }: { unit: number; cls
             {(!full || js.some((j) => !j.at)) && <button type="button" className="btn btn-primary gp-go" disabled={busy || !mine.length || needs} onClick={() => openAll(mine)}>{needs ? 'اكتبي أسئلة الكتاب أولًا' : mine.length ? `افتح للطلاب (${num(mine.length)})` : 'اختاري ما شرحتِه'}</button>}
             {star && <div className="ps-task"><span><b>★ {star.t}</b><small className="muted"> مهارة مميزة، تُفتح وحدها لمن أتقن مهارات الدرس{star.started ? `. وصل إليها ${num(star.started)}` : ''}</small></span><button type="button" className="btn btn-ghost btn-sm" onClick={() => setPv(pv === star.id ? null : star.id)}>{pv === star.id ? 'أخفِ الأسئلة' : 'شاهد الأسئلة'}</button></div>}
             {star && pv === star.id && <Preview goal={star.id} cls={cls} />}
-            <div className="ps-task"><span><b>كويز الدرس</b><small className="muted"> {s.quizDone ? `أنهاه ${num(s.quizDone)} من ${num(d.students)}` : full ? 'ينزل وحده في اليوم الذي بعد إنجاز المهارات' : 'ينزل وحده بعد شرح الأهداف كلها وإنجازها'}</small></span>{demo && full && !s.quizOpen && <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={() => act(base[0].id, { action: 't_quiz', station: s.id }, 'يظهر الكويز اليوم لمن أنجز مهاراته')}>للتجربة: افتحه اليوم</button>}</div>
+            <div className="ps-task"><span><b>كويز الدرس</b><small className="muted"> {s.quizDone ? `أنهاه ${num(s.quizDone)} من ${num(d.students)}` : full ? 'ينزل وحده في اليوم الذي بعد إنجاز المهارات، وله وقت محدد' : 'ينزل وحده بعد شرح الأهداف كلها وإنجازها'}</small></span>{demo && full && !s.quizOpen && <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={() => act(base[0].id, { action: 't_quiz', station: s.id }, 'يظهر الكويز اليوم لمن أنجز مهاراته')}>للتجربة: افتحه اليوم</button>}</div>
             {helped.some((h) => h.s === s.id) && <small className="muted">أنجزوا بمساعدة المشرف: {[...new Set(helped.filter((h) => h.s === s.id).map((h) => h.name))].join('، ')}</small>}
             {s.quiz.map((x) => <small key={x.student} className="muted">{x.student}: عادت إليه بعد الكويز: {x.back.join('، ')}</small>)}
+            {late.filter((x) => x.station === s.id).map((x) => <div key={x.student} className="ps-task"><span><b>{x.name}</b><small className="muted"> انتهى وقت الكويز ({num(x.mins)} دقيقة)، وأجاب عن {num(x.got)} من {num(x.n)}. {x.un.length ? `لم يصل إلى كل أسئلة: ${x.un.map((g) => s.goals.find((y) => y.id === g)?.t ?? '').filter(Boolean).join('، ')}` : ''}</small></span><button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={() => setAgain(x)}>أعيدي له الكويز</button></div>)}
           </>}
         </section>
       })}
       <ConfirmDialog open={!!undo} title="تراجع" confirmLabel="تراجع" message={undo ? `سيُغلق هدف «${undo.t}» عن الطلاب.` : ''} onClose={() => setUndo(null)} onConfirm={() => { const g = undo!; setUndo(null); if (g.id[0] === 'd') job({ action: 't_close', job: g.id }, 'تم التراجع'); else act(g.id, { action: 't_close', goal: g.id }, 'تم التراجع') }} />
+      <ConfirmDialog open={!!again} title="إعادة الكويز" confirmLabel="أعيدي الكويز" message={again ? `سيعود الكويز إلى ${again.name} بأسئلة جديدة ووقت جديد.` : ''} onClose={() => setAgain(null)} onConfirm={() => { const x = again!; setAgain(null); void redoQuiz(x) }} />
       {toast.node}
     </>
   )

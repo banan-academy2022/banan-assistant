@@ -75,3 +75,6 @@
 .pa.bd-on{padding-bottom:calc(46vh + 16px)}.pa.bd-on .pt-fb{scroll-margin-bottom:48vh}
 @media (min-width:1000px){.pa.bd-on{padding-bottom:0}.bd-w .bd{inset:132px auto 16px 16px;width:min(44vw,600px);height:auto}.pa.bd-on .pa-play{margin-left:calc(min(44vw,600px) + 32px)!important;margin-right:auto!important;width:auto}}
 .sk-at{margin:0;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;justify-content:center;font-size:17px;color:var(--mu)}.sk-at small{font-size:15.5px}.sk-at b{color:var(--go)}
+/* وقت الكويز: هادئ، ويتلوّن في آخر ٣ دقائق */
+.qz-t{white-space:nowrap;font-size:14px;font-weight:700;color:var(--tx);background:var(--p);border:1.5px solid color-mix(in srgb,var(--tx) 22%,transparent);border-radius:999px;padding:7px 12px;font-variant-numeric:tabular-nums}.qz-t.on{background:#c9a65b;border-color:#c9a65b;color:#2b2838}.qz-soon{margin:0 0 12px;padding:10px 14px;border-radius:14px;background:#f3e8cd;color:#2b2838;font-weight:700;text-align:center}.qz-in p{font-size:21px;margin:0 0 6px}
+@media (max-width:420px){.qz-t{font-size:13px;padding:6px 9px}}
