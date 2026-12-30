@@ -205,7 +205,7 @@ function Home() {
     <div className="sp-app sp-result"><main className="sp-main"><div className="sp-card center">
       <div className="sp-big">⏱️</div>
       <h1>{ask.title}</h1>
-      <p>عندك <b>{N(ask.timeLimit!)} دقيقة</b> للحل، والوقت يبدأ <b>لحظة ما تضغط «ابدأ»</b> ولا يتوقف حتى لو خرجت.</p>
+      <p>عندك <b>{N(ask.timeLimit!)} دقيقة</b> للحل، والوقت يبدأ <b>لحظة ضغطك «ابدأ»</b> ولا يتوقف حتى لو خرجت.</p>
       <p>تأكد أنك جاهز ومعك وقت كافٍ.</p>
       <div className="sp-nav"><button type="button" className="sp-btn ghost" onClick={() => setAsk(null)}>ليس الآن</button>
         <button type="button" className="sp-btn gold" onClick={() => { const i = ask; setAsk(null); setOpen(i) }}>ابدأ</button></div>
@@ -283,7 +283,7 @@ function Home() {
       if (!book.length) book.push(rc.note?.done ? { id: 'note', sec: 'الواجبات', title: 'كتبت في دفترك', st: 'done' } : { id: 'bk', sec: 'الواجبات', title: 'لا شيء على الدفتر اليوم', st: 'none' })
       // ليلة الامتحان: التحضير أول مهام اليوم، وشرط (طلب ماجد ٣٠/١٢). وقبلها بأيام أهداف تحت المهام، ليست شرطًا. القاعدة نفسها في skills-tasks/watch.ts
       const eve = exams.filter((e) => daysTo(e.day) === 1), prep = eve.map((e): Fixed => { const l = examLeft(e), n = e.steps.length, base = { id: `x${e.id}`, sec: 'امتحان الغد', title: `استعد لامتحان ${e.subj}` }
-        return !l ? { ...base, st: 'done', say: 'أنت مستعد، نم مبكرًا.' } : { ...base, st: 'todo', inner: examInner(e), todo: { id: base.id, title: base.title, subj: e.parts.map((p) => p.title).join('، '), kind: 'exam', tip: l === n ? 'امتحانك غدًا. امشِ على الخطة خطوة خطوة.' : `امتحانك غدًا. أنهيت ${N(n - l)} من ${N(n)}.`, label: l === n ? 'ابدأ' : 'أكمل', run: () => setExam(e.id) } } }), early = exams.filter((e) => !eve.includes(e))
+        return !l ? { ...base, st: 'done', say: 'أنت مستعد، نم مبكرًا.' } : { ...base, st: 'todo', inner: examInner(e), todo: { id: base.id, title: base.title, subj: e.parts.map((p) => p.title).join('، '), kind: 'exam', tip: l === n ? 'امتحانك غدًا. اتبع الخطة خطوة خطوة.' : `امتحانك غدًا. أنهيت ${N(n - l)} من ${N(n)}.`, label: l === n ? 'ابدأ' : 'أكمل', run: () => setExam(e.id) } } }), early = exams.filter((e) => !eve.includes(e))
       // كل واجب بعد درسه في الخط، ثم بقية الواجبات، ثم مهارتي. عدد الأقسام من الإدارة (max)
       const books = rc.max > 1 ? book : [], used = new Set<Fixed>(), line = lessons.flatMap((l) => { const own = books.filter((b) => !used.has(b) && b.title === l.title); own.forEach((b) => used.add(b)); return [l, ...own] })
       const fixed: Fixed[] = [...prep, ...line, ...books.filter((b) => !used.has(b)), ...(rc.max > 2 ? mine : [])]
@@ -432,7 +432,7 @@ function Tracks({ paths, has, open }: { paths: PList; has: (t: string) => boolea
                     <button type="button" className="sp-mm" onClick={() => open('mental')}><span className="ic">🧠</span><span><b>الحساب الذهني</b><small>درّب عقلك ٥ دقائق كل يوم</small></span><span className="go">تدرّب</span></button>
                   )}
                   {tr.includes('spelling') && (
-                    <button type="button" className="sp-mm sp-sl" onClick={() => open('spelling')}><span className="ic">✍️</span><span><b>القراءة والإملاء</b><small>اقرأ صح… اكتب صح</small></span><span className="go">تدرّب</span></button>
+                    <button type="button" className="sp-mm sp-sl" onClick={() => open('spelling')}><span className="ic">✍️</span><span><b>القراءة والإملاء</b><small>اقرأ صحيحًا… واكتب صحيحًا</small></span><span className="go">تدرّب</span></button>
                   )}
                   {tr.includes('write') && (
                     <button type="button" className="sp-mm sp-sl" onClick={() => open('write')}><span className="ic">✍️</span><span><b>التعبير المتدرّج</b><small>من الجملة إلى فقرة مرتبة</small></span><span className="go">اكتب</span></button>
@@ -544,7 +544,7 @@ function Player({ item, young, onExit }: { item: Item; young: boolean; onExit: (
           if (r.done) { setData(r); return }
           setData((d) => (d && !d.done && d.closesAt !== r.closesAt ? { ...d, closesAt: r.closesAt } : d))
         })
-        .catch((e) => { if (/غير متاحة|غير موجودة/.test(String(e?.message))) setErr('أُلغيت هذه المهمة من المعلم.') })
+        .catch((e) => { if (/غير متاحة|غير موجودة/.test(String(e?.message))) setErr('ألغت المعلمة هذه المهمة.') })
     }, 15000)
     return () => clearInterval(t)
   }, [playing, item.id])
@@ -574,7 +574,7 @@ function Player({ item, young, onExit }: { item: Item; young: boolean; onExit: (
       </header>
       <iframe className="sp-actframe" title={data.title} srcDoc={activityDoc(data.html)} sandbox="allow-scripts allow-forms allow-modals" allow="autoplay; fullscreen" />
       <footer className="sp-actfoot">
-        {data.finished ? <button type="button" className="sp-btn" onClick={onExit}>رجوع لمهامي</button>
+        {data.finished ? <button type="button" className="sp-btn" onClick={onExit}>رجوع إلى مهامي</button>
           : <button type="button" className="sp-btn gold" disabled={busy} onClick={submit}>✅ انتهيت من النشاط</button>}
       </footer>
     </div>
@@ -652,7 +652,7 @@ function Player({ item, young, onExit }: { item: Item; young: boolean; onExit: (
             )}
           </div>
           <div className="sp-nav">
-            <button type="button" className="sp-btn ghost" disabled={busy} onClick={() => setReview(false)}>رجوع للأسئلة</button>
+            <button type="button" className="sp-btn ghost" disabled={busy} onClick={() => setReview(false)}>رجوع إلى الأسئلة</button>
             <button type="button" className="sp-btn gold" disabled={busy} onClick={() => submit()}>{busy ? 'جارٍ التسليم…' : `سلّم الآن (${N(answered)}/${N(qs.length)})`}</button>
           </div>
         </main>
@@ -672,7 +672,7 @@ function Player({ item, young, onExit }: { item: Item; young: boolean; onExit: (
         <main className={'sp-main' + (wide ? ' sp-split' : '')}>
           {wide && <aside className="sp-side">{passage}</aside>}
           <div className="sp-col">
-          {data.passage && !wide && <button type="button" className="sp-btn ghost sp-showtext" onClick={() => setShowText((v) => !v)}>{showText ? 'أخفِ النص ▲' : '📖 ارجع للنص ▼'}</button>}
+          {data.passage && !wide && <button type="button" className="sp-btn ghost sp-showtext" onClick={() => setShowText((v) => !v)}>{showText ? 'أخفِ النص ▲' : '📖 ارجع إلى النص ▼'}</button>}
           {showText && !wide && passage}
           {dots}
           <div className={'sp-group' + (multi ? ' multi' : '')}>
@@ -708,7 +708,7 @@ function Player({ item, young, onExit }: { item: Item; young: boolean; onExit: (
       </header>
       <div className="sp-prog"><i style={{ width: `${(answered / qs.length) * 100}%` }} /></div>
       <main className="sp-main">
-        {data.passage && q.type !== 'pick' && <button type="button" className="sp-btn ghost sp-showtext" onClick={() => setShowText((v) => !v)}>{showText ? 'أخفِ النص ▲' : '📖 ارجع للنص ▼'}</button>}
+        {data.passage && q.type !== 'pick' && <button type="button" className="sp-btn ghost sp-showtext" onClick={() => setShowText((v) => !v)}>{showText ? 'أخفِ النص ▲' : '📖 ارجع إلى النص ▼'}</button>}
         {showText && q.type !== 'pick' && passage}
         <div className="sp-q sp-qf" dir={en ? 'ltr' : undefined}>
           {flagBtn(q.id)}
@@ -898,7 +898,7 @@ function ResultView({ r, onExit }: { r: Result; onExit: () => void }) {
               {(() => { const lb = qLabels(list); return list.map((q, k) => <div key={q.id} className={r.detail![q.id]?.ok === true ? 'ok' : r.detail![q.id]?.ok === false ? 'no' : 'rv'}>{lb[k]} — {q.q}</div>) })()}
             </div>
           )}
-          <button type="button" className="sp-btn" onClick={onExit}>رجوع لمهامي</button>
+          <button type="button" className="sp-btn" onClick={onExit}>رجوع إلى مهامي</button>
         </div>
       </main>
     </div>

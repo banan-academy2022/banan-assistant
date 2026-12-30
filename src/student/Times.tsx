@@ -58,14 +58,14 @@ export function Times({ info, onExit, onChanged }: { info: TtInfo; onExit: () =>
     <div className="mm tt">
       <header className="mm-top">
         <button type="button" className="mm-x" onClick={onExit}>→ رجوع</button>
-        <div className="mm-brand"><b>✖️ رحلة الضرب والقسمة</b><small>جدول جدول… لحد ما تصير بطل</small></div>
+        <div className="mm-brand"><b>✖️ رحلة الضرب والقسمة</b><small>جدولًا جدولًا… حتى تصير بطلًا</small></div>
         <span className="mm-chip">{done ? '🏆' : `${N(op === 'x' ? st : 11 + st)}/${N(22)}`}</span>
       </header>
       <main className="mm-main">
         <section className="mm-hero" style={{ ['--lc' as string]: COLOR[op] }}>
           <div className="tt-big">{done ? '🏆' : op === 'x' ? '✖️' : '➗'}</div>
           <div>
-            {done ? <><h1>خلّصت الرحلة! بطل الضرب والقسمة 🏆</h1><p>انفتحلك المستوى الرابع بالحساب الذهني.</p></> : <>
+            {done ? <><h1>أنهيت الرحلة! بطل الضرب والقسمة 🏆</h1><p>فُتح لك المستوى الرابع في الحساب الذهني.</p></> : <>
               <h1>{tName(op, t)} · {TT_STEPS[step].icon} {TT_STEPS[step].name}</h1>
               <p>{TT_STEPS[step].hint}</p>
               <div className="tt-steps">{TT_STEPS.map((s, i) => <span key={i} className={i < step ? 'ok' : i === step ? 'cur' : ''}>{s.icon} {s.name}</span>)}</div>
@@ -102,11 +102,11 @@ function Intro({ op, st, step, skip, secs, failsLeft, onBack, onGo }: { op: TtOp
   const t = TT_ORDER[st]
   const prev = TT_ORDER.slice(0, st)
   const sym = op === 'x' ? '×' : '÷'
-  const lines = skip ? ['كل حقائق الجدول، سؤال لكل وحدة', `كل سؤال خلال ${N(secs)} ثواني`, 'دون أي خطأ! وإذا نجحت تنتقل إلى الجدول التالي', '⚠️ فرصة واحدة فقط لهذه المحطة']
-    : step === 0 ? [op === 'x' ? `بنتعرّف على ${tName(op, t)}` : `القسمة عكس الضرب: ${N(t)} × ${N(4)} = ${N(t * 4)}، فـ ${N(t * 4)} ÷ ${N(t)} = ${N(4)}`, 'تأمّل الجدول جيدًا', 'ثم املأه بالترتيب']
-      : step === 1 ? [`أسئلة من ${tName(op, t)} فقط`, 'خذ وقتك، المهم الصح', `النجاح: ${N(TT_PASS.practice)}٪`]
+  const lines = skip ? ['كل حقائق الجدول، سؤال لكل واحدة', `كل سؤال خلال ${N(secs)} ثوانٍ`, 'دون أي خطأ! وإذا نجحت تنتقل إلى الجدول التالي', '⚠️ فرصة واحدة فقط لهذه المحطة']
+    : step === 0 ? [op === 'x' ? `نتعرّف على ${tName(op, t)}` : `القسمة عكس الضرب: ${N(t)} × ${N(4)} = ${N(t * 4)}، فـ ${N(t * 4)} ÷ ${N(t)} = ${N(4)}`, 'تأمّل الجدول جيدًا', 'ثم املأه بالترتيب']
+      : step === 1 ? [`أسئلة من ${tName(op, t)} فقط`, 'خذ وقتك، فالمهم الجواب الصحيح', `النجاح: ${N(TT_PASS.practice)}٪`]
         : step === 2 ? [`${tName(op, t)} مع ${prev.length ? prev.map((x) => `${sym}${N(x)}`).join('، ') : 'نفسه'}${op === 'd' ? '، ومعها قليل من الضرب' : ''}`, 'وقت مفتوح', `النجاح: ${N(TT_PASS.review)}٪`]
-          : [`أسئلة من ${tName(op, t)}`, `كل سؤال خلال ${N(secs)} ثواني`, `النجاح: ${N(TT_PASS.mastery)}٪ (مسموح غلطة وحدة)`]
+          : [`أسئلة من ${tName(op, t)}`, `كل سؤال خلال ${N(secs)} ثوانٍ`, `النجاح: ${N(TT_PASS.mastery)}٪ (مسموح خطأ واحد)`]
   return (
     <div className="mm mm-center" style={{ ['--lc' as string]: COLOR[op] }}>
       <div className="mm-card">
@@ -116,7 +116,7 @@ function Intro({ op, st, step, skip, secs, failsLeft, onBack, onGo }: { op: TtOp
         ) : null}
         <div className="mm-tip"><ol>{lines.map((l, i) => <li key={i} style={{ animationDelay: `${0.2 + i * 0.3}s` }}>{l}</li>)}</ol></div>
         {step === 3 && !skip && (failsLeft <= 0 ? <p className="mm-limit">⛔ حاولت ٣ مرات اليوم. عُد غدًا بتركيز 💪</p>
-          : failsLeft < 3 && <p className="mm-limit soft">ضايلك {failsLeft === 1 ? 'محاولة وحدة' : 'محاولتين'} اليوم</p>)}
+          : failsLeft < 3 && <p className="mm-limit soft">بقي لك {failsLeft === 1 ? 'محاولة واحدة' : 'محاولتان'} اليوم</p>)}
         <div className="mm-row">
           <button type="button" className="mm-btn ghost" onClick={onBack}>الخريطة</button>
           <button type="button" className="mm-btn" disabled={step === 3 && !skip && failsLeft <= 0} onClick={onGo}>{step === 0 && !skip ? 'حفظته، هيّا نملأ ✍️' : 'ابدأ ⚡'}</button>
@@ -232,11 +232,11 @@ function Result({ r, op, st, step, skip, onMap, onNext }: { r: Res; op: TtOp; st
   const t = TT_ORDER[st]
   const pct = Math.round((r.correct / Math.max(1, r.total)) * 100)
   const nt = r.tt, nop = nt.op ?? 'x', ntb = TT_ORDER[nt.st ?? 0], nstep = (nt.step ?? 0) as TtStep
-  const title = r.moved === 'done' ? 'خلّصت رحلة الضرب والقسمة! 🏆'
-    : r.moved === 'division' ? 'خلّصت رحلة الضرب كلها! بلّشنا القسمة ➗'
+  const title = r.moved === 'done' ? 'أنهيت رحلة الضرب والقسمة! 🏆'
+    : r.moved === 'division' ? 'أنهيت رحلة الضرب كلها! بدأنا القسمة ➗'
       : r.moved === 'station' ? `أتقنت ${tName(op, t)}! 🎉`
         : r.passed ? `ممتاز! ${TT_STEPS[step].icon} ${TT_STEPS[step].name} ✓`
-          : skip ? 'لم ينجح التخطّي… سنمشي الخطوات 💪' : 'قربت! جرّب مرة ثانية 💪'
+          : skip ? 'لم ينجح التخطّي… سنتبع الخطوات 💪' : 'اقتربت! جرّب مرة ثانية 💪'
   const nextLabel = nt.done ? null : `${tName(nop, ntb)} · ${TT_STEPS[nstep].icon} ${TT_STEPS[nstep].name} ←`
   return (
     <div className="mm mm-center" style={{ ['--lc' as string]: COLOR[op] }}>

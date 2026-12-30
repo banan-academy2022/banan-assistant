@@ -68,7 +68,7 @@ export function Spelling({ onExit }: { onExit: () => void }) {
     <div className="sl">
       <header className="sl-top">
         <button type="button" className="sl-x" onClick={onExit}>→ رجوع</button>
-        <div className="sl-brand"><b>✍️ القراءة والإملاء</b><small>اقرأ صح… اكتب صح</small></div>
+        <div className="sl-brand"><b>✍️ القراءة والإملاء</b><small>اقرأ صحيحًا… واكتب صحيحًا</small></div>
         <span className="sl-chip">⭐ {N(total)}</span>
       </header>
       {err && <div className="sl-err">{err} <button type="button" onClick={() => { setErr(''); load() }}>أعد المحاولة</button></div>}

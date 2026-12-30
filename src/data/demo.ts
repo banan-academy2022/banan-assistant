@@ -85,7 +85,7 @@ export const demoExams: Examination[] = [
 ]
 
 export const demoNotes: AcademicNote[] = [
-  { id: 'n-1', studentId: 'st-1', authorId: 'u-teacher', authorRole: 'teacher', date: t, text: 'يحتاج دعمًا في جدول الضرب.', priority: 'followUp', resolved: false },
+  { id: 'n-1', studentId: 'st-1', authorId: 'u-teacher', authorRole: 'teacher', date: t, text: 'يحتاج إلى دعم في جدول الضرب.', priority: 'followUp', resolved: false },
   { id: 'n-2', studentId: 'st-7', authorId: 'u-t3', authorRole: 'teacher', date: addDays(t, -1), text: 'لم يُحضر أدواته لليوم الثاني.', priority: 'normal', resolved: false },
   { id: 'n-3', studentId: 'st-11', authorId: 'u-supervisor', authorRole: 'supervisor', date: addDays(t, -2), text: 'تحسن ملحوظ في الانضباط.', priority: 'normal', resolved: true },
   { id: 'n-4', studentId: 'st-3', authorId: 'u-t2', authorRole: 'teacher', date: t, text: 'تكرار عدم تسليم الواجبات.', priority: 'escalate', resolved: false },

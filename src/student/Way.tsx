@@ -12,7 +12,7 @@ export function Way({ subj, list, onBack }: { subj: string; list: WStep[]; onBac
   useEffect(() => { window.scrollTo(0, 0); const t = setTimeout(() => { if (list.some((x) => x.st === 'done')) document.querySelector('.wy .n')?.scrollIntoView({ block: 'center' }) }, 80); return () => clearTimeout(t) }, []) // eslint-disable-line react-hooks/exhaustive-deps
   return <div className="dy wy"><main>
     <button type="button" className="wy-back" onClick={() => { SND.tap(); onBack() }}>→ مهام اليوم</button>
-    <div className="dy-h"><h1>{subj}</h1><p>{!now ? 'أنهيت خطوات اليوم كلها.' : list.some((x) => x.st === 'done') ? `أحسنت، ${wayNote(list)}.` : 'امشِ عليها بالترتيب، خطوة بعد خطوة.'}</p></div>
+    <div className="dy-h"><h1>{subj}</h1><p>{!now ? 'أنهيت خطوات اليوم كلها.' : list.some((x) => x.st === 'done') ? `أحسنت، ${wayNote(list)}.` : 'اتبعها بالترتيب، خطوة بعد خطوة.'}</p></div>
     <ol className="dy-day">{list.map((s, i) => <li key={s.id} className={s.st === 'done' ? 'd' : s === now ? 'n' : 'z'}>
       {s.lesson && s.lesson !== list[i - 1]?.lesson && many && <h2 dir="auto">{s.lesson}</h2>}
       <i aria-label={s.st === 'done' ? 'أنهيتها' : `الخطوة ${N(i + 1)}`}>{s.st === 'done' ? '✓' : N(i + 1)}</i>

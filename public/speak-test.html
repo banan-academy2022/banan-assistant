@@ -49,7 +49,7 @@ function intro() {
     app.innerHTML = `<h1>يجهز الجهاز</h1><p id="p">نزل ٠٪</p><div class="bar"><i id="b"></i></div><small>أبقِ الصفحة مفتوحة.</small>`
     const t0 = performance.now(), w = worker()
     w.onmessage = ({ data: d }) => {
-      if (d.t === 'load') { const P = document.getElementById('p'); if (P) { P.textContent = d.p >= 99 ? 'اكتمل النزول، لحظات ويبدأ' : `نزل ${N(d.p)}٪`; b.style.width = d.p + '%' } }
+      if (d.t === 'load') { const P = document.getElementById('p'); if (P) { P.textContent = d.p >= 99 ? 'اكتمل التنزيل، لحظات ويبدأ' : `نزل ${N(d.p)}٪`; b.style.width = d.p + '%' } }
       else if (d.t === 'ready') { log = []; i = 0; log.load = Math.round((performance.now() - t0) / 1000); ask() }
       else if (d.t === 'error' && d.on === 'load') fail('لم يكتمل تجهيز الملف. تأكد من الإنترنت ومن المساحة الفارغة، ثم حاول مرة أخرى.')
       else { wait.get(d.id)?.(d); wait.delete(d.id) }
@@ -62,7 +62,7 @@ let keep
 function say(t) { const s = window.speechSynthesis; if (!s) return; s.cancel(); keep = new SpeechSynthesisUtterance(t); const v = s.getVoices().filter((x) => /^en/i.test(x.lang) && !FUN.test(x.name)).sort((a, c) => /GB/.test(c.lang) - /GB/.test(a.lang))[0]; if (v) keep.voice = v; keep.lang = v?.lang ?? 'en-GB'; keep.rate = 0.9; s.speak(keep) }
 function ask(note = '') {
   const Q = QS[i]
-  app.innerHTML = `<small>السؤال ${N(i + 1)} من ${N(QS.length)}</small><section class="card"><div class="en">${Q.q}</div><button id="s">اسمع السؤال</button></section>${note ? `<p class="warn">${note}</p>` : ''}<button class="go" id="g">احكِ</button><small>اضغط واحكِ. يتوقف وحده عندما تسكت.</small>`
+  app.innerHTML = `<small>السؤال ${N(i + 1)} من ${N(QS.length)}</small><section class="card"><div class="en">${Q.q}</div><button id="s">اسمع السؤال</button></section>${note ? `<p class="warn">${note}</p>` : ''}<button class="go" id="g">تكلّم</button><small>اضغط وتكلّم. يتوقف وحده عندما تسكت.</small>`
   s.onclick = () => say(Q.q); g.onclick = record; if (!note) say(Q.q)
 }
 let AC
@@ -85,7 +85,7 @@ async function record() {
   R.ondataavailable = (e) => e.data.size && parts.push(e.data)
   R.onstop = async () => {
     st.getTracks().forEach((x) => x.stop()); src.disconnect()
-    if (voice < 250) return ask('لم نسمع صوتك. اقترب من الجهاز، واحكِ بصوت أوضح.')
+    if (voice < 250) return ask('لم نسمع صوتك. اقترب من الجهاز، وتكلّم بصوت أوضح.')
     app.innerHTML = `<h1>لحظة، أفهم كلامك</h1>`
     try {
       const a = await AC.decodeAudioData(await new Blob(parts, { type: parts[0]?.type }).arrayBuffer()), off = new OfflineAudioContext(1, Math.max(8000, Math.ceil(a.duration * 16000)), 16000), n = off.createBufferSource()

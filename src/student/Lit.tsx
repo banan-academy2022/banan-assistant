@@ -627,7 +627,7 @@ export function AloudRec({ p, ai, onBack }: { p: SpeedP; ai: boolean; onBack: ()
           <p>اضغط «اسمح / Allow» عندما يسألك المتصفّح. وإن كنت رفضت سابقًا:</p>
           <ul>
             <li><b>آيباد (Safari):</b> اضغط «ᴀA» في شريط العنوان ← إعدادات موقع الويب ← الميكروفون ← سماح. أو: الإعدادات ← Safari ← الميكروفون ← اسأل.</li>
-            <li><b>لاب توب (Chrome / Edge):</b> اضغط رمز القفل 🔒 بجانب العنوان ← الميكروفون ← سماح، ثمّ حدّث الصفحة.</li>
+            <li><b>الحاسوب المحمول (Chrome / Edge):</b> اضغط رمز القفل 🔒 بجانب العنوان ← الميكروفون ← سماح، ثمّ حدّث الصفحة.</li>
           </ul>
           <button type="button" className="sl-go" onClick={() => { setErr(''); start() }}>🔁 حاول مرّة أخرى</button>
         </div>

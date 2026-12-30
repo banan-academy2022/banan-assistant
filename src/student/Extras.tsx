@@ -70,17 +70,17 @@ export function Recorder({ t, onExit }: { t: RecTask; onExit: (sent: boolean) =>
       </header>
       <main className="sp-main">
         {t.prompt && <div className="rx-prompt">{t.prompt}</div>}
-        {phase === 'intro' && <p className="sp-hint">🎧 اجلس في مكان هادئ، وقرّب الجهاز منك. عندك حتى {mmss(t.maxSecs)} دقيقة.{t.sent ? ' تسجيلك الجديد سيحلّ مكان السابق.' : ''}</p>}
+        {phase === 'intro' && <p className="sp-hint">🎧 اجلس في مكان هادئ، وقرّب الجهاز منك. لديك حتى {mmss(t.maxSecs)} دقيقة.{t.sent ? ' تسجيلك الجديد سيحلّ مكان السابق.' : ''}</p>}
         {err && <div className="sp-err">{err}</div>}
         {phase === 'intro' && <button type="button" className="rx-big" onClick={start}>🎙️ ابدأ التسجيل</button>}
         {phase === 'rec' && <button type="button" className="rx-big stop" onClick={stop}>⏹ انتهيت</button>}
         {phase === 'review' && url && (
           <div className="rx-review">
-            <p className="sp-hint">استمع لتسجيلك قبل ما ترسله:</p>
+            <p className="sp-hint">استمع إلى تسجيلك قبل أن ترسله:</p>
             <audio controls src={url} />
             <div className="sp-nav">
               <button type="button" className="sp-btn ghost" disabled={busy} onClick={() => setPhase('intro')}>🔁 أعد التسجيل</button>
-              <button type="button" className="sp-btn gold" disabled={busy} onClick={send}>{busy ? 'يُرسل…' : '📨 أرسل لمعلمتي'}</button>
+              <button type="button" className="sp-btn gold" disabled={busy} onClick={send}>{busy ? 'يُرسل…' : '📨 أرسل إلى معلمتي'}</button>
             </div>
           </div>
         )}

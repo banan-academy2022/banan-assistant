@@ -43,7 +43,7 @@ async function pdfPages(file: File): Promise<HTMLCanvasElement[]> {
 async function imagePage(file: File): Promise<HTMLCanvasElement> {
   const url = URL.createObjectURL(file)
   try {
-    const img = await new Promise<HTMLImageElement>((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('الصورة ما انقرأت.')); i.src = url })
+    const img = await new Promise<HTMLImageElement>((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('تعذّرت قراءة الصورة.')); i.src = url })
     const k = Math.min(1, 1600 / Math.max(img.width, img.height))
     const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k)
     const ctx = c.getContext('2d')!; ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height); ctx.drawImage(img, 0, 0, c.width, c.height)

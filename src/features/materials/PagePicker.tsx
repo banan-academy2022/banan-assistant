@@ -97,7 +97,7 @@ export function PagePicker({ book, from, to, onPick, onClose, canFix, onOffset }
         <div className="pp-bar">
           <span className="pp-hint">{a == null ? 'المس صفحة البداية' : b == null ? 'الآن المس صفحة النهاية (أو اعتمد صفحة واحدة)' : 'تم التحديد — المس أي صفحة لتبدأ من جديد'}</span>
           <form className="pp-jump" onSubmit={(e) => { e.preventDefault(); const n = Number(jump); if (n) goTo(n + off) }}>
-            <input className="input" type="number" inputMode="numeric" min={1} placeholder="انتقل لصفحة" value={jump} onChange={(e) => setJump(e.target.value)} />
+            <input className="input" type="number" inputMode="numeric" min={1} placeholder="انتقل إلى صفحة" value={jump} onChange={(e) => setJump(e.target.value)} />
           </form>
         </div>
         {err ? <p className="muted">{err}</p> : !doc ? <p className="muted"><span className="mg-spin" /> يفتح الكتاب…</p> : (

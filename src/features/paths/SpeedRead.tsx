@@ -1,4 +1,4 @@
-/** القراءة بالصوت (نص الدرس وبرنامج القراءة): يتدرّب (يسمع النص أو أي كلمة)، ثم السبيد تيست (تتلوّن الكلمات ويتوقف بعد ٥ أخطاء)، ثم يرسل إلى معلمته. */
+/** القراءة بالصوت (نص الدرس وبرنامج القراءة): يتدرّب (يسمع النص أو أي كلمة)، ثم اختبار القراءة السريعة (تتلوّن الكلمات ويتوقف بعد ٥ أخطاء)، ثم يرسل إلى معلمته. */
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { isErr } from './readAlign'
 import type { Out } from './readAlign'
@@ -44,19 +44,19 @@ export function ReadJob({ text, en, title, note, onPlain, onSend, lim: LIM = 5, 
   }
   const go = async () => {
     halt(); setW(null); setErr(''); setOut([]); setReach(0); setSec(0); setR(null); at.current = 0; help.current.clear(); got.current = { out: [], reach: 0 }; if (url) URL.revokeObjectURL(url); setUrl(''); setPh('load'); want.current = true; const t = Date.now()
-    try { await loadOwn(setDl, en) } catch { pilotLog('السبيد تيست: لم يعمل المحرّك على هذا الجهاز'); if (want.current) onPlain(); return }
+    try { await loadOwn(setDl, en) } catch { pilotLog('اختبار القراءة السريعة: لم يعمل المحرّك على هذا الجهاز'); if (want.current) onPlain(); return }
     if (!want.current) return
     if (Date.now() - t > 3000) { setPh('learn'); setNew(true); return } // نزل المحرّك للتو: لا نفاجئه ببدء التسجيل
     halt()
     try {
-      const e = await ownEar({ ref: refOf(T), en, lone, full: T.flatMap((t) => t.say.map(() => t.w)), onFail: (m) => { pilotLog(`السبيد تيست: ${m}`); if (live.current) finish('user') }, onOut: (o, n) => {
+      const e = await ownEar({ ref: refOf(T), en, lone, full: T.flatMap((t) => t.say.map(() => t.w)), onFail: (m) => { pilotLog(`اختبار القراءة السريعة: ${m}`); if (live.current) finish('user') }, onOut: (o, n) => {
         if (!live.current) return; const a = spread(T, o, n); got.current = a; setOut(a.out); setReach(a.reach)
         if (a.out.filter((x) => isErr(x.st)).length > LIM) return finish('errs')
         if (a.reach === at.current) return; at.current = a.reach; clearTimeout(tail.current)
         if (a.reach >= T.length - 2 && !hush1.current) tail.current = window.setTimeout(() => finish('done'), a.reach >= T.length ? 1800 : 4000) } }) // آخر كلمة قد تُقال بصوت خافت
       if (!want.current) { e.stop(); return }
       ear.current = e; t0.current = Date.now(); live.current = true; setPh('on')
-    } catch (e) { const m = (e as Error).message; pilotLog(`السبيد تيست: ${m}`); setErr(m === MIC ? 'اسمح للموقع باستعمال الميكروفون: اضغط «سماح / Allow» عندما يسألك المتصفح، ثم حاول مرة أخرى.' : 'لم يبدأ الاختبار. حاول مرة أخرى.'); setPh('learn') }
+    } catch (e) { const m = (e as Error).message; pilotLog(`اختبار القراءة السريعة: ${m}`); setErr(m === MIC ? 'اسمح للموقع باستعمال الميكروفون: اضغط «سماح / Allow» عندما يسألك المتصفح، ثم حاول مرة أخرى.' : 'لم يبدأ الاختبار. حاول مرة أخرى.'); setPh('learn') }
   }
   useEffect(() => { if (ph !== 'on') return; const i = setInterval(() => { const s = (Date.now() - t0.current) / 1000; setSec(s); if (s >= max) finish('time') }, 250); return () => clearInterval(i) })
   const send = async () => { if ((!blob.current && !local) || !r) return; setBusy(true); setErr(''); try { await onSend(blob.current, r.secs, r) } catch (e) { setErr((e as Error).message); setBusy(false) } }

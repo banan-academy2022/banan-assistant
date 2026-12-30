@@ -49,7 +49,7 @@ export function SendToStudents({ material, onClose }: { material: { id: number; 
   const [limit, setLimit] = useState(durMin ? String(durMin) : material.content.format === 'reading' ? '15' : '')
   const [busy, setBusy] = useState(false)
   const [reviewed, setReviewed] = useState(false)
-  // تنحسب علامة بدفتر العلامات (نظام بنان) ولا مهارات بس
+  // تُحتسب علامة بدفتر العلامات (نظام بنان) ولا مهارات بس
   const hasShort = useMemo(() => toQuestions(material.content).some((q) => q.type === 'short'), [material.content])
   const [shortMode, setShortMode] = useState<'device' | 'paper'>('device')
   const htmlAct = isHtmlAct(material.content)
@@ -98,7 +98,7 @@ export function SendToStudents({ material, onClose }: { material: { id: number; 
           <div>
             <b>طريقة الحل</b>
             <div className="ss-modes">
-              <button type="button" className="mg-pick" aria-pressed={mode === 'live'} onClick={() => setMode('live')}><Radio size={22} /><b>الآن في الحصة</b><small>كل طالب على تابلته، والنتائج تظهر لك مباشرة</small></button>
+              <button type="button" className="mg-pick" aria-pressed={mode === 'live'} onClick={() => setMode('live')}><Radio size={22} /><b>الآن في الحصة</b><small>كل طالب على جهازه، والنتائج تظهر لك مباشرة</small></button>
               <button type="button" className="mg-pick" aria-pressed={mode === 'task'} onClick={() => setMode('task')}><Timer size={22} /><b>مهمة بوقت محدد</b><small>تُفتح وتُغلق في موعد تحدده</small></button>
             </div>
           </div>
@@ -138,16 +138,16 @@ export function SendToStudents({ material, onClose }: { material: { id: number; 
               <div className="field" style={{ width: 220 }}><label htmlFor="ss-o">يُفتح</label><input id="ss-o" className="input" type="datetime-local" value={opens} onChange={(e) => setOpens(e.target.value)} /></div>
               <div className="field" style={{ width: 220 }}><label htmlFor="ss-c">يُغلق</label><input id="ss-c" className="input" type="datetime-local" value={closes} onChange={(e) => setCloses(e.target.value)} /></div>
               <div className={`field ss-dur${needLimit && !(Number(limit) > 0) ? ' need' : ''}`} style={{ width: 260 }}><label htmlFor="ss-l">{needLimit ? 'مدة الامتحان (دقائق) *' : 'مدة الحل لكل طالب (دقائق)'}</label>
-                <input id="ss-l" className="input" type="number" min={1} max={300} inputMode="numeric" placeholder={needLimit ? 'لازم تحدّديها' : 'بدون حد'} value={limit} onChange={(e) => setLimit(e.target.value)} />
+                <input id="ss-l" className="input" type="number" min={1} max={300} inputMode="numeric" placeholder={needLimit ? 'يجب أن تحدّديها' : 'بدون حد'} value={limit} onChange={(e) => setLimit(e.target.value)} />
                 <div className="chips">{[10, 15, 20, 30, 40, 45, 60].map((m) => <button key={m} type="button" className="mg-pick mg-chip" aria-pressed={Number(limit) === m} onClick={() => setLimit(String(m))}>{m}</button>)}</div>
-                <small className="muted">{needLimit ? 'يبدأ العدّاد لحظة فتح الطالب الامتحان، وعند انتهاء الوقت يُغلق وتُرسَل إجاباته تلقائيًا.' : 'اختياري: يبدأ العدّاد لحظة ما يفتح الطالب المهمة.'}</small></div>
+                <small className="muted">{needLimit ? 'يبدأ العدّاد لحظة فتح الطالب الامتحان، وعند انتهاء الوقت يُغلق وتُرسَل إجاباته تلقائيًا.' : 'اختياري: يبدأ العدّاد من لحظة فتح الطالب المهمة.'}</small></div>
             </div>
           )}
           {hasShort && (
             <div className="ss-counts">
               <b>الأسئلة المفتوحة (الإنشائية)</b>
               <div className="ss-modes">
-                <button type="button" className="mg-pick" aria-pressed={shortMode === 'device'} onClick={() => setShortMode('device')}><b>💻 يكتبها على الجهاز</b><small>بتتصحّح بالذكاء الاصطناعي، وإنتِ بتراجعي وبتعدّلي</small></button>
+                <button type="button" className="mg-pick" aria-pressed={shortMode === 'device'} onClick={() => setShortMode('device')}><b>💻 يكتبها على الجهاز</b><small>يصحّحها الذكاء الاصطناعي، وأنتِ تراجعين وتعدّلين</small></button>
                 <button type="button" className="mg-pick" aria-pressed={shortMode === 'paper'} onClick={() => setShortMode('paper')}><b>✍️ يحلّها على ورقة</b><small>يظهر السؤال على الجهاز، ويكون الحل على الورقة، وأنتِ تضعين العلامة</small></button>
               </div>
             </div>
@@ -155,7 +155,7 @@ export function SendToStudents({ material, onClose }: { material: { id: number; 
           {!htmlAct && <div className="ss-counts">
             <b>العلامة</b>
             <div className="ss-modes">
-              <button type="button" className="mg-pick" aria-pressed={counts} onClick={() => setCounts(true)}><b>تنحسب علامة</b><small>تُضاف تلقائيًا مسودّةً في دفتر العلامات، فتراجعينها وترسلينها</small></button>
+              <button type="button" className="mg-pick" aria-pressed={counts} onClick={() => setCounts(true)}><b>تُحتسب علامة</b><small>تُضاف تلقائيًا مسودّةً في دفتر العلامات، فتراجعينها وترسلينها</small></button>
               <button type="button" className="mg-pick" aria-pressed={!counts} onClick={() => setCounts(false)}><b>مهارات فقط</b><small>للمتابعة والتدريب، ولا تدخل في العلامات</small></button>
             </div>
             {counts && (
@@ -170,7 +170,7 @@ export function SendToStudents({ material, onClose }: { material: { id: number; 
             <Checkbox checked={reviewed} onChange={setReviewed} label={htmlAct ? 'جرّبتُ النشاط وهو يعمل جيدًا' : 'راجعتُ الأسئلة والإجابات الصحيحة، وهي سليمة'} />
             <small className="muted">المواد يكتبها الذكاء الاصطناعي وقد تحتوي أخطاء؛ افتح المادة وراجعها قبل إرسالها للطلاب.</small>
           </div>
-          {!htmlAct && <Checkbox checked={show} onChange={setShow} label="يرى الطالب علامته بعد التسليم (تقدر تغيّرها لاحقًا من صفحة النتائج)" />}
+          {!htmlAct && <Checkbox checked={show} onChange={setShow} label="يرى الطالب علامته بعد التسليم (يمكنك تغييرها لاحقًا من صفحة النتائج)" />}
           {noAcc > 0 && <Notice tone="warn">{num(noAcc)} من الطلاب المختارين ليس لهم حساب بعد — أنشئ حساباتهم من «حسابات الطلاب».</Notice>}
           <button type="button" className="btn btn-primary" disabled={busy || !targets.length || (nQ === 0 && !htmlAct) || !reviewed || (mode === 'task' && needLimit && !(Number(limit) > 0)) || (mode === 'live' && !(Number(minutes) > 0))} onClick={send}>
             <Send size={18} /> {busy ? 'جارٍ الإرسال…' : mode === 'live' ? 'ابدأ الآن' : 'أرسل المهمة'}
@@ -291,13 +291,13 @@ function Results({ a, d, onBack }: { a: Assignment; d: AcademicData; onBack: () 
   return (
     <div className="ss-res">
       <div className="ss-res-head">
-        <button type="button" className="btn btn-ghost btn-sm" onClick={onBack}>→ رجوع للمهام</button>
+        <button type="button" className="btn btn-ghost btn-sm" onClick={onBack}>→ رجوع إلى المهام</button>
         <h2>{cur.title}</h2>
         <div className="chips" style={{ alignItems: 'center' }}>
           <StatusBadge tone={st.tone}>{st.label}</StatusBadge>
           <span className="muted">{cur.mode === 'live' ? 'في الحصة' : 'مهمة'} · يُغلق {fmt(cur.closesAt)}{cur.timeLimit ? ` · ${num(cur.timeLimit)} دقيقة لكل طالب` : ''}</span>
           {canEdit && (st.id === 'open'
-            ? <button type="button" className="btn btn-soft btn-sm" onClick={async () => { await assignApi.setStatus(a.id, 'closed'); setCur({ ...cur, status: 'closed', closesAt: new Date().toISOString() }) }}><XCircle size={16} /> سكّر الامتحان الآن</button>
+            ? <button type="button" className="btn btn-soft btn-sm" onClick={async () => { await assignApi.setStatus(a.id, 'closed'); setCur({ ...cur, status: 'closed', closesAt: new Date().toISOString() }) }}><XCircle size={16} /> أغلق الامتحان الآن</button>
             : <button type="button" className="btn btn-soft btn-sm" onClick={async () => { await assignApi.setStatus(a.id, 'open'); setCur({ ...cur, status: 'open', closesAt: null }) }}><RefreshCw size={16} /> إعادة فتح</button>)}
           {canEdit
             ? <button type="button" className={'btn btn-sm ' + (cur.showResults ? 'btn-soft' : 'btn-primary')} onClick={async () => { await assignApi.setShow(a.id, !cur.showResults); setCur({ ...cur, showResults: !cur.showResults }) }}>
@@ -479,7 +479,7 @@ export function AccountsPage() {
           )
         })}
       </Panel>
-      <ConfirmDialog open={!!reset} title="كلمة سر جديدة" confirmLabel="أنشئ كلمة سر جديدة" message={reset && reset.length > 1 ? `سيحصل ${num(reset.length)} طالبًا على كلمات سر جديدة مختلفة، وتتوقف القديمة عن العمل. اطبع البطاقات مباشرة بعدها.` : 'ستتوقف كلمة السر القديمة عن العمل.'}
+      <ConfirmDialog open={!!reset} title="كلمة سر جديدة" confirmLabel="أنشئ كلمة سر جديدة" message={reset && reset.length > 1 ? `سيحصل ${num(reset.length)} طالبًا على كلمات سر جديدة مختلفة، وتتوقف القديمة عن العمل. اطبع البطاقات بعدها مباشرة.` : 'ستتوقف كلمة السر القديمة عن العمل.'}
         onClose={() => setReset(null)} onConfirm={async () => { const ids = reset!; setReset(null); try { setCreds(await accountsApi.reset(ids)) } catch (e) { toast.fail(e) } }} />
       {creds && <CredCards creds={creds} onClose={() => setCreds(null)} />}
       {toast.node}

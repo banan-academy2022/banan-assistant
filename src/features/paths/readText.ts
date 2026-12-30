@@ -1,4 +1,4 @@
-/** نص القراءة: كلماته بأرقامها، وصوته النموذجي (ملفات public/read)، ونتيجة السبيد تيست. */
+/** نص القراءة: كلماته بأرقامها، وصوته النموذجي (ملفات public/read)، ونتيجة اختبار القراءة السريعة. */
 import { isErr, norm } from './readAlign'
 import type { Out } from './readAlign'
 export interface Tok { i: number; line: number; /** رقمها في سطرها */ at: number; w: string; /** ما ينتظره المحرّك منها. فارغة: علامة أو رقم آية، لا يُحكم عليها */ say: string[] }

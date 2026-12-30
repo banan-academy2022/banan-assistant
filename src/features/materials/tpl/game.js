@@ -23,7 +23,7 @@ const GAMES=[
  {id:"island",i:"🏝️",t:"جزيرة النجاة",s:"ست محطات حتى قارب النجاة",m:["solo","teams"],ok:()=>allQ.length>=6},
  {id:"password",i:"🔐",t:"كلمة المرور",s:"كل إجابة تكشف حرفًا",m:["solo","teams"],ok:()=>pw.length>=3&&allQ.length>=pw.length},
  {id:"mission",i:"🕵️",t:"العملية السرية",s:"خمسة ملفات ورمز سري",m:["solo","teams"],ok:()=>allQ.length>=5},
- {id:"restaurant",i:"🍽️",t:"مطعم المعرفة",s:"مقبلات وطبق رئيسي وحلو",m:["teams","solo"],ok:()=>levels.length>=2&&allQ.length>=6},
+ {id:"restaurant",i:"🍽️",t:"مطعم المعرفة",s:"مقبلات وطبق رئيسي وحلوى",m:["teams","solo"],ok:()=>levels.length>=2&&allQ.length>=6},
  {id:"boxes",i:"🎁",t:"الصندوق الغامض",s:"أسئلة ومفاجآت",m:["teams"],ok:()=>allQ.length>=6},
  {id:"snakes",i:"🎲",t:"سلّم وثعبان",s:"أجب ثم ارمِ النرد",m:["teams"],ok:()=>allQ.length>=6},
  {id:"memory",i:"🃏",t:"بطاقات الذاكرة",s:"اقلب وطابق",m:["solo","teams"],ok:()=>pairs.length>=3},
@@ -82,7 +82,7 @@ const steps=[
  {k:"teams",t:"كم فريقًا؟",when:()=>S.play==="teams",o:()=>[2,3,4].map(n=>({v:n,t:N(n)+" فرق",s:TEAMS.slice(0,n).map(x=>x.n.replace("الفريق ","")).join(" · ")}))},
  {k:"game",t:"اختر اللعبة",when:()=>S.pick,o:()=>GAMES.filter(g=>g.m.includes(S.play)).map(g=>({v:g.id,t:g.i+" "+g.t,s:g.s}))},
  {k:"level",t:"اختر المستوى",when:()=>levels.length>1&&["quiz","island","mission","snakes","boxes"].includes(S.game),o:()=>[...levels.map((l,i)=>({v:i,t:l.name,s:N(l.questions.length)+" أسئلة"})),{v:"all",t:"كل المستويات",s:S.game==="quiz"&&S.play==="solo"?"تُفتح بالتدريج بالنجوم":"من السهل إلى الصعب"}]},
- {k:"timer",t:"وقت كل سؤال",when:()=>!["memory","millionaire"].includes(S.game),o:()=>[{v:0,t:"بدون وقت",s:"براحتكم"},{v:15,t:N(15)+" ثانية",s:"سريع"},{v:30,t:N(30)+" ثانية",s:"متوسط"}]},
+ {k:"timer",t:"وقت كل سؤال",when:()=>!["memory","millionaire"].includes(S.game),o:()=>[{v:0,t:"بدون وقت",s:"على مهل"},{v:15,t:N(15)+" ثانية",s:"سريع"},{v:30,t:N(30)+" ثانية",s:"متوسط"}]},
 ];
 function setup(i){
   const list=steps.filter(s=>!s.when||s.when());
@@ -175,7 +175,7 @@ function mission(){const teams=mkTeams();const code=Array.from({length:5},()=>Ma
 
 // ===== ٦. مطعم المعرفة =====
 function restaurant(){const teams=mkTeams();const L3=[0,Math.min(1,levels.length-1),levels.length-1];
-  const secs=[{t:"🥗 المقبلات",p:1},{t:"🍲 الطبق الرئيسي",p:2},{t:"🍰 الحلو",p:3}].map((s,i)=>({...s,items:shuf(levels[L3[i]].questions).slice(0,4).map(q=>({q,done:false}))}));
+  const secs=[{t:"🥗 المقبلات",p:1},{t:"🍲 الطبق الرئيسي",p:2},{t:"🍰 الحلوى",p:3}].map((s,i)=>({...s,items:shuf(levels[L3[i]].questions).slice(0,4).map(q=>({q,done:false}))}));
   let turn=0,solo=0;
   const menu=()=>{clear();put(root,teams?board(teams,turn):h("p","sum","نقاطك: "+N(solo)),h("h1","big","قائمة مطعم المعرفة"),teams?h("p","sub","دور "+teams[turn].n+" — اختاروا طبقًا"):null);
     const m=h("div","menu");secs.forEach(s=>{const col=h("div","msec");col.appendChild(h("h3","",s.t+" · "+N(s.p)+" نقطة"));

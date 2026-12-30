@@ -203,10 +203,10 @@ function Workspace({ d, classId, subjectId, manager, reload }: { d: MgData; clas
   const list = history ?? []
   const shown = list.filter((m) => MAT_FILTERS.find((f) => f.id === flt)!.test(m))
   const noGrade = <Notice tone="warn">لم يُحدَّد مستوى هذا الصف في إعدادات نظام بنان، فلا يمكن ربطه بالكتب.</Notice>
-  const back = <button type="button" className="btn btn-ghost btn-sm mg-back" onClick={() => setMode('home')}>→ رجوع لموادي</button>
+  const back = <button type="button" className="btn btn-ghost btn-sm mg-back" onClick={() => setMode('home')}>→ رجوع إلى موادي</button>
   const WAYS: { id: WsMode; icon: string; title: string; text: string }[] = [
     { id: 'make', icon: '📖', title: 'من الكتاب', text: 'ورقة عمل، كويز، امتحان، لعبة… يولّدها الذكاء الاصطناعي من دروس الكتاب' },
-    { id: 'paste', icon: '📋', title: 'امتحان أو ورقة جاهزة', text: 'ملف PDF أو Word أو صورة، أو نص من Claude وChatGPT، يتحوّل لإلكتروني' },
+    { id: 'paste', icon: '📋', title: 'امتحان أو ورقة جاهزة', text: 'ملف PDF أو Word أو صورة، أو نص من Claude وChatGPT، يتحوّل إلى إلكتروني' },
     { id: 'html', icon: '✨', title: 'نشاط تفاعلي', text: 'ملف HTML (لعبة أو نشاط) يفتحه الطالب على جهازه' },
   ]
   return (
@@ -321,7 +321,7 @@ function BankCard() {
         <span>الليلة: {num(st.tonight)} / {num(st.cap)}</span>
         <span>طلبات الذكاء اليوم: {num(st.usageToday)}{st.quotaToday ? ` · حصة منتهية ${num(st.quotaToday)} مرة` : ''}</span>
         <span>هذا الشهر: {num(st.usageMonth)}</span>
-        {paused && <StatusBadge tone="warn">متوقف حتى الليلة الجاية (انتهت الحصة)</StatusBadge>}
+        {paused && <StatusBadge tone="warn">متوقف حتى الليلة القادمة (انتهت الحصة)</StatusBadge>}
         {st.failed > 0 && <StatusBadge tone="danger">{num(st.failed)} درس تعذّر</StatusBadge>}
         <label className="mg-bank-cap">حد الليلة
           <input inputMode="numeric" value={cap} onChange={(e) => setCap(e.target.value.replace(/\D/g, ''))}
@@ -339,7 +339,7 @@ function HtmlImport({ classId, subjectId, grade, onCreated }: { classId: number;
   const [title, setTitle] = useState('')
   const [busy, setBusy] = useState(false)
   const take = (text: string, name?: string) => {
-    if (text.length > 2_000_000) return toast.fail(new Error('الملف كبير جدًا (أكثر من ٢ م.ب). إذا فيه صور كثيرة، صغّرها أو ضعها كروابط.'))
+    if (text.length > 2_000_000) return toast.fail(new Error('الملف كبير جدًا (أكثر من ٢ م.ب). إن كانت فيه صور كثيرة، فصغّرها أو ضعها روابط.'))
     if (!/<(html|body|div|script|canvas|svg|p|h1|button)\b/i.test(text)) return toast.fail(new Error('هذا لا يبدو ملف HTML.'))
     setHtml(text)
     const t = text.match(/<title[^>]*>([^<]{1,120})<\/title>/i)?.[1]?.trim()
@@ -356,7 +356,7 @@ function HtmlImport({ classId, subjectId, grade, onCreated }: { classId: number;
   return (
     <Panel title="رفع نشاط تفاعلي">
       <div className="mg-html">
-        <p className="muted">ارفعي ملف HTML (لعبة، نشاط، عرض تفاعلي…) أنتجتِه بأي أداة مثل Claude. يعمل على جهاز الطالب داخل إطار معزول لا يصل لحسابه أو بياناته، ثم تُرسلينه للطلاب كمهمة.</p>
+        <p className="muted">ارفعي ملف HTML (لعبة، نشاط، عرض تفاعلي…) أنتجتِه بأي أداة مثل Claude. يعمل على جهاز الطالب داخل إطار معزول لا يصل إلى حسابه أو بياناته، ثم تُرسلينه للطلاب كمهمة.</p>
         {!html ? (
           <>
             <label className="hw-drop"><Upload size={18} /> اختيار ملف HTML
@@ -374,7 +374,7 @@ function HtmlImport({ classId, subjectId, grade, onCreated }: { classId: number;
               <button type="button" className="btn btn-primary" disabled={busy || title.trim().length < 2} onClick={save}>{busy ? 'جارٍ الحفظ…' : 'احفظ النشاط'}</button>
               <button type="button" className="btn btn-ghost" onClick={() => { setHtml(''); setTitle('') }}>إلغاء</button>
             </div>
-            <small className="muted">جرّبيه في المعاينة أولًا. إذا كان يعتمد على الإنترنت (صور أو مكتبات من مواقع خارجية) يحتاج الجهاز اتصالًا.</small>
+            <small className="muted">جرّبيه في المعاينة أولًا. إذا كان يعتمد على الإنترنت (صور أو مكتبات من مواقع خارجية) فسيحتاج الجهاز إلى اتصال.</small>
           </>
         )}
       </div>
@@ -1092,7 +1092,7 @@ export function PastePage({ fixed, onSaved }: { fixed?: { classId: number; subje
     } catch (e) { setErr(e instanceof Error ? e.message : String(e)) } finally { setFixing(false) }
   }
   const pasteNow = async () => { try { check(await navigator.clipboard.readText()) } catch { toast.fail(new Error('اضغط مطوّلًا داخل المربع واختر «لصق».')) } }
-  const copyPrompt = async () => { try { await navigator.clipboard.writeText(CLAUDE_PROMPT); toast.ok('نُسخ البرومبت') } catch { setHelp(true) } }
+  const copyPrompt = async () => { try { await navigator.clipboard.writeText(CLAUDE_PROMPT); toast.ok('نُسخت التعليمات') } catch { setHelp(true) } }
   const preview = useMemo(() => (res ? buildMaterialDoc(res.content as Material['content'], { key: true, version: 'A', interactive: false, preview: true }) : ''), [res])
   const save = async () => {
     if (!res || !classId || !subjectId || !cls?.gradeLevel) return
@@ -1116,24 +1116,24 @@ export function PastePage({ fixed, onSaved }: { fixed?: { classId: number; subje
               {help && (
                 <Notice tone="info">
                   <div style={{ lineHeight: 1.9 }}>
-                    اعمل الامتحان في Claude أو ChatGPT كما تريد. في آخر المحادثة الصق «برومبت الصيغة» واكتب تحته: «حوّل الامتحان الذي عملناه إلى هذه الصيغة دون تغيير الأسئلة». انسخ الرد وارجع هنا.
-                    <div className="chips" style={{ marginTop: 8 }}><button type="button" className="btn btn-soft" onClick={copyPrompt}>انسخ برومبت الصيغة</button></div>
+                    أعدّ الامتحان في Claude أو ChatGPT كما تريد. في آخر المحادثة الصق «تعليمات الصيغة» واكتب تحته: «حوّل الامتحان الذي عملناه إلى هذه الصيغة دون تغيير الأسئلة». انسخ الرد وارجع هنا.
+                    <div className="chips" style={{ marginTop: 8 }}><button type="button" className="btn btn-soft" onClick={copyPrompt}>انسخ تعليمات الصيغة</button></div>
                     <textarea className="input" readOnly rows={6} value={CLAUDE_PROMPT} style={{ marginTop: 8, fontSize: 12 }} onFocus={(e) => e.target.select()} />
                   </div>
                 </Notice>
               )}
               <div className="mg-file">
                 <input ref={fileRef} type="file" hidden accept=".pdf,.docx,.doc,image/*,application/pdf" onChange={(e) => fromFile(e.target.files?.[0])} />
-                <button type="button" className="btn btn-primary" disabled={!!fstage} onClick={() => fileRef.current?.click()}>📄 {fstage === 'read' ? 'بقرأ الملف…' : fstage === 'ai' ? 'بحوّل الأسئلة… (حتى دقيقتين)' : fstage === 'images' ? 'بقصّ الصور وبرفعها…' : 'ارفع ملف الامتحان (PDF · Word · صورة)'}</button>
-                <small className="muted">الأسئلة بتتحوّل للإلكتروني، وصور الأسئلة بتنقصّ من الملف وبتنرفق مع سؤالها. لحد ١٠ صفحات.</small>
+                <button type="button" className="btn btn-primary" disabled={!!fstage} onClick={() => fileRef.current?.click()}>📄 {fstage === 'read' ? 'جارٍ قراءة الملف…' : fstage === 'ai' ? 'جارٍ تحويل الأسئلة… (حتى دقيقتين)' : fstage === 'images' ? 'جارٍ قصّ الصور ورفعها…' : 'ارفع ملف الامتحان (PDF · Word · صورة)'}</button>
+                <small className="muted">تتحوّل الأسئلة إلى إلكترونية، وتُقصّ صورها من الملف وتُرفق كل صورة بسؤالها. حتى ١٠ صفحات.</small>
               </div>
               <div className="mg-or"><span>أو الصق النص</span></div>
               <textarea className="input" rows={7} dir="auto" placeholder="الصق الامتحان هنا بأي شكل: نص عادي أو صيغة JSON" value={text} onChange={(e) => check(e.target.value)} style={{ resize: 'vertical', fontFamily: 'monospace', fontSize: 13 }} />
               {err && <div style={{ marginTop: 10 }}><Notice tone="warn">{err}</Notice></div>}
               {text.trim().length > 20 && !res && !saved && (
                 <div className="chips" style={{ marginTop: 10 }}>
-                  <button type="button" className="btn btn-primary" disabled={fixing} onClick={autoFix}>✨ {fixing ? 'جارٍ التحويل… (حتى دقيقة)' : 'حوّله تلقائيًا للإلكتروني'}</button>
-                  <small className="muted" style={{ alignSelf: 'center' }}>الصق الامتحان بأي شكل (نص عادي من Claude أو ChatGPT أو Word) والنظام بيرتّبه.</small>
+                  <button type="button" className="btn btn-primary" disabled={fixing} onClick={autoFix}>✨ {fixing ? 'جارٍ التحويل… (حتى دقيقة)' : 'حوّله تلقائيًا إلى إلكتروني'}</button>
+                  <small className="muted" style={{ alignSelf: 'center' }}>الصق الامتحان بأي شكل (نص عادي من Claude أو ChatGPT أو Word) والنظام يرتّبه.</small>
                 </div>
               )}
             </Panel>

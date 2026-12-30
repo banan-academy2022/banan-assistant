@@ -23,7 +23,7 @@ export interface CatalogItem {
 }
 
 export const CATS: { id: string; title: string; hint: string }[] = [
-  { id: 'games', title: 'ألعاب على شاشة الصف', hint: 'تفاعلية بالصوت والنقاط — يختار الصف فردي أو مجموعات قبل البدء' },
+  { id: 'games', title: 'ألعاب على شاشة الصف', hint: 'تفاعلية بالصوت والنقاط — يختار الصف اللعب فرديًا أو في مجموعات قبل البدء' },
   { id: 'math', title: 'ألعاب الرياضيات', hint: 'تظهر في مادة الرياضيات فقط' },
   { id: 'class', title: 'ألعاب وأنشطة صفية مطبوعة', hint: 'تُطبع وتُلعب داخل الصف' },
   { id: 'assess', title: 'التقييم', hint: 'أوراق عمل وكويزات وامتحانات بنموذجين' },
@@ -43,9 +43,9 @@ export const CATALOG: CatalogItem[] = [
   { id: 'g-island', cat: 'games', title: 'جزيرة النجاة', desc: '٦ محطات حتى قارب النجاة', kind: 'game', game: 'island', modes: S, thumb: 'island' },
   { id: 'g-password', cat: 'games', title: 'كلمة المرور', desc: 'كل إجابة صحيحة تكشف حرفًا', kind: 'game', game: 'password', modes: S, thumb: 'password' },
   { id: 'g-mission', cat: 'games', title: 'العملية السرية', desc: '٥ ملفات تكشف رمزًا سريًا', kind: 'game', game: 'mission', modes: S, thumb: 'mission' },
-  { id: 'g-menu', cat: 'games', title: 'مطعم المعرفة', desc: 'مقبلات سهلة وطبق رئيسي وحلو صعب', kind: 'game', game: 'restaurant', modes: ['teams', 'solo'], thumb: 'menu' },
+  { id: 'g-menu', cat: 'games', title: 'مطعم المعرفة', desc: 'مقبلات سهلة وطبق رئيسي وحلوىى صعبة', kind: 'game', game: 'restaurant', modes: ['teams', 'solo'], thumb: 'menu' },
   { id: 'g-boxes', cat: 'games', title: 'الصندوق الغامض', desc: 'صناديق فيها أسئلة ومفاجآت', kind: 'game', game: 'boxes', modes: ['teams'], thumb: 'boxes' },
-  { id: 'g-snakes', cat: 'games', title: 'سلّم وثعبان', desc: 'أجب صح ثم ارمِ النرد', kind: 'game', game: 'snakes', modes: ['teams'], thumb: 'snakes' },
+  { id: 'g-snakes', cat: 'games', title: 'سلّم وثعبان', desc: 'أجب إجابة صحيحة ثم ارمِ النرد', kind: 'game', game: 'snakes', modes: ['teams'], thumb: 'snakes' },
   { id: 'g-memory', cat: 'games', title: 'بطاقات الذاكرة', desc: 'اقلب وطابق المصطلح بمعناه', kind: 'game', game: 'memory', modes: S, thumb: 'memory' },
   { id: 'g-misc', cat: 'games', title: 'اكتشف الخطأ', desc: 'صحيحة أم خاطئة؟ ثم التصحيح', kind: 'game', game: 'misc', modes: S, thumb: 'misc' },
 
@@ -53,7 +53,7 @@ export const CATALOG: CatalogItem[] = [
   { id: 'm-shapes', cat: 'math', title: 'محقق الأشكال', desc: 'تعرّف وتصنيف ومطابقة الأشكال', kind: 'game', theme: 'shapes', modes: S, thumb: 'shapes', mathOnly: true },
   { id: 'm-divide', cat: 'math', title: 'قسّم بالتساوي', desc: 'توزيع على مجموعات متساوية', kind: 'game', theme: 'divide', modes: S, thumb: 'divide', mathOnly: true },
   { id: 'm-garden', cat: 'math', title: 'حديقة الضرب', desc: 'صفوف زهور وجمع متكرر', kind: 'game', theme: 'garden', modes: S, thumb: 'garden', mathOnly: true },
-  { id: 'm-shop', cat: 'math', title: 'متجر الجمع والطرح', desc: 'أسعار ومجموع وباقي', kind: 'game', theme: 'shop', modes: S, thumb: 'shop', mathOnly: true },
+  { id: 'm-shop', cat: 'math', title: 'متجر الجمع والطرح', desc: 'أسعار ومجموع وباقٍ', kind: 'game', theme: 'shop', modes: S, thumb: 'shop', mathOnly: true },
   { id: 'm-train', cat: 'math', title: 'قطار الأعداد', desc: 'أكمل الأعداد الناقصة وقارن', kind: 'game', theme: 'train', modes: S, thumb: 'train', mathOnly: true },
 
   { id: 'p-snakes', cat: 'class', title: 'سلّم وثعبان مطبوعة', desc: 'لوحة A4 من ٢٠ خانة و٦ بطاقات أسئلة', kind: 'print', format: 'snakes', thumb: 'snakes' },
@@ -62,7 +62,7 @@ export const CATALOG: CatalogItem[] = [
   { id: 'p-stations', cat: 'class', title: 'محطات تعلم', desc: '٤–٦ محطات وجدول تنقّل الفرق', kind: 'print', format: 'stations', thumb: 'stations' },
 
   { id: 'reading', cat: 'assess', title: 'قراءة وفهم', desc: 'فقرة يقرأها الطالب وأسئلة عليها — من الكتاب أو تلصقها أنت', kind: 'quiz', format: 'reading', thumb: 'read' },
-  { id: 'diagnostic', cat: 'assess', title: 'امتحان تشخيصي بالمهارات', desc: 'تختار المهارات، فيُظهر لكل طالب نقاط قوته وضعفه في كل مهارة', kind: 'exam', format: 'diagnostic', thumb: 'diag' },
+  { id: 'diagnostic', cat: 'assess', title: 'امتحان تشخيصي بالمهارات', desc: 'تختار المهارات، فتظهر لكل طالب نقاط قوته وضعفه في كل مهارة', kind: 'exam', format: 'diagnostic', thumb: 'diag' },
   { id: 'dictation', cat: 'assess', title: 'إملاء', desc: 'يسمع الطالب الجملة على جهازه ويكتبها، وتُصحَّح كلمة كلمة', kind: 'quiz', format: 'dictation', thumb: 'dict' },
   { id: 'wordorder', cat: 'assess', title: 'رتّب الكلمات', desc: 'كلمات مبعثرة يرتّبها الطالب ليكوّن جملة مفيدة', kind: 'quiz', format: 'wordorder', thumb: 'words' },
   { id: 'quiz', cat: 'assess', title: 'كويز', desc: 'ورقي أو على الشاشة — نموذجان', kind: 'quiz', thumb: 'kwiz' },
@@ -80,7 +80,7 @@ export const CATALOG: CatalogItem[] = [
   { id: 'p-coop', cat: 'publish', title: 'صحيفة تعلم تعاونية', desc: 'مهام وأدوار لكل فريق', kind: 'print', format: 'coop', thumb: 'news' },
   { id: 'p-mag', cat: 'publish', title: 'مجلة تعليمية', desc: 'عدة صفحات: شرح وأنشطة وألغاز', kind: 'print', format: 'mag', thumb: 'mag' },
   { id: 'p-fold', cat: 'publish', title: 'مطوية ثلاثية', desc: '٦ أوجه تُطبع على وجهين وتُطوى', kind: 'print', format: 'fold', thumb: 'fold' },
-  { id: 'p-cube', cat: 'publish', title: 'مكعب تعليمي', desc: 'قالب قص ولصق بستة أوجه', kind: 'print', format: 'cube', thumb: 'cube' },
+  { id: 'p-cube', cat: 'publish', title: 'مكعب تعليمي', desc: 'قالب قصّ ولصق بستة أوجه', kind: 'print', format: 'cube', thumb: 'cube' },
 
   { id: 'p-comic', cat: 'stories', title: 'قصة مصوّرة', desc: '٦–٨ مشاهد بفقاعات حوار', kind: 'print', format: 'comic', thumb: 'comic' },
   { id: 'p-story', cat: 'stories', title: 'قصة قصيرة', desc: 'قصة بشخصيات وحوار و٣ أسئلة', kind: 'print', format: 'story', thumb: 'story' },

@@ -60,7 +60,7 @@ export function Job({ id, onExit }: { id: string; onExit: () => void }) {
   if (d.k === 'story') return <div className={cls}>{top}<main className="pa-play"><Story id={id} d={d} back={back} onDone={() => { SND.win(); setDone(true); window.scrollTo(0, 0) }} /></main></div>
   // يبني كلامه جملة جملة، ثم يقوله بصوته
   if (d.k === 'rec' && d.ask5 && !said) return <div className={cls}>{top}<main className="pa-play"><Story id={id} d={d} back={back} onSay={(l) => { setSaid(l); window.scrollTo(0, 0) }} /></main></div>
-  // نص للقراءة: يتدرّب عليه ثم السبيد تيست. والتسجيل العادي لما ليس له نص، أو لجهاز لا يعمل عليه المحرّك
+  // نص للقراءة: يتدرّب عليه ثم اختبار القراءة السريعة. والتسجيل العادي لما ليس له نص، أو لجهاز لا يعمل عليه المحرّك
   if (d.k === 'rec' && d.text && !plain) return <div className={cls}>{top}<main className="pa-play"><ReadJob text={d.text} en={d.en} title={d.skill} note={back} log={pilotLog} onWin={SND.win} onPlain={() => setPlain(true)} onSend={async (b, secs, r) => { if (!b) return; await upload(b, secs, r); SND.win(); setDone(true); window.scrollTo(0, 0) }} /></main></div>
   const lines = said ? said.map((x) => <p key={x}>{x}</p>) : d.text?.split('\n').map((x) => <p key={x}>{x}</p>), text = (said || d.text) && (d.hide ? <details className="pa-read"><summary>اضغط هنا ليقرأ لك زميلك</summary>{lines}</details> : <article className="pa-read" dir={d.en ? 'ltr' : 'rtl'} lang={d.en ? 'en' : 'ar'}>{lines}</article>)
   return (
