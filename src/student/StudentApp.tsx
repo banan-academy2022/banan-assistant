@@ -5,7 +5,7 @@
 import type { Session } from '@supabase/supabase-js'
 import type { JSX } from 'react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { MapPin } from 'lucide-react'
+import { Headphones, MapPin } from 'lucide-react'
 import logoMark from '../assets/logo-mark.webp'
 
 import { Vocab, vocList, vocNext } from './Vocab'
@@ -37,6 +37,8 @@ import type { RecallDay, RQ } from './Recall'
 import type { Fixed } from './Day'
 import { Road } from './Road'
 import type { NextTask } from './SkillShell'
+import { Listening, listenState } from './Listening'
+import type { LState } from './Listening'
 import type { WStep } from './Way'
 import { loadBooks } from './BookTime'
 import { BACK, Skill, SkillQuiz, SkillTicks, nextGoal, skillsCall, skillsList } from './Skills'
@@ -125,7 +127,7 @@ function Home() {
   const [skills, setSkills] = useState<SkillList | null>(null), [skill, setSkill] = useState<string | null>(null), [skJob, setSkJob] = useState<'book' | 'rec' | 'story'>('book'), [skQuiz, setSkQuiz] = useState<{ id: number; part: string; title: string } | null>(null)
   const [reads, setReads] = useState<RLang[]>([]), [rdg, setRdg] = useState<RLang | null>(null), [progs, setProgs] = useState<PLang[]>([]), [prg, setPrg] = useState<PLang | null>(null), [voc, setVoc] = useState<VState | null>(null), [vocOn, setVocOn] = useState<'' | 'go' | 'album'>(''), loadReads = useCallback(() => { vocList().then(setVoc).catch(() => {}); readList().then(setReads).catch(() => {}); progList().then(setProgs).catch(() => {}) }, [])
   const loadPaths = useCallback(() => { pathsCall<PList>({ action: 'list' }).then(async (x) => { setPilot(!!x.pilot); lux(!!x.pilot); if (x.pilot) await Promise.all([Promise.all([skillsList().catch(() => null), recallCall('list').catch(() => null)]).then(([k, r]) => { if (k) setSkills(k); if (r) setRc(r) }), examCall('list').then((y) => setExams(y.plans)).catch(() => {}), loadBooks()]); setPaths(x) }).catch(() => {}).finally(() => setReady(true)) }, [])
-  const [rc, setRc] = useState<RecallDay | null>(null), [rcl, setRcl] = useState<{ list: RQ[]; title: string; mix?: boolean } | null>(null), [focus, setFocus] = useState(''), todoLine = useRef<Todo[]>([]), [road, setRoad] = useState(false) // صفحة «رحلتي»
+  const [rc, setRc] = useState<RecallDay | null>(null), [rcl, setRcl] = useState<{ list: RQ[]; title: string; mix?: boolean } | null>(null), [focus, setFocus] = useState(''), [lis, setLis] = useState<LState | null>(null), [lisOn, setLisOn] = useState(false), todoLine = useRef<Todo[]>([]), [road, setRoad] = useState(false) // صفحة «رحلتي»
   const [exams, setExams] = useState<Exam[]>([]), [exam, setExam] = useState<number | null>(null), loadExams = useCallback(() => { examCall('list').then((x) => setExams(x.plans)).catch(() => {}) }, [])
   const [hw, setHw] = useState<{ on: boolean; list: Hw[]; /** في المعاينة: واجبات الدفتر لا تظهر لطلاب هذا الصف */ hidden?: boolean } | null>(null)
   const loadHw = useCallback(() => { api<{ on: boolean; list: Hw[]; hidden?: boolean }>({ action: 'homework' }).then(setHw).catch(() => {}) }, [])
@@ -171,6 +173,8 @@ function Home() {
   const act = (kind: GKind, exit: () => void, el: JSX.Element) => demo ? <Act kind={kind} onExit={exit}>{el}</Act> : el
   const shut = { lang: () => { setPrg(null); setRdg(null); setVocOn(''); loadReads(); loadPaths() }, rec: () => { setRecOpen(null); loadExtras() }, mm: () => { setMm(false); loadPaths() }, sp: () => { setSp(false); loadPaths() }, wr: () => { setWr(false); loadPaths() }, talk: () => { setTalk(0); loadPaths() }, lit: () => { setLit(false); loadPaths() }, path: () => { setPathU(null); loadPaths() }, skill: () => { setSkill(null); setSkQuiz(null); setRcl(null); loadPaths() }, open: () => { setOpen(null); load() } }
   // حساب التدريب: لا يُفتح شيء قبل اسم المتدرّب
+  const loadLis = () => listenState().then((x) => { setLis(x); return x }).catch(() => null)
+  useEffect(() => { if (NEO.includes(me?.username ?? '')) loadLis() }, [me?.username]) // eslint-disable-line react-hooks/exhaustive-deps
   if (train && !who.me) return who.st || who.err ? <Who t={who} user={me!.username} onOut={() => { who.leave(); void sb?.auth.signOut() }} /> : <div className="sp-center" style={{ minHeight: '100vh' }}><span className="sp-spin" /></div>
   if (xm) { const out = () => { setExam(null); loadExams() }; return act('exam', out, <ExamPlan plan={xm} onExit={out} />) }
   if (voc && vocOn === 'album') return <Vocab v={voc} album onExit={() => setVocOn('')} />
@@ -180,6 +184,7 @@ function Home() {
     const l = todoLine.current, i = l.findIndex((t) => t.id === id), n = [...l.slice(i + 1), ...l.slice(0, Math.max(0, i))][0]
     return { title: n?.title ?? null, go: () => { close(); setFocus(n?.id ?? ''); if (n && n.kind !== 'paper') n.run() } } // الدفتر يُفتح في مكانه: تشغيله يعني أنه أنجزه
   }
+  if (neo && lis && lisOn) return <Listening key={lis.place ? 'p' : lis.next?.id} v={lis} next={after('listen', () => { setLisOn(false); loadLis() })} onExit={() => { setLisOn(false); loadLis() }} onPlaced={() => { loadLis().then((x) => { if (!x) setLisOn(false) }) }} />
   if (neo && rdg?.lang === 'en') return <Reading key={rdg.place ? 'p' : rdg.next} l={rdg} next={after('mrden', shut.lang)} onExit={shut.lang} onPlaced={() => { readList().then((l) => { setReads(l); setRdg(l.find((x) => x.lang === 'en') ?? null) }).catch(shut.lang) }} />
   if (neo && typeof mm === 'string' && !(Number(mm) && stageOf(Number(mm)).level === 3)) return <MentalMath daily start={Number(mm) || undefined} next={after('mmental', shut.mm)} onExit={shut.mm} />
   if (prg) return act(`prog${prg.prog}`, shut.lang, <Program l={prg} onExit={shut.lang} />)
@@ -288,7 +293,7 @@ function Home() {
       return <Day first={focus} fixed={fixed} name={me.name.split(' ').slice(0, 2).join(' ')} cls={me.className} todo={[]} done={[]} later={later.map((h) => `${h.subject}: ${h.title}، للتسليم ${dayName(h.due)}`)} err={err} onWelcome={() => setHello(true)}
         live={live.map((i) => <button key={i.id} type="button" className="sp-live" onClick={() => go(i)}><span className="sp-pulse" /><b>{i.title}</b><small>الآن في الحصة، اضغط لتبدأ</small></button>)}
 exams={early.length ? <ExamList plans={early} onOpen={setExam} /> : undefined}
-          prog={<button type="button" className="ln-road" onClick={() => { SND.tap(); setRoad(true) }}><MapPin size={22} aria-hidden="true" /><span><b>رحلتي</b><small>أين وصلت في كل مهارة</small></span></button>}
+          prog={<>{neo && lis && (lis.place || lis.next) && <button type="button" className="ln-road" onClick={() => { SND.tap(); setLisOn(true) }}><Headphones size={22} aria-hidden="true" /><span><b>جديد: السماع بالإنجليزية</b><small>{lis.place ? 'من أين نبدأ؟' : lis.next!.ar}</small></span></button>}<button type="button" className="ln-road" onClick={() => { SND.tap(); setRoad(true) }}><MapPin size={22} aria-hidden="true" /><span><b>رحلتي</b><small>أين وصلت في كل مهارة</small></span></button></>}
         extra={<><NotesList list={notes} />{voc && voc.words.length > 0 && <button type="button" className="sp-more-btn" onClick={() => { SND.tap(); setVocOn('album') }}>ألبوم كلماتي بالإنجليزية ({N(voc.words.length)})</button>}{rc.demo && /السابع/.test(me.className) && <button type="button" className="sp-more-btn" onClick={() => { SND.tap(); setTalk(1) }}>للتجربة: محادثة الإنجليزية</button>}{star && !must && <button type="button" className="sp-more-btn" onClick={() => { SND.tap(); setSkill(star.g!.id) }}>مهارة مميزة ★ {star.l.title} (لمن أراد)</button>}
           {rc.demo && <details className="dy-later"><summary>للتجربة فقط: انتقل بين الأيام</summary><div className="dy-row">{([['اليوم التالي', false], ['بعد أسبوع', true]] as const).map(([t, week]) => <button key={t} type="button" className="gd-low" onClick={() => { setReady(false); recallCall('skip', { week }).then(loadPaths).catch((e) => { setErr(e.message); setReady(true) }) }}>{t}</button>)}</div></details>}</>} />
     }
