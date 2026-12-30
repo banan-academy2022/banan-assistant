@@ -20,9 +20,9 @@ const Bar = ({ e }: { e: Exam }) => <div className="dy-bar" aria-hidden="true"><
 
 export function ExamList({ plans, onOpen }: { plans: Exam[]; onOpen: (id: number) => void }) {
   const week = new Date(Date.now() + 7 * 86400_000).toLocaleDateString('en-CA', { timeZone: 'Asia/Hebron' }), G = ([['امتحانات الأسبوع', plans.filter((e) => e.day <= week)], ['امتحانات بعد هذا الأسبوع', plans.filter((e) => e.day > week)]] as [string, Exam[]][]).filter((x) => x[1].length)
-  return <>{G.map(([t, l0], i) => <section key={t} className="dy-sec ex-l"><h2>{t}</h2>{!i && <p>هذه ليست من مهام اليوم. ابدأ بها متى شئت، والأفضل كل يوم خطوتان أو ثلاث.</p>}
+  return <>{G.map(([t, l0], i) => <section key={t} className="dy-sec ex-l"><h2>{t}</h2>{!i && <p>هذه مواعيد امتحاناتك، وليست من مهام اليوم. دروسك تمشي كالمعتاد.</p>}
     {l0.map((e) => { const l = left(e), n = e.steps.length; return <button key={e.id} type="button" className="ex-c" onClick={() => { SND.tap(); onOpen(e.id) }}>
-      <span><b>{e.subj}</b><em>{inDays(e.day)}</em></span><small>{e.title}، {dayName(e.day)}</small><Bar e={e} /><small>{!l ? 'أنهيت الخطة كلها ✓' : l === n ? `${N(n)} ${n > 10 ? 'خطوة' : 'خطوات'}، ابدأ بالأولى` : `أنهيت ${N(n - l)} من ${N(n)}`}</small></button> })}</section>)}</>
+      <span><b>{e.subj}</b><em>{inDays(e.day)}</em></span><small>{e.title}، {dayName(e.day)}</small><small className="ex-p"><b>الدروس المطلوبة:</b> {e.parts.map((p) => <span key={p.id}><bdi>{p.title}</bdi></span>)}</small>{l < n && <Bar e={e} />}<small>{!l ? 'أنهيت الخطة كلها ✓' : l === n ? 'خطة الدراسة هنا، افتحها متى أردت' : `أنهيت ${N(n - l)} من ${N(n)} من خطة الدراسة`}</small></button> })}</section>)}</>
 }
 
 export function ExamPlan({ plan: first, onExit }: { plan: Exam; onExit: () => void }) {
