@@ -22,26 +22,30 @@ const bit = (t: string) => t.replace('*', ''), num = (n: number) => String(n).re
 const cutUp = (w: string, l: RLesson, en: boolean) => en ? l.parts?.[w] ?? [...w] : w.match(/[\u0621-\u064A][\u064B-\u0652]*/g) ?? [w]
 const plain = (w: string) => w.replace(/\u0652$/, '')
 
-export function ReadPlay({ l, gate, api, note, onExit }: { l: RLesson; gate: boolean; api: PlayApi; note?: string | null; onExit: () => void }) {
+const HINT = 'كلمة لا تعرفها؟ اضغط عليها لتسمعها.'
+/** إطار صفحة الطالب الجديد: رأسه، ونهاية الدرس. at: أرقام كلمات النص التي طلبها أو أخطأ فيها */
+export interface Frame { head: (at: number | undefined, n: number | undefined, back: () => void) => ReactNode; end?: (x: { ok: boolean; weak: string[]; at: number[]; steps: number }) => ReactNode; /** زر نهاية اختبار البداية */ start?: string }
+export function ReadPlay({ l, gate, api, note, onExit, frame }: { l: RLesson; gate: boolean; api: PlayApi; note?: string | null; onExit: () => void; frame?: Frame }) {
   const en = l.id[0] === 'e', P = useMemo(() => player(), [])
   const [B, setB] = useState<Awaited<ReturnType<typeof bank>> | null>(null), [err, setErr] = useState('')
   const all = useMemo(() => [...(l.units ?? []), ...(l.mix ?? []).flat(), ...(l.letters ?? []).map((x) => x.w), ...(en ? (l.units ?? []).flatMap((w) => cutUp(w, l, true)).map((x) => `/${x}/`) : (l.units ?? []).flatMap((w) => cutUp(w, l, false))), ...(l.letters ?? []).map((x) => `/${x.l}/`)], [l, en])
   useEffect(() => { let on = true; bank(all, P).then((b) => { if (on) setB(b) }).catch(() => { if (on) setErr('تعذّر تنزيل الأصوات. تأكد من الإنترنت وحاول مرة أخرى.') }); return () => { on = false; P.stop() } }, [all, P])
   const units = useMemo(() => (l.units ?? []).filter((u) => !B || B.has(u) || B.has(`/${u}/`)), [l, B])
   const steps = useMemo<Step[]>(() => l.kind === 'sound' ? ['learn', 'pick', 'start', ...(en ? [] : ['voice' as const]), 'trace'] : l.kind === 'syl' ? ['learn', 'pick', ...(l.id === 'a1.8' ? [] : ['build' as const])] : l.kind === 'word' ? ['learn', 'pick', 'build', ...((en || l.stage >= 3) && !l.noread ? ['read' as const] : []), ...(en || l.stage >= 3 ? ['dict' as const] : [])] : l.kind === 'sent' ? ['learn', 'build', 'read'] : ['text', 'qs', ...(l.say ? ['say' as const] : [])], [l, en])
-  const [at, setAt] = useState(0), S = useRef({ right: 0, total: 0, weak: new Set<string>(), read: 'none' as Done['read'], sent: false }), [res, setRes] = useState<boolean | null>(null), [busy, setBusy] = useState(false)
+  const [at, setAt] = useState(0), S = useRef({ right: 0, total: 0, weak: new Set<string>(), at: [] as number[], read: 'none' as Done['read'], sent: false }), [res, setRes] = useState<boolean | null>(null), [busy, setBusy] = useState(false)
   const score = (ok: boolean, w: string) => { S.current.total++; if (ok) S.current.right++; else S.current.weak.add(w) }
   const finish = async () => { const s = S.current; setBusy(true); setErr(''); try { const ok = await api.done({ pct: s.total ? Math.round((s.right / s.total) * 100) : 100, weak: [...s.weak].map(plain), read: s.read, sent: s.sent }); setRes(ok); if (ok) api.win?.() } catch (e) { setErr((e as Error).message) } finally { setBusy(false) } }
   const next = () => { P.stop(); toTop(); if (at + 1 < steps.length) setAt(at + 1); else { setAt(steps.length); finish() } }
   const say = (t: string) => B?.say(B.has(t) ? t : `/${t}/`)
   const step = steps[at]
   const top = <header className="rp-top"><button type="button" onClick={onExit}>→ رجوع</button><span className="rp-dots" aria-label={`الخطوة ${at + 1} من ${steps.length}`}>{steps.map((s, i) => <i key={s} className={i < at ? 'on' : i === at ? 'now' : ''} />)}</span><b dir="auto">{l.title}</b></header>
-  const wrap = (x: ReactNode) => <div className="rp">{top}<main>{x}</main></div>
+  const wrap = (x: ReactNode) => <div className={frame ? 'rp neo' : 'rp'}>{frame ? frame.head(at, steps.length, onExit) : top}<main>{x}</main></div>
+  if (at >= steps.length && res !== null && frame?.end) return <>{frame.end({ ok: res, weak: [...S.current.weak], at: S.current.at, steps: steps.length })}</>
   if (at >= steps.length) return wrap(res === null ? <div className="rp-c">{busy ? <p>لحظة…</p> : <><p className="rp-err">{err}</p><button type="button" className="rp-go" onClick={finish}>حاول مرة أخرى</button></>}</div> : <div className="rp-c rp-end"><h1>{res ? 'أحسنت!' : 'اقتربت كثيرًا'}</h1><p>{res ? <>أتقنت «<bdi>{l.title}</bdi>». سينفتح الدرس الذي بعده.</> : 'سنعيد هذا الدرس مرة أخرى حتى تتقنه.'}</p>
     {S.current.weak.size > 0 && <><p>كلمات أحتاج أن أسمعها أكثر:</p><div className="rp-chips" dir={en ? 'ltr' : 'rtl'}>{[...S.current.weak].slice(0, 8).map((w) => <button key={w} type="button" onClick={() => say(w)}>{w}</button>)}</div></>}<button type="button" className="rp-go" onClick={onExit}>إلى مهامي</button></div>)
   if (err) return wrap(<div className="rp-c"><p className="rp-err">{err}</p><button type="button" className="rp-go" onClick={onExit}>رجوع</button></div>)
   if (!B) return wrap(<div className="rp-c"><p>لحظة، نجهّز الأصوات…</p></div>)
-  const send = async (b: Blob | null, secs: number, r: Read) => { S.current.read = r.why === 'done' || (r.why === 'user' && r.bad.length <= 2) ? 'ok' : 'weak'; r.bad.forEach((x) => { const w = (l.text ?? l.sents?.join('\n') ?? '').split(/\s+/).filter(Boolean)[x.i]; if (w && l.kind === 'word') S.current.weak.add(w) }); if (gate && b) { await api.send(b, secs, r); S.current.sent = true } next() }
+  const send = async (b: Blob | null, secs: number, r: Read) => { S.current.read = r.why === 'done' || (r.why === 'user' && r.bad.length <= 2) ? 'ok' : 'weak'; S.current.at.push(...(r.help ?? []), ...r.bad.map((x) => x.i)); r.bad.forEach((x) => { const w = (l.text ?? l.sents?.join('\n') ?? '').split(/\s+/).filter(Boolean)[x.i]; if (w && l.kind === 'word') S.current.weak.add(w) }); if (gate && b) { await api.send(b, secs, r); S.current.sent = true } next() }
   const speed = { en, log: api.log, onWin: api.ok, onPlain: () => { S.current.read = 'none'; next() }, onSend: send, local: !gate, title: '' }
   return wrap(<>
     {note && at === 0 && <p className="rp-note"><b>ملاحظة معلمتك:</b> {note}</p>}
@@ -57,7 +61,7 @@ export function ReadPlay({ l, gate, api, note, onExit }: { l: RLesson; gate: boo
     {step === 'dict' && <Dict words={mixUp(units).slice(0, 4)} en={en} say={say} onDone={next} />}
     {step === 'read' && l.kind === 'word' && <ReadJob key="r" {...speed} title="اقرأ الكلمات بصوتك" text={units.join('\n')} quick lone lim={2} pace={4} say={say} note={null} />}
     {step === 'read' && l.kind === 'sent' && <ReadJob key="r" {...speed} title="اقرأ الجمل بصوتك" text={l.sents!.join('\n')} quick aid lim={3} pace={1.8} note={null} />}
-    {step === 'text' && <ReadJob key="t" {...speed} title={l.title} text={l.text!} aid lim={l.stage === 6 ? 3 : 5} pace={l.stage === 6 ? 1.6 : 1.2} note={null} />}
+    {step === 'text' && <ReadJob key="t" {...speed} title={frame ? 'اقرأ بصوتك' : l.title} hint={frame && HINT} text={l.text!} aid lim={l.stage === 6 ? 3 : 5} pace={l.stage === 6 ? 1.6 : 1.2} note={null} />}
     {step === 'qs' && <Pick key="q" title="" items={l.qs!.map(([q, a, b, c]) => ({ t: q, a, o: mixUp([a, b, c]), q }))} en={en} say={() => {}} score={score} api={api} onDone={next} text={l.text} />}
     {step === 'say' && <Say l={l} en={en} gate={gate} onDone={next} />}
   </>)
@@ -207,16 +211,16 @@ export function ReadPlace({ en, grade, get, onDone, onExit, api }: { en: boolean
 }
 export interface TextProbe { stage: number; read: string; qs: [string, string, string, string][]; lim: number }
 /** اختبار البداية بالنصوص: يقرأ نصًّا بصوته ثم يجيب عنه، والنص الثاني أطول لمن نجح في الأول. لا حروف ولا كلمات مفردة */
-export function ReadPlaceTexts({ en, get, onDone, onExit, api }: { en: boolean; get: (n: number) => Promise<TextProbe>; onDone: (level: number, log: { stage: number; pct: number; errs: number | null }[]) => Promise<void>; onExit: () => void; api: PlayApi }) {
+export function ReadPlaceTexts({ en, get, onDone, onExit, api, frame }: { frame?: Frame; en: boolean; get: (n: number) => Promise<TextProbe>; onDone: (level: number, log: { stage: number; pct: number; errs: number | null }[]) => Promise<void>; onExit: () => void; api: PlayApi }) {
   const [n, setN] = useState(-1), [d, setD] = useState<TextProbe | null>(null), [qs, setQs] = useState(false), [err, setErr] = useState(''), [fin, setFin] = useState(false), R = useRef({ right: 0, errs: null as number | null, log: [] as { stage: number; pct: number; errs: number | null }[] })
   const load = async (i: number) => { setN(i); setD(null); setQs(false); setErr(''); try { R.current.right = 0; R.current.errs = null; setD(await get(i)); toTop() } catch (e) { setErr((e as Error).message || 'تعذّر التحميل. حاول مرة أخرى.') } }
   const judge = async () => { const r = R.current, pct = d!.qs.length ? Math.round((r.right / d!.qs.length) * 100) : 100, ok = pct >= 65 && (r.errs === null || r.errs <= d!.lim); r.log.push({ stage: d!.stage, pct, errs: r.errs }); if (ok && n < 1) { load(n + 1); return } setFin(true); setD(null); try { await onDone(n + (ok ? 1 : 0), r.log) } catch (e) { setErr((e as Error).message) } }
   const after = (errs: number | null) => { R.current.errs = errs; if (d!.qs.length) { setQs(true); toTop() } else judge() }
-  const wrap = (x: ReactNode) => <div className="rp"><header className="rp-top"><button type="button" onClick={onExit}>→ رجوع</button><b>من أين نبدأ؟</b></header><main>{x}</main></div>
+  const wrap = (x: ReactNode) => <div className={frame ? 'rp neo' : 'rp'}>{frame ? frame.head(undefined, undefined, onExit) : <header className="rp-top"><button type="button" onClick={onExit}>→ رجوع</button><b>من أين نبدأ؟</b></header>}<main>{x}</main></div>
   if (err) return wrap(<div className="rp-c"><p className="rp-err">{err}</p><button type="button" className="rp-go" onClick={onExit}>رجوع</button></div>)
-  if (fin) return wrap(<div className="rp-c rp-end"><h1>عرفنا من أين نبدأ</h1><p>درسك الأول جاهز في مهامك.</p><button type="button" className="rp-go" onClick={onExit}>إلى مهامي</button></div>)
+  if (fin) return wrap(<div className="rp-c rp-end"><h1>عرفنا من أين نبدأ</h1><p>{frame?.start ? 'درسك الأول جاهز.' : 'درسك الأول جاهز في مهامك.'}</p><button type="button" className="rp-go" onClick={onExit}>{frame?.start ?? 'إلى مهامي'}</button></div>)
   if (n < 0) return wrap(<div className="rp-c"><h1>{en ? 'القراءة بالإنجليزية' : 'القراءة'}</h1><p className="rp-tip">تقرأ نصًّا قصيرًا بصوتك، ثم تجيب عن أسئلة عنه، حتى نعرف من أين نبدأ. ليس امتحانًا، ولا علامة عليه.</p><button type="button" className="rp-go" onClick={() => load(0)}>ابدأ</button></div>)
   if (!d) return wrap(<div className="rp-c"><p>لحظة…</p></div>)
   return wrap(qs ? <Pick key={`q${n}`} title="" items={d.qs.map(([q, a, b, c]) => ({ t: q, a, o: mixUp([a, b, c]), q }))} en={en} say={() => {}} score={(ok) => { if (ok) R.current.right++ }} api={api} onDone={judge} text={d.read} />
-    : <ReadJob key={`t${n}`} text={d.read} en={en} title="اقرأ بصوتك" note={null} quick aid once lim={d.lim} pace={1.8} local log={api.log} onPlain={() => after(null)} onSend={async (_, __, r) => after(r.why === 'done' || r.why === 'user' ? wrong(r) + (r.reach < d.read.split(/\s+/).length - 1 ? 99 : 0) : 99)} />)
+    : <ReadJob key={`t${n}`} text={d.read} en={en} title="اقرأ بصوتك" note={null} quick aid once hint={frame && HINT} lim={d.lim} pace={1.8} local log={api.log} onPlain={() => after(null)} onSend={async (_, __, r) => after(r.why === 'done' || r.why === 'user' ? wrong(r) + (r.reach < d.read.split(/\s+/).length - 1 ? 99 : 0) : 99)} />)
 }

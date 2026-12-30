@@ -20,11 +20,12 @@ const icon = (f: Fixed): LucideIcon => f.sec === 'امتحان الغد' ? Gradu
 export interface Done { id: string; title: string; undo?: () => Promise<unknown> }
 const count = (n: number) => n === 1 ? 'مهمة واحدة' : n === 2 ? 'مهمتان' : `${N(n)} ${n <= 10 ? 'مهام' : 'مهمة'}`
 
-export function Day({ fixed, name, cls, todo, done, live, feel, prog, exams, extra, later = [], onWelcome, err }: { fixed?: Fixed[]; later?: string[]; name: string; cls?: string; todo: Todo[]; done: Done[]; live?: ReactNode; feel?: ReactNode; prog?: ReactNode; /** امتحانات الأسبوع: منفصلة عن المهام ولا تُحسب منها */ exams?: ReactNode; extra?: ReactNode; onWelcome: () => void; err?: string }) {
-  const [help, setHelp] = useState(false), [bye, setBye] = useState(false), [pick, setPick] = useState<string | null>(null)
+export function Day({ fixed, name, cls, todo, done, live, feel, prog, exams, extra, later = [], onWelcome, err, first }: { fixed?: Fixed[]; later?: string[]; name: string; cls?: string; todo: Todo[]; done: Done[]; live?: ReactNode; feel?: ReactNode; prog?: ReactNode; /** امتحانات الأسبوع: منفصلة عن المهام ولا تُحسب منها */ exams?: ReactNode; extra?: ReactNode; onWelcome: () => void; err?: string; /** المهمة المفتوحة عند الدخول */ first?: string }) {
+  const [help, setHelp] = useState(false), [bye, setBye] = useState(false), [pick, setPick] = useState<string | null>(first || null)
   if (fixed) { fixed = fixed.filter((f) => f.st !== 'none'); todo = fixed.flatMap((f) => f.st === 'todo' && f.todo ? [f.todo] : []); done = fixed.filter((f) => f.st === 'done') }
   const was = useRef(done.length), [won, setWon] = useState(false)
   useEffect(() => { if (done.length > was.current) { setWon(true); setPick(null); window.scrollTo({ top: 0, behavior: 'smooth' }) } was.current = done.length }, [done.length])
+  useEffect(() => { if (first) setTimeout(() => document.querySelector('.dy-day .n')?.scrollIntoView({ block: 'center' }), 60) }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const now = todo.find((t) => t.id === pick) ?? todo[0], rest = todo.filter((t) => t !== now), all = todo.length + done.length, place = fixed?.findIndex((f) => !!f.todo && f.todo === now) ?? -1
   if (help) return <Help onClose={() => setHelp(false)} onWelcome={() => { setHelp(false); onWelcome() }} />
   return (

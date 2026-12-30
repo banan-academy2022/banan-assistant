@@ -8,6 +8,10 @@ import type { MQ } from '../features/mental/stages'
 import { N, sb, tone } from './core'
 import { Times } from './Times'
 import type { TtInfo } from './Times'
+import { Clock, Lightbulb, PencilLine } from 'lucide-react'
+import { mentalTrip } from './Road'
+import { Head, SkillEnd, SkillIntro, toGo } from './SkillShell'
+import type { NextTask } from './SkillShell'
 import { TT_ORDER, TT_STEPS } from '../features/mental/times'
 import './mental.css'
 
@@ -40,9 +44,9 @@ const S = {
 const stars = (n: number) => '★'.repeat(n) + '☆'.repeat(3 - n)
 const lvColor = (lv: number) => LEVELS[lv - 1].color
 
-export function MentalMath({ onExit, start, daily }: { onExit: () => void; start?: number; daily?: boolean }) {
+export function MentalMath({ onExit, start, daily, next }: { onExit: () => void; start?: number; daily?: boolean; /** الإطار الجديد: مهمة اليوم وحدها، بلا خريطة ولا أرقام في النهاية */ next?: NextTask }) {
   const [p, setP] = useState<Prog | null>(null)
-  const [err, setErr] = useState('')
+  const [err, setErr] = useState(''), rounds = useRef(0)
   const [view, setView] = useState<{ k: 'map' } | { k: 'times' } | { k: 'intro'; n: number } | { k: 'gate'; lv: number } | { k: 'play'; m: Mode } | { k: 'res'; m: Mode; r: Res }>(!start ? { k: 'map' } : start === 10 ? { k: 'times' } : { k: 'intro', n: start })
   const load = useCallback(() => call<Prog>({ action: 'get' }).then(setP).catch((e) => setErr(e.message)), [])
   useEffect(() => { load() }, [load])
@@ -63,7 +67,20 @@ export function MentalMath({ onExit, start, daily }: { onExit: () => void; start
   /** اختبار عبور جاهز ولم يُجتز بعد */
   const gateDue = LEVELS.find((lv) => lv.n !== 3 && gateReady(st, lv.n) && !gatePassed(st, lv.n))?.n ?? null
 
+  // الإطار الجديد بلا خريطة: مهمة اليوم بلا درجة محددة تبدأ بأول درجة لم يكملها
+  if (next && p && view.k === 'map') { const n = nextOf(); if (n) setView({ k: 'intro', n }) }
   if (view.k === 'times' && p) return <Times info={{ tt: p.tt ?? {}, ttSecs: p.ttSecs ?? 3, ttSkip: !!p.ttSkip, ttFails: p.ttFails ?? 0 }} onExit={() => { if (daily) onExit(); else { setView({ k: 'map' }); load() } }} onChanged={() => {}} />
+  if (next && (view.k !== 'map' || !p) && view.k !== 'times' && view.k !== 'gate') {
+    const name = 'الحساب الذهني'
+    if (!p) return <div className="nk"><Head name={name} onBack={onExit} /><main>{err ? <p className="nk-box">{err}</p> : <p>لحظة…</p>}</main></div>
+    if (view.k === 'intro') { const n = view.n, s = stageOf(n), tier = Math.min(3, starOf(st, n) + 1), left = failsLeft(n)
+      return <SkillIntro name={name} title={s.title} trip={mentalTrip({ stars: st, open: p.open.length ? p.open : [1] })} onBack={onExit} off={left <= 0} onGo={() => setView({ k: 'play', m: { n, tier } })}
+        does={[[PencilLine, `${N(size)} سؤالًا، تحسبها في رأسك`], [Clock, `لكل سؤال ${N(qSecs(n, tier))} ${qSecs(n, tier) > 10 ? 'ثانية' : 'ثوانٍ'}`]]}
+        more={<><section className="nk-box"><p><Lightbulb size={20} aria-hidden="true" style={{ verticalAlign: -3, color: '#76561a' }} /> <b>{s.tip.title}</b></p><ol>{s.tip.lines.map((x) => <li key={x}>{x}</li>)}</ol></section>{left <= 0 && <p className="nk-box">انتهت محاولاتك في هذه الدرجة اليوم. عُد إليها غدًا.</p>}</>} /> }
+    if (view.k === 'play') return <Play neo m={view.m} size={size} onQuit={() => { load(); onExit() }} onDone={(r) => { rounds.current++; setView({ k: 'res', m: view.m, r }); load() }} />
+    if (view.k !== 'res') return null
+    return <NeoEnd name={name} rounds={rounds.current} r={view.r} max={p.maxFails ?? 3} trip={mentalTrip({ stars: view.r.best ?? st, open: p.open.length ? p.open : [1] })} n={(view.m as { n: number }).n} next={next} again={() => setView({ k: 'play', m: view.m })} />
+  }
   if (view.k === 'intro') return <Intro n={view.n} have={starOf(st, view.n)} left={failsLeft(view.n)} size={size} pass={pass} onBack={() => setView({ k: 'map' })} onGo={(tier) => setView({ k: 'play', m: { n: view.n, tier } })} />
   if (view.k === 'gate') return <GateIntro lv={view.lv} passed={gatePassed(st, view.lv)} left={gateLeft(view.lv)} size={size} pass={pass} onBack={() => setView({ k: 'map' })} onGo={() => setView({ k: 'play', m: { gate: view.lv } })} />
   if (view.k === 'play') return <Play m={view.m} size={size} onQuit={() => { setView({ k: 'map' }); load() }} onDone={(r) => { setView({ k: 'res', m: view.m, r }); load() }} />
@@ -244,7 +261,16 @@ function GateIntro({ lv, passed, left, size, pass, onBack, onGo }: { lv: number;
   )
 }
 
-function Play({ m, size, onQuit, onDone }: { m: Mode; size: number; onQuit: () => void; onDone: (r: Res) => void }) {
+/** نهاية الجولة في الإطار الجديد: ما يراجعه وما بعده، بلا علامة. جولتان تكفيان لليوم ولو لم يتقن (القاعدة في skills/daily.ts) */
+function NeoEnd({ name, rounds, r, max, trip, n, next, again }: { name: string; rounds: number; r: Res; max: number; trip: ReturnType<typeof mentalTrip>; n: number; next: NextTask; again: () => void }) {
+  const miss = r.misses ?? [], [read, setRead] = useState(!miss.length), left = r.left ?? 1, enough = r.passed || rounds >= 2 || max - left >= 2 || left <= 0, lv = stageOf(n).level
+  useEffect(() => { if (r.passed) S.up(); const t = setTimeout(() => setRead(true), Math.min(8000, 2000 + miss.length * 600)); return () => clearTimeout(t) }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  const rest = stagesOf(lv).filter((s) => s.n > n).length
+  return <SkillEnd name={name} n={r.total} next={next} title={r.passed ? `أحسنت، أتقنت: ${stageOf(n).title}` : 'اقتربت كثيرًا'} again={r.passed || left <= 0 ? undefined : { label: enough ? 'جولة أخرى' : 'جولة ثانية', go: again, main: !enough, off: !read }}
+    say={r.passed ? toGo(trip, rest, ['درجة واحدة', 'درجتان', 'درجات', 'درجة']) : enough ? 'يكفي هذا اليوم. نعود إليها غدًا.' : 'راجع هذه المسائل، ثم حاول مرة أخرى.'}>
+    {miss.length > 0 && <section className="nk-box"><p>انظر إليها مرة أخيرة:</p><div className="nk-w">{miss.slice(0, 8).map((x, i) => <span key={i}>{x.t}{x.t.includes('؟') || x.t.length > 30 ? ' ' : ' = '}<b style={{ marginInlineStart: 8 }}>{N(x.ans)}</b></span>)}</div></section>}</SkillEnd>
+}
+function Play({ neo, m, size, onQuit, onDone }: { neo?: boolean; m: Mode; size: number; onQuit: () => void; onDone: (r: Res) => void }) {
   const gate = isGate(m) ? m.gate : 0
   const n = isGate(m) ? stagesOf(m.gate)[0].n : m.n
   const tier = isGate(m) ? 0 : m.tier
@@ -347,13 +373,13 @@ function Play({ m, size, onQuit, onDone }: { m: Mode; size: number; onQuit: () =
 
   const okCount = log.current.filter((x) => x.ok).length
   return (
-    <div className="mm mm-play">
-      <header className="mm-top">
+    <div className={neo ? 'mm neo mm-play' : 'mm mm-play'}>
+      {neo ? <Head name="الحساب الذهني" at={i} n={qs.length} onBack={quit} /> : <><header className="mm-top">
         <button type="button" className="mm-x" onClick={quit}>✕ إنهاء</button>
         <div className="mm-brand"><b>{gate ? `🏁 اختبار عبور المستوى ${N(gate)}` : `الدرجة ${N(n)} · ${'⭐'.repeat(tier)}`}</b><small>{gate ? LEVELS[gate - 1].title : `${stageOf(n).title} · ${TIER_NAME[tier - 1]}`}</small></div>
         <span className={'mm-chip' + (streak >= 3 ? ' fire' : '')}>{streak >= 3 ? `🔥 ${N(streak)}` : `✔ ${N(okCount)}`}</span>
       </header>
-      <div className="mm-segs">{qs.map((_, k) => <i key={k} className={k < log.current.length ? (log.current[k].ok ? 'ok' : 'no') : k === i ? 'cur' : ''} />)}</div>
+      <div className="mm-segs">{qs.map((_, k) => <i key={k} className={k < log.current.length ? (log.current[k].ok ? 'ok' : 'no') : k === i ? 'cur' : ''} />)}</div></>}
       <main className="mm-stage">
         <div className={'mm-q' + (fb ? (fb.ok ? ' ok' : ' no') : '') + (q.text ? ' word' : '')}>
           <div className="mm-timer"><i className={el / limit > 0.75 ? 'low' : ''} style={{ width: `${fb ? 0 : Math.max(0, 100 - (el / limit) * 100)}%` }} /></div>

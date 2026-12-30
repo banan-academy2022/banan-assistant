@@ -15,8 +15,8 @@ import type { VState } from './Vocab'
 import { N, SND, sb } from './core'
 
 export const SKILL_ICON: Record<string, LucideIcon> = { mental: Calculator, rdar: BookOpen, rden: Languages, pgw: PencilLine, pgd: SpellCheck, pgg: BookText, pgf: TextSearch, pgm: Puzzle, talk: MessageCircle, voc: Images }
-interface Stop { t: string; st: 'done' | 'now' | 'later' }
-interface Trip { id: string; name: string; /** أين هو الآن */ at: string; stops: Stop[] }
+export interface Stop { t: string; st: 'done' | 'now' | 'later' }
+export interface Trip { id: string; name: string; /** أين هو الآن */ at: string; stops: Stop[] }
 
 /** درجات البرنامج من حيث بدأ الطالب. الدرجة التي تخطّاها اختبار البداية لا تُعرض */
 function stagesTrip(id: string, name: string, names: string[], steps: { id: string; stage: number; title: string; st: string }[], next: string | null, end?: string): Trip | null {
@@ -29,9 +29,9 @@ function stagesTrip(id: string, name: string, names: string[], steps: { id: stri
   if (end) stops.push({ t: end, st: 'later' })
   return { id, name, at: cur ? `أنت الآن في: ${names[cur.stage - 1]}، ${cur.title}` : 'أتممت الطريق كله', stops }
 }
-const readTrip = (l: RLang) => stagesTrip(`rd${l.lang}`, readName(l), RST[l.lang], l.steps, l.next, l.track === 'base' && l.grade >= 5 ? RST[l.lang][7] : undefined)
+export const readTrip = (l: RLang) => stagesTrip(`rd${l.lang}`, readName(l), RST[l.lang], l.steps, l.next, l.track === 'base' && l.grade >= 5 ? RST[l.lang][7] : undefined)
 const progTrip = (l: PLang) => stagesTrip(`pg${l.prog}`, l.name, PSTAGES[l.prog], l.steps, l.next)
-function mentalTrip(m: { stars: Record<string, number>; open: number[] }): Trip {
+export function mentalTrip(m: { stars: Record<string, number>; open: number[] }): Trip {
   // القاعدة نفسها في مهمة اليوم (skills/daily.ts): أول درجة مفتوحة بلا نجمة، وإلا آخر ما فُتح
   const cur = STAGES.find((s) => m.open.includes(s.n) && starOf(m.stars, s.n) < 1) ?? STAGES.find((s) => s.n === Math.max(1, ...m.open))!
   const from = LEVELS.filter((v) => v.n >= cur.level || gatePassed(m.stars, v.n) || stagesOf(v.n).some((s) => starOf(m.stars, s.n) > 0))
@@ -43,6 +43,12 @@ function vocTrip(v: VState): Trip | null {
 }
 /** أربع محطات على الأكثر: السابقة، ومكانه، والتالية، وآخر الطريق */
 const view = (l: Stop[]) => { if (l.length <= 4) return l; const i = l.findIndex((x) => x.st === 'now'), at = i < 0 ? l.length - 4 : Math.min(Math.max(0, i - 1), l.length - 4); return at + 4 >= l.length ? l.slice(-4) : [...l.slice(at, at + 3), l[l.length - 1]] }
+
+/** خط المحطات */
+export function TripLine({ stops }: { stops: Stop[] }) {
+  const last = stops[stops.length - 1]
+  return <div className="rd-c rd-t"><ol>{view(stops).map((x, i) => <li key={i} className={x.st === 'done' ? 'd' : x.st === 'now' ? 'at' : ''}><i aria-label={x.st === 'done' ? 'أنهيتها' : x.st === 'now' ? 'أنت هنا' : 'لم تصل إليها بعد'}>{x.st === 'done' ? <Check size={17} /> : x.st === 'now' ? <MapPin size={17} /> : x === last ? <Flag size={15} /> : <Lock size={14} />}</i><bdi>{x.t}</bdi></li>)}</ol></div>
+}
 
 export function Road({ today, reads, progs, voc, kept, onBack }: { /** مهارات اليوم، بترتيبها */ today: string[]; reads: RLang[]; progs: PLang[]; voc: VState | null; kept: { done: number; total: number }; onBack: () => void }) {
   const [mm, setMm] = useState<Trip | null>(null)
@@ -57,9 +63,9 @@ export function Road({ today, reads, progs, voc, kept, onBack }: { /** مهار�
   return <div className="dy rd"><main>
     <button type="button" className="wy-back" onClick={() => { SND.tap(); onBack() }}>→ مهام اليوم</button>
     <div className="dy-h"><h1>رحلتي</h1><p>كل مهارة طريق. هنا ترى أين وصلت، وما الذي بعده.</p></div>
-    {trips.map((t) => { const I = SKILL_ICON[t.id] ?? BookOpen, l = view(t.stops), last = t.stops[t.stops.length - 1]; return <section key={t.id} className="rd-c">
+    {trips.map((t) => { const I = SKILL_ICON[t.id] ?? BookOpen; return <section key={t.id} className="rd-c">
       <div className="rd-h"><span aria-hidden="true"><I size={22} /></span><div><h2>{t.name}</h2><p><bdi>{t.at}</bdi></p></div>{today.includes(t.id) && <em>مهارة اليوم</em>}</div>
-      <ol>{l.map((x, i) => <li key={i} className={x.st === 'done' ? 'd' : x.st === 'now' ? 'at' : ''}><i aria-label={x.st === 'done' ? 'أنهيتها' : x.st === 'now' ? 'أنت هنا' : 'لم تصل إليها بعد'}>{x.st === 'done' ? <Check size={17} /> : x.st === 'now' ? <MapPin size={17} /> : x === last ? <Flag size={15} /> : <Lock size={14} />}</i><bdi>{x.t}</bdi></li>)}</ol></section> })}
+      <TripLine stops={t.stops} /></section> })}
     {fresh.map((id) => { const I = SKILL_ICON[id] ?? BookOpen; return <section key={id} className="rd-c"><div className="rd-h"><span aria-hidden="true"><I size={22} /></span><div><h2>{NEW[id]}</h2><p>يظهر طريقك هنا بعد أن تحلّ أسئلة البداية من مهام اليوم.</p></div></div></section> })}
     {kept.done > 0 && <section className="rd-c rd-k"><b>{N(kept.done)}</b><p>{kept.done > 10 || kept.done < 3 ? 'فكرة من دروسك ثبتت' : 'أفكار من دروسك ثبتت'} في ذاكرتك.</p></section>}
     {!trips.length && !fresh.length && !kept.done && <p>أنجز أول مهارة من مهام اليوم، ثم ارجع لترى طريقك.</p>}

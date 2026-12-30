@@ -36,6 +36,7 @@ import { Recall, recallCall, unit } from './Recall'
 import type { RecallDay, RQ } from './Recall'
 import type { Fixed } from './Day'
 import { Road } from './Road'
+import type { NextTask } from './SkillShell'
 import type { WStep } from './Way'
 import { loadBooks } from './BookTime'
 import { BACK, Skill, SkillQuiz, SkillTicks, nextGoal, skillsCall, skillsList } from './Skills'
@@ -47,6 +48,7 @@ import { Who, useTrainee } from './Trainee'
 import { Badges, NotesList, RecRow, Recorder } from './Extras'
 import type { Badge, RecTask, TNote } from './Extras'
 
+const NEO = ['b1049']
 interface Me { id: number; name: string; className: string; username: string; device?: string; tracks?: string[] }
 interface Item { id: number; title: string; mode: 'live' | 'task'; opensAt: string; closesAt: string | null; timeLimit: number | null; state: 'open' | 'upcoming' | 'closed'; subject: string; kind: string; submitted: boolean; started: boolean; score?: number; max?: number; review?: boolean }
 interface PQ { id: string; type: 'mcq' | 'tf' | 'fill' | 'text' | 'order' | 'match' | 'short' | 'pick' | 'dict'; say?: string; q: string; options?: string[]; items?: string[]; left?: string[]; right?: string[]; points: number; section?: string; stage?: string; paper?: boolean; img?: string }
@@ -123,7 +125,7 @@ function Home() {
   const [skills, setSkills] = useState<SkillList | null>(null), [skill, setSkill] = useState<string | null>(null), [skJob, setSkJob] = useState<'book' | 'rec' | 'story'>('book'), [skQuiz, setSkQuiz] = useState<{ id: number; part: string; title: string } | null>(null)
   const [reads, setReads] = useState<RLang[]>([]), [rdg, setRdg] = useState<RLang | null>(null), [progs, setProgs] = useState<PLang[]>([]), [prg, setPrg] = useState<PLang | null>(null), [voc, setVoc] = useState<VState | null>(null), [vocOn, setVocOn] = useState<'' | 'go' | 'album'>(''), loadReads = useCallback(() => { vocList().then(setVoc).catch(() => {}); readList().then(setReads).catch(() => {}); progList().then(setProgs).catch(() => {}) }, [])
   const loadPaths = useCallback(() => { pathsCall<PList>({ action: 'list' }).then(async (x) => { setPilot(!!x.pilot); lux(!!x.pilot); if (x.pilot) await Promise.all([Promise.all([skillsList().catch(() => null), recallCall('list').catch(() => null)]).then(([k, r]) => { if (k) setSkills(k); if (r) setRc(r) }), examCall('list').then((y) => setExams(y.plans)).catch(() => {}), loadBooks()]); setPaths(x) }).catch(() => {}).finally(() => setReady(true)) }, [])
-  const [rc, setRc] = useState<RecallDay | null>(null), [rcl, setRcl] = useState<{ list: RQ[]; title: string; mix?: boolean } | null>(null), [road, setRoad] = useState(false) // صفحة «رحلتي»
+  const [rc, setRc] = useState<RecallDay | null>(null), [rcl, setRcl] = useState<{ list: RQ[]; title: string; mix?: boolean } | null>(null), [focus, setFocus] = useState(''), todoLine = useRef<Todo[]>([]), [road, setRoad] = useState(false) // صفحة «رحلتي»
   const [exams, setExams] = useState<Exam[]>([]), [exam, setExam] = useState<number | null>(null), loadExams = useCallback(() => { examCall('list').then((x) => setExams(x.plans)).catch(() => {}) }, [])
   const [hw, setHw] = useState<{ on: boolean; list: Hw[]; /** في المعاينة: واجبات الدفتر لا تظهر لطلاب هذا الصف */ hidden?: boolean } | null>(null)
   const loadHw = useCallback(() => { api<{ on: boolean; list: Hw[]; hidden?: boolean }>({ action: 'homework' }).then(setHw).catch(() => {}) }, [])
@@ -173,6 +175,13 @@ function Home() {
   if (xm) { const out = () => { setExam(null); loadExams() }; return act('exam', out, <ExamPlan plan={xm} onExit={out} />) }
   if (voc && vocOn === 'album') return <Vocab v={voc} album onExit={() => setVocOn('')} />
   if (voc && vocOn) return act('vocab', shut.lang, <Vocab v={voc} onExit={shut.lang} />)
+  // إطار المهارات الجديد: على حساب التجربة هذا وحده حتى يعتمده ماجد
+  const neo = demo && NEO.includes(me?.username ?? ''), after = (id: string, close: () => void): NextTask => {
+    const l = todoLine.current, i = l.findIndex((t) => t.id === id), n = [...l.slice(i + 1), ...l.slice(0, Math.max(0, i))][0]
+    return { title: n?.title ?? null, go: () => { close(); setFocus(n?.id ?? ''); if (n && n.kind !== 'paper') n.run() } } // الدفتر يُفتح في مكانه: تشغيله يعني أنه أنجزه
+  }
+  if (neo && rdg?.lang === 'en') return <Reading key={rdg.place ? 'p' : rdg.next} l={rdg} next={after('mrden', shut.lang)} onExit={shut.lang} onPlaced={() => { readList().then((l) => { setReads(l); setRdg(l.find((x) => x.lang === 'en') ?? null) }).catch(shut.lang) }} />
+  if (neo && typeof mm === 'string' && !(Number(mm) && stageOf(Number(mm)).level === 3)) return <MentalMath daily start={Number(mm) || undefined} next={after('mmental', shut.mm)} onExit={shut.mm} />
   if (prg) return act(`prog${prg.prog}`, shut.lang, <Program l={prg} onExit={shut.lang} />)
   if (rdg) return act('reading', shut.lang, <Reading l={rdg} onExit={shut.lang} />)
   if (recOpen) return act('rec', shut.rec, <Recorder t={recOpen} onExit={shut.rec} />)
@@ -273,9 +282,10 @@ function Home() {
       // كل واجب بعد درسه في الخط، ثم بقية الواجبات، ثم مهارتي. عدد الأقسام من الإدارة (max)
       const books = rc.max > 1 ? book : [], used = new Set<Fixed>(), line = lessons.flatMap((l) => { const own = books.filter((b) => !used.has(b) && b.title === l.title); own.forEach((b) => used.add(b)); return [l, ...own] })
       const fixed: Fixed[] = [...prep, ...line, ...books.filter((b) => !used.has(b)), ...(rc.max > 2 ? mine : [])]
+      todoLine.current = fixed.flatMap((f) => (f.st === 'todo' && f.todo ? [f.todo] : []))
       if (road) return <Road today={(rc.skills ?? (rc.skill ? [rc.skill] : [])).map((k) => k.skill)} reads={reads} progs={progs} voc={voc} kept={{ done: rc.prog.kept, total: rc.prog.total }} onBack={() => setRoad(false)} />
       const star = core.map((l) => ({ l, g: nextGoal(l) })).find((x) => x.g?.star)
-      return <Day fixed={fixed} name={me.name.split(' ').slice(0, 2).join(' ')} cls={me.className} todo={[]} done={[]} later={later.map((h) => `${h.subject}: ${h.title}، للتسليم ${dayName(h.due)}`)} err={err} onWelcome={() => setHello(true)}
+      return <Day first={focus} fixed={fixed} name={me.name.split(' ').slice(0, 2).join(' ')} cls={me.className} todo={[]} done={[]} later={later.map((h) => `${h.subject}: ${h.title}، للتسليم ${dayName(h.due)}`)} err={err} onWelcome={() => setHello(true)}
         live={live.map((i) => <button key={i.id} type="button" className="sp-live" onClick={() => go(i)}><span className="sp-pulse" /><b>{i.title}</b><small>الآن في الحصة، اضغط لتبدأ</small></button>)}
 exams={early.length ? <ExamList plans={early} onOpen={setExam} /> : undefined}
           prog={<button type="button" className="ln-road" onClick={() => { SND.tap(); setRoad(true) }}><MapPin size={22} aria-hidden="true" /><span><b>رحلتي</b><small>أين وصلت في كل مهارة</small></span></button>}
