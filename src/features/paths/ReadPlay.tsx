@@ -56,8 +56,8 @@ export function ReadPlay({ l, gate, api, note, onExit }: { l: RLesson; gate: boo
     {step === 'voice' && <Haraka units={units} say={say} log={api.log} api={api} onDone={next} />}
     {step === 'dict' && <Dict words={mixUp(units).slice(0, 4)} en={en} say={say} onDone={next} />}
     {step === 'read' && l.kind === 'word' && <ReadJob key="r" {...speed} title="اقرأ الكلمات بصوتك" text={units.join('\n')} quick lone lim={2} pace={4} say={say} note={null} />}
-    {step === 'read' && l.kind === 'sent' && <ReadJob key="r" {...speed} title="اقرأ الجمل بصوتك" text={l.sents!.join('\n')} quick lim={3} pace={1.8} note={null} />}
-    {step === 'text' && <ReadJob key="t" {...speed} title={l.title} text={l.text!} lim={l.stage === 6 ? 3 : 5} pace={l.stage === 6 ? 1.6 : 1.2} note={null} />}
+    {step === 'read' && l.kind === 'sent' && <ReadJob key="r" {...speed} title="اقرأ الجمل بصوتك" text={l.sents!.join('\n')} quick aid lim={3} pace={1.8} note={null} />}
+    {step === 'text' && <ReadJob key="t" {...speed} title={l.title} text={l.text!} aid lim={l.stage === 6 ? 3 : 5} pace={l.stage === 6 ? 1.6 : 1.2} note={null} />}
     {step === 'qs' && <Pick key="q" title="" items={l.qs!.map(([q, a, b, c]) => ({ t: q, a, o: mixUp([a, b, c]), q }))} en={en} say={() => {}} score={score} api={api} onDone={next} text={l.text} />}
     {step === 'say' && <Say l={l} en={en} gate={gate} onDone={next} />}
   </>)
@@ -186,6 +186,8 @@ function Say({ l, en, onDone }: { l: RLesson; en: boolean; gate: boolean; onDone
 }
 /** فحص البداية: من درجة تناسب صفه، ويصعد ما دام يصيب، ويقف عند أول درجة لم يتقنها */
 export interface Probe { stage: number; items: { t: string; o: string[] }[]; read: string | null; lim: number }
+/** في اختبار البداية: الكلمة التي طلب سماعها لم يقرأها وحده، فتُحسب مع الأخطاء */
+const wrong = (r: Read) => new Set([...r.bad.map((x) => x.i), ...(r.help ?? [])]).size
 export function ReadPlace({ en, grade, get, onDone, onExit, api }: { en: boolean; grade: number; get: (stage: number) => Promise<Probe>; onDone: (stage: number, log: { stage: number; pct: number; errs: number | null }[]) => Promise<void>; onExit: () => void; api: PlayApi }) {
   const P = useMemo(() => player(), []), [go, setGo] = useState(false), [d, setD] = useState<Probe | null>(null), [B, setB] = useState<Awaited<ReturnType<typeof bank>> | null>(null), [part, setPart] = useState<'pick' | 'read'>('pick'), [err, setErr] = useState(''), [fin, setFin] = useState(false)
   const R = useRef({ right: 0, total: 0, log: [] as { stage: number; pct: number; errs: number | null }[], up: false })
@@ -201,7 +203,7 @@ export function ReadPlace({ en, grade, get, onDone, onExit, api }: { en: boolean
   if (!d || !B) return wrap(<div className="rp-c"><p>لحظة…</p></div>)
   const nextPart = () => (d.read ? setPart('read') : settle(null))
   return wrap(part === 'pick' ? <Pick key={`p${d.stage}${R.current.log.length}`} title="اسمع، ثم اختر ما سمعته" items={d.items.map((x) => ({ ...x, a: x.t }))} en={en} say={(t) => B.say(B.has(t) ? t : `/${t}/`)} score={(ok) => { R.current.total++; if (ok) R.current.right++ }} api={api} onDone={nextPart} />
-    : <ReadJob key={`r${d.stage}`} text={d.read!} en={en} title="اقرأ بصوتك" note={null} quick once lone={d.stage <= 4} lim={d.lim} pace={d.stage <= 4 ? 4 : 1.8} local log={api.log} onPlain={() => settle(null)} onSend={async (_, __, r) => settle(r.why === 'done' || r.why === 'user' ? r.bad.length + (r.reach < d.read!.split(/\s+/).length - 1 ? 99 : 0) : 99)} />)
+    : <ReadJob key={`r${d.stage}`} text={d.read!} en={en} title="اقرأ بصوتك" note={null} quick once lone={d.stage <= 4} aid={d.stage > 4} lim={d.lim} pace={d.stage <= 4 ? 4 : 1.8} local log={api.log} onPlain={() => settle(null)} onSend={async (_, __, r) => settle(r.why === 'done' || r.why === 'user' ? wrong(r) + (r.reach < d.read!.split(/\s+/).length - 1 ? 99 : 0) : 99)} />)
 }
 export interface TextProbe { stage: number; read: string; qs: [string, string, string, string][]; lim: number }
 /** اختبار البداية بالنصوص: يقرأ نصًّا بصوته ثم يجيب عنه، والنص الثاني أطول لمن نجح في الأول. لا حروف ولا كلمات مفردة */
@@ -216,5 +218,5 @@ export function ReadPlaceTexts({ en, get, onDone, onExit, api }: { en: boolean; 
   if (n < 0) return wrap(<div className="rp-c"><h1>{en ? 'القراءة بالإنجليزية' : 'القراءة'}</h1><p className="rp-tip">تقرأ نصًّا قصيرًا بصوتك، ثم تجيب عن أسئلة عنه، حتى نعرف من أين نبدأ. ليس امتحانًا، ولا علامة عليه.</p><button type="button" className="rp-go" onClick={() => load(0)}>ابدأ</button></div>)
   if (!d) return wrap(<div className="rp-c"><p>لحظة…</p></div>)
   return wrap(qs ? <Pick key={`q${n}`} title="" items={d.qs.map(([q, a, b, c]) => ({ t: q, a, o: mixUp([a, b, c]), q }))} en={en} say={() => {}} score={(ok) => { if (ok) R.current.right++ }} api={api} onDone={judge} text={d.read} />
-    : <ReadJob key={`t${n}`} text={d.read} en={en} title="اقرأ بصوتك" note={null} quick once lim={d.lim} pace={1.8} local log={api.log} onPlain={() => after(null)} onSend={async (_, __, r) => after(r.why === 'done' || r.why === 'user' ? r.bad.length + (r.reach < d.read.split(/\s+/).length - 1 ? 99 : 0) : 99)} />)
+    : <ReadJob key={`t${n}`} text={d.read} en={en} title="اقرأ بصوتك" note={null} quick aid once lim={d.lim} pace={1.8} local log={api.log} onPlain={() => after(null)} onSend={async (_, __, r) => after(r.why === 'done' || r.why === 'user' ? wrong(r) + (r.reach < d.read.split(/\s+/).length - 1 ? 99 : 0) : 99)} />)
 }

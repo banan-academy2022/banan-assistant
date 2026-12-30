@@ -3,7 +3,7 @@ import { isErr, norm } from './readAlign'
 import type { Out } from './readAlign'
 export interface Tok { i: number; line: number; /** رقمها في سطرها */ at: number; w: string; /** ما ينتظره المحرّك منها. فارغة: علامة أو رقم آية، لا يُحكم عليها */ say: string[] }
 /** نتيجة القراءة كما تصل إلى المعلمة. الأرقام أرقام الكلمات في النص */
-export interface Read { reach: number; bad: { i: number; st: 'sub' | 'miss'; h?: string }[]; maybe: number[]; why: 'errs' | 'time' | 'done' | 'user'; tries: number; secs: number; mark?: number | null }
+export interface Read { reach: number; bad: { i: number; st: 'sub' | 'miss'; h?: string }[]; maybe: number[]; /** كلمات طلب سماعها أثناء القراءة */ help?: number[]; why: 'errs' | 'time' | 'done' | 'user'; tries: number; secs: number; mark?: number | null }
 export function tokens(text: string): Tok[] {
   const out: Tok[] = []
   text.split('\n').forEach((l, line) => {
