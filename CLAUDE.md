@@ -70,6 +70,7 @@ cd ../banan-academy && git pull && cp ../banan-academy-/dist/index.html index.ht
 
 ## واتساب
 - بوت Baileys على جوال أندرويد (Termux) يسحب من `wa_outbox` عبر دوال wa_device_*. الملفات في `banan-academy/wa-bot/`.
+- الجوال (٣٠/١٢): Redmi Note 9 عليه Termux وTermux:Boot من F-Droid. رقم الأكاديمية على WA Business في آيفون ماجد (الأساسي)، والريدمي جهاز مرتبط باسم Chrome (Ubuntu). التثبيت والتحديث بأمر واحد من https://banan-academy.com/w/ (`w.sh`)، والملفات من `banan-academy/wa-bot` المنشورة على الموقع (`pages.yml` ينسخ ملفات بعينها: ملف جديد يُضاف فيه). الربط بـQR من صفحة داخل الجوال `127.0.0.1:8765`؛ رمز الأرقام رُفض. الرسالة التجريبية تصل ولو كان الإرسال متوقفًا (`20270301_wa_test_while_off.sql`).
 - `wa_settings.mode` = phone. الإرسال معطّل حتى تثبيت الجوال وموافقة الرمز من صفحة واتساب في النظام.
 
 ## أهم المسارات في الكود
