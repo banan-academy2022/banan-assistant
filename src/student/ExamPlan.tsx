@@ -16,6 +16,8 @@ export async function examCall(action: string, x: Record<string, unknown> = {}):
   return data as R
 }
 export const left = (e: Exam) => e.steps.filter((x) => x.st !== 'done').length
+/** أجزاء الخطة، لبطاقة «امتحان الغد» في مهام اليوم. جزء واحد: خطواته نفسها */
+export const inner = (e: Exam) => { const parts = [...new Set(e.steps.map((x) => x.s))]; return parts.filter((s) => s).length < 2 ? e.steps.map((x) => ({ t: x.t, done: x.st === 'done' })) : parts.map((s) => ({ t: e.parts.find((p) => p.id === s)?.title ?? 'أسئلة مخلوطة مثل الامتحان', done: e.steps.filter((x) => x.s === s).every((x) => x.st === 'done') })) }
 const Bar = ({ e }: { e: Exam }) => <div className="dy-bar" aria-hidden="true"><i style={{ width: `${((e.steps.length - left(e)) / e.steps.length) * 100}%` }} /></div>
 
 /** قبل الامتحان بأربعة أيام أو أقل تظهر أهداف التحضير تحت مهام اليوم، وليست شرطًا. وقبلها إعلان فقط. وليلة الامتحان تنتقل إلى أول مهام اليوم (eve في StudentApp.tsx) */

@@ -5,6 +5,7 @@
 import type { Session } from '@supabase/supabase-js'
 import type { JSX } from 'react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { MapPin } from 'lucide-react'
 import logoMark from '../assets/logo-mark.webp'
 
 import { Vocab, vocList, vocNext } from './Vocab'
@@ -28,13 +29,13 @@ import { Day, Progress } from './Day'
 import type { Done, Todo } from './Day'
 import { Talk } from './Talk'
 import { NoteView } from '../features/paths/Note'
-import { ExamList, ExamPlan, examCall, left as examLeft } from './ExamPlan'
+import { ExamList, ExamPlan, examCall, inner as examInner, left as examLeft } from './ExamPlan'
 import { daysTo } from '../features/paths/exam'
 import type { Exam } from './ExamPlan'
 import { Recall, recallCall, unit } from './Recall'
 import type { RecallDay, RQ } from './Recall'
 import type { Fixed } from './Day'
-import { Way, wayNote } from './Way'
+import { Road } from './Road'
 import type { WStep } from './Way'
 import { loadBooks } from './BookTime'
 import { BACK, Skill, SkillQuiz, SkillTicks, nextGoal, skillsCall, skillsList } from './Skills'
@@ -122,7 +123,7 @@ function Home() {
   const [skills, setSkills] = useState<SkillList | null>(null), [skill, setSkill] = useState<string | null>(null), [skJob, setSkJob] = useState<'book' | 'rec' | 'story'>('book'), [skQuiz, setSkQuiz] = useState<{ id: number; part: string; title: string } | null>(null)
   const [reads, setReads] = useState<RLang[]>([]), [rdg, setRdg] = useState<RLang | null>(null), [progs, setProgs] = useState<PLang[]>([]), [prg, setPrg] = useState<PLang | null>(null), [voc, setVoc] = useState<VState | null>(null), [vocOn, setVocOn] = useState<'' | 'go' | 'album'>(''), loadReads = useCallback(() => { vocList().then(setVoc).catch(() => {}); readList().then(setReads).catch(() => {}); progList().then(setProgs).catch(() => {}) }, [])
   const loadPaths = useCallback(() => { pathsCall<PList>({ action: 'list' }).then(async (x) => { setPilot(!!x.pilot); lux(!!x.pilot); if (x.pilot) await Promise.all([Promise.all([skillsList().catch(() => null), recallCall('list').catch(() => null)]).then(([k, r]) => { if (k) setSkills(k); if (r) setRc(r) }), examCall('list').then((y) => setExams(y.plans)).catch(() => {}), loadBooks()]); setPaths(x) }).catch(() => {}).finally(() => setReady(true)) }, [])
-  const [rc, setRc] = useState<RecallDay | null>(null), [rcl, setRcl] = useState<{ list: RQ[]; title: string; mix?: boolean } | null>(null), [way, setWay] = useState('') // المادة المفتوحة خطواتها
+  const [rc, setRc] = useState<RecallDay | null>(null), [rcl, setRcl] = useState<{ list: RQ[]; title: string; mix?: boolean } | null>(null), [road, setRoad] = useState(false) // صفحة «رحلتي»
   const [exams, setExams] = useState<Exam[]>([]), [exam, setExam] = useState<number | null>(null), loadExams = useCallback(() => { examCall('list').then((x) => setExams(x.plans)).catch(() => {}) }, [])
   const [hw, setHw] = useState<{ on: boolean; list: Hw[]; /** في المعاينة: واجبات الدفتر لا تظهر لطلاب هذا الصف */ hidden?: boolean } | null>(null)
   const loadHw = useCallback(() => { api<{ on: boolean; list: Hw[]; hidden?: boolean }>({ action: 'homework' }).then(setHw).catch(() => {}) }, [])
@@ -251,12 +252,11 @@ function Home() {
         if (old.length) out.push({ id: 'old', kind: its.length ? 'مراجعة' : 'تدريب اليوم', title: its.length ? 'أسئلة قصيرة من دروس سابقة' : 'أسئلة على ما سبق', st: left(old) ? 'todo' : 'done', open: some(old), run: () => setRcl({ list: old, title: its.length ? 'المراجعة' : 'تدريب اليوم' }) })
         return out
       }
-      if (way && subs.includes(way)) return <Way subj={way} list={wayOf(way)} onBack={() => setWay('')} />
       const lessons = subs.flatMap((s): Fixed[] => {
         const w = wayOf(s), now = w.find((x) => x.st === 'todo'), names = [...new Set(w.map((x) => x.lesson).filter(Boolean))].join('، '), base = { id: `s${s}`, sec: 'الدروس', title: s }
         if (!w.length) return []
-        // خطوة واحدة لا تحتاج إلى صفحة خطوات
-        return [now ? { ...base, st: 'todo', todo: { id: `s${s}`, title: s, subj: names || 'لا درس جديد، فتدرّب على ما سبق', kind: w.length > 1 ? 'skills' : now.id === 'old' ? 'recall' : now.id[0] === 'q' ? 'quiz' : 'skills', tip: w.length > 1 ? `${wayNote(w)}، مرتّبة واحدة بعد واحدة.` : undefined, label: now.open || w.some((x) => x.st === 'done') ? 'أكمل' : 'ابدأ', run: () => w.length > 1 ? setWay(s) : now.run?.() } } : { ...base, st: 'done', say: names || 'تدرّبت على ما سبق' }]
+        // خطوات المادة تظهر داخل بطاقتها، والزر يفتح التالية مباشرة
+        return [now ? { ...base, st: 'todo', inner: w.map((x) => ({ t: x.kind === 'كويز الدرس' ? `كويز: ${x.title}` : x.id === 'mix' ? 'أسئلة مخلوطة' : x.id === 'old' && w.length > 1 ? 'مراجعة قصيرة' : x.title, done: x.st !== 'todo' })), todo: { id: `s${s}`, title: s, subj: names || 'لا درس جديد، فتدرّب على ما سبق', kind: now.id === 'old' ? 'recall' : now.id === 'mix' ? 'mix' : now.id[0] === 'q' ? 'quiz' : 'skills', label: now.open || w.some((x) => x.st === 'done') ? 'أكمل' : 'ابدأ', run: () => now.run?.() } } : { ...base, st: 'done', say: names || 'تدرّبت على ما سبق' }]
       })
       const place = 'أول مرة: أسئلة قصيرة تحدد من أين تبدأ', NAME: Record<string, string> = { mental: 'الحساب الذهني', rdar: 'القراءة', rden: 'القراءة بالإنجليزية', pgw: 'الكتابة', pgd: 'الإملاء', pgg: 'القواعد', pgf: 'فهم المقروء', pgm: 'حل المسائل', talk: 'محادثة الإنجليزية', voc: 'كلماتي بالإنجليزية' }
       const mine = (rc.skills ?? (rc.skill ? [rc.skill] : [])).map((k): Fixed => {
@@ -269,13 +269,16 @@ function Home() {
       if (!book.length) book.push(rc.note?.done ? { id: 'note', sec: 'الواجبات', title: 'كتبت في دفترك', st: 'done' } : { id: 'bk', sec: 'الواجبات', title: 'لا شيء على الدفتر اليوم', st: 'none' })
       // ليلة الامتحان: التحضير أول مهام اليوم، وشرط (طلب ماجد ٣٠/١٢). وقبلها بأيام أهداف تحت المهام، ليست شرطًا. القاعدة نفسها في skills-tasks/watch.ts
       const eve = exams.filter((e) => daysTo(e.day) === 1), prep = eve.map((e): Fixed => { const l = examLeft(e), n = e.steps.length, base = { id: `x${e.id}`, sec: 'امتحان الغد', title: `استعد لامتحان ${e.subj}` }
-        return !l ? { ...base, st: 'done', say: 'أنت مستعد، نم مبكرًا.' } : { ...base, st: 'todo', todo: { id: base.id, title: base.title, subj: e.parts.map((p) => p.title).join('، '), kind: 'exam', tip: l === n ? 'امتحانك غدًا. امشِ على الخطة خطوة خطوة.' : `امتحانك غدًا. أنهيت ${N(n - l)} من ${N(n)}.`, label: l === n ? 'ابدأ' : 'أكمل', run: () => setExam(e.id) } } }), early = exams.filter((e) => !eve.includes(e))
-      const fixed: Fixed[] = [...prep, ...[lessons.length ? lessons : [{ id: 'ls', sec: 'الدروس', title: 'اليوم عطلة', st: 'none' } as Fixed], book, mine].slice(0, rc.max).flat()]
+        return !l ? { ...base, st: 'done', say: 'أنت مستعد، نم مبكرًا.' } : { ...base, st: 'todo', inner: examInner(e), todo: { id: base.id, title: base.title, subj: e.parts.map((p) => p.title).join('، '), kind: 'exam', tip: l === n ? 'امتحانك غدًا. امشِ على الخطة خطوة خطوة.' : `امتحانك غدًا. أنهيت ${N(n - l)} من ${N(n)}.`, label: l === n ? 'ابدأ' : 'أكمل', run: () => setExam(e.id) } } }), early = exams.filter((e) => !eve.includes(e))
+      // كل واجب بعد درسه في الخط، ثم بقية الواجبات، ثم مهارتي. عدد الأقسام من الإدارة (max)
+      const books = rc.max > 1 ? book : [], used = new Set<Fixed>(), line = lessons.flatMap((l) => { const own = books.filter((b) => !used.has(b) && b.title === l.title); own.forEach((b) => used.add(b)); return [l, ...own] })
+      const fixed: Fixed[] = [...prep, ...line, ...books.filter((b) => !used.has(b)), ...(rc.max > 2 ? mine : [])]
+      if (road) return <Road today={(rc.skills ?? (rc.skill ? [rc.skill] : [])).map((k) => k.skill)} reads={reads} progs={progs} voc={voc} kept={{ done: rc.prog.kept, total: rc.prog.total }} onBack={() => setRoad(false)} />
       const star = core.map((l) => ({ l, g: nextGoal(l) })).find((x) => x.g?.star)
       return <Day fixed={fixed} name={me.name.split(' ').slice(0, 2).join(' ')} cls={me.className} todo={[]} done={[]} later={later.map((h) => `${h.subject}: ${h.title}، للتسليم ${dayName(h.due)}`)} err={err} onWelcome={() => setHello(true)}
         live={live.map((i) => <button key={i.id} type="button" className="sp-live" onClick={() => go(i)}><span className="sp-pulse" /><b>{i.title}</b><small>الآن في الحصة، اضغط لتبدأ</small></button>)}
 exams={early.length ? <ExamList plans={early} onOpen={setExam} /> : undefined}
-          prog={rc.prog.total > 0 && <Progress week={[]} skills={[{ name: 'أفكار ثبتت في ذاكرتك', what: 'فكرة', done: rc.prog.kept, total: rc.prog.total }]} />}
+          prog={<button type="button" className="ln-road" onClick={() => { SND.tap(); setRoad(true) }}><MapPin size={22} aria-hidden="true" /><span><b>رحلتي</b><small>أين وصلت في كل مهارة</small></span></button>}
         extra={<><NotesList list={notes} />{voc && voc.words.length > 0 && <button type="button" className="sp-more-btn" onClick={() => { SND.tap(); setVocOn('album') }}>ألبوم كلماتي بالإنجليزية ({N(voc.words.length)})</button>}{rc.demo && /السابع/.test(me.className) && <button type="button" className="sp-more-btn" onClick={() => { SND.tap(); setTalk(1) }}>للتجربة: محادثة الإنجليزية</button>}{star && !must && <button type="button" className="sp-more-btn" onClick={() => { SND.tap(); setSkill(star.g!.id) }}>مهارة مميزة ★ {star.l.title} (لمن أراد)</button>}
           {rc.demo && <details className="dy-later"><summary>للتجربة فقط: انتقل بين الأيام</summary><div className="dy-row">{([['اليوم التالي', false], ['بعد أسبوع', true]] as const).map(([t, week]) => <button key={t} type="button" className="gd-low" onClick={() => { setReady(false); recallCall('skip', { week }).then(loadPaths).catch((e) => { setErr(e.message); setReady(true) }) }}>{t}</button>)}</div></details>}</>} />
     }

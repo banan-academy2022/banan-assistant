@@ -10,3 +10,4 @@
 .lux .pa-twin{color:#d9bc7a}
 @keyframes lxh{50%{box-shadow:0 0 0 9px rgba(201,166,91,.28)}}.lux .gd-hit{animation-name:lxh}
 @media(prefers-reduced-motion:reduce){.lux .gd-hit{animation:none}}
+.lux .ln.dy-day>.n>i{box-shadow:0 0 0 6px rgba(201,166,91,.3)}.lux .rd-c .at i{box-shadow:0 0 0 5px rgba(201,166,91,.3)}
