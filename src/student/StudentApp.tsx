@@ -16,6 +16,7 @@ import { Reading, readList, readName } from './Reading'
 import type { RLang } from './Reading'
 import { Program, progList, progStep, todayPrograms } from './Programs'
 import type { PLang } from './Programs'
+import { PSUBJ } from '../features/paths/ProgPlay'
 import { Writing } from './Writing'
 import { stageOf } from '../features/mental/stages'
 import { LSEC_INFO } from '../features/lit/levels'
@@ -256,7 +257,7 @@ function Home() {
         // خطوة واحدة لا تحتاج إلى صفحة خطوات
         return [now ? { ...base, st: 'todo', todo: { id: `s${s}`, title: s, subj: names || 'لا درس جديد، فتدرّب على ما سبق', kind: w.length > 1 ? 'skills' : now.id === 'old' ? 'recall' : now.id[0] === 'q' ? 'quiz' : 'skills', tip: w.length > 1 ? `${wayNote(w)}، مرتّبة واحدة بعد واحدة.` : undefined, label: now.open || w.some((x) => x.st === 'done') ? 'أكمل' : 'ابدأ', run: () => w.length > 1 ? setWay(s) : now.run?.() } } : { ...base, st: 'done', say: names || 'تدرّبت على ما سبق' }]
       })
-      const place = 'أول مرة: أسئلة قصيرة تحدد من أين تبدأ', NAME: Record<string, string> = { mental: 'الحساب الذهني', rdar: 'القراءة', rden: 'القراءة بالإنجليزية', pgw: 'الكتابة', pgd: 'الإملاء', pgg: 'القواعد', talk: 'محادثة الإنجليزية', voc: 'كلماتي بالإنجليزية' }
+      const place = 'أول مرة: أسئلة قصيرة تحدد من أين تبدأ', NAME: Record<string, string> = { mental: 'الحساب الذهني', rdar: 'القراءة', rden: 'القراءة بالإنجليزية', pgw: 'الكتابة', pgd: 'الإملاء', pgg: 'القواعد', pgf: 'فهم المقروء', pgm: 'حل المسائل', talk: 'محادثة الإنجليزية', voc: 'كلماتي بالإنجليزية' }
       const mine = (rc.skills ?? (rc.skill ? [rc.skill] : [])).map((k): Fixed => {
         const id = `m${k.skill}`, base = { id, sec: 'مهارتي', title: NAME[k.skill] ?? '' }, rd = k.skill.startsWith('rd') ? reads.find((l) => l.lang === k.skill.slice(2)) : undefined, pg = k.skill.startsWith('pg') ? progs.find((l) => l.prog === k.skill.slice(2)) : undefined
         const td = (subj: string, kind: Todo['kind'], run: () => void, note?: string): Fixed => ({ ...base, st: 'todo', todo: { id, title: base.title, subj, kind, note, run } })
@@ -279,7 +280,7 @@ exams={exams.length ? <ExamList plans={exams} onOpen={setExam} /> : undefined}
     // سقف اليوم أربع مهام: البرامج تملأ ما بقي منها، وواحد على الأقل كل يوم دوام
     const lang: { id: string; back: boolean; t: Todo }[] = rdTodo.map((t) => ({ id: t.id, back: !!t.note, t }))
     // الكتابة والإملاء والقواعد: درس واحد في اليوم من أحدها
-    lang.push(...progs.filter((l) => l.turn).map((l) => { const t = ((): Todo => { const x = progStep(l); return { id: `pg${l.prog}`, subj: 'اللغة العربية', title: l.place ? `${l.name}: من أين نبدأ؟` : `${l.name}: ${x?.title ?? ''}`, kind: `prog${l.prog}`, note: x?.back != null ? 'أعادته إليك معلمتك' : undefined, run: () => setPrg(l) } })(); return { id: t.id, back: !!t.note, t } }))
+    lang.push(...progs.filter((l) => l.turn).map((l) => { const t = ((): Todo => { const x = progStep(l); return { id: `pg${l.prog}`, subj: PSUBJ(l.prog), title: l.place ? `${l.name}: من أين نبدأ؟` : `${l.name}: ${x?.title ?? ''}`, kind: `prog${l.prog}`, note: x?.back != null ? 'أعادته إليك معلمتك' : undefined, run: () => setPrg(l) } })(); return { id: t.id, back: !!t.note, t } }))
     const progDone = reads.filter((l) => l.today > 0).length + progs.filter((l) => l.today > 0).length
     const list = [...list0.filter((t) => examIds.has(t.id)), ...list0.filter((t) => !examIds.has(t.id))]
     const fin: Done[] = [
@@ -355,7 +356,7 @@ exams={exams.length ? <ExamList plans={exams} onOpen={setExam} /> : undefined}
               ))}
             </section>
             {reads.length > 0 && <section><h2>القراءة</h2>{reads.map((l) => <button key={l.lang} type="button" className="sp-task" disabled={!l.place && !l.next} onClick={() => { SND.tap(); setRdg(l) }}><span className="sp-ic">📖</span><span className="sp-tx"><b>{readName(l)}</b><small>{l.place ? 'نقرأ قليلًا لنعرف من أين نبدأ' : l.next ? l.steps.find((x) => x.id === l.next)?.title : l.soon ? 'الدرس التالي قيد التجهيز' : 'أحسنت، انتهت قراءة اليوم'}</small></span><span className="sp-go">{l.place || l.next ? 'ابدأ' : '✓'}</span></button>)}</section>}
-            {progs.length > 0 && <section><h2>لغتي</h2>{progs.map((l) => <button key={l.prog} type="button" className="sp-task" disabled={!l.place && !l.next} onClick={() => { SND.tap(); setPrg(l) }}><span className="sp-ic">{{ w: '✍️', d: '👂', g: '🧩' }[l.prog]}</span><span className="sp-tx"><b>{l.name}</b><small>{l.place ? 'أسئلة قصيرة لنعرف من أين نبدأ' : l.next ? progStep(l)?.title : 'أحسنت، انتهى درس اليوم'}</small></span><span className="sp-go">{l.place || l.next ? 'ابدأ' : '✓'}</span></button>)}</section>}
+            {progs.length > 0 && <section><h2>لغتي</h2>{progs.map((l) => <button key={l.prog} type="button" className="sp-task" disabled={!l.place && !l.next} onClick={() => { SND.tap(); setPrg(l) }}><span className="sp-ic">{{ w: '✍️', d: '👂', g: '🧩', f: '📖', m: '🧮' }[l.prog]}</span><span className="sp-tx"><b>{l.name}</b><small>{l.place ? 'أسئلة قصيرة لنعرف من أين نبدأ' : l.next ? progStep(l)?.title : 'أحسنت، انتهى درس اليوم'}</small></span><span className="sp-go">{l.place || l.next ? 'ابدأ' : '✓'}</span></button>)}</section>}
             {hw?.on && (
               <section>
                 <h2>📒 واجباتي الورقية</h2>

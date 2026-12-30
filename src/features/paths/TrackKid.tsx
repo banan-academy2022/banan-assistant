@@ -8,7 +8,7 @@ import { STAGES as MM, compute } from '../mental/stages'
 import { call } from './GoalPlan'
 import { ItemView, Passage, Tx } from './item'
 import type { PItem } from './item'
-import { ProgPlay, progFn } from './ProgPlay'
+import { PSTAGES, ProgPlay, progFn } from './ProgPlay'
 import type { PLesson, Prog } from './ProgPlay'
 import { ReadPlay } from './ReadPlay'
 import type { RLesson } from './ReadPlay'
@@ -47,7 +47,7 @@ function MapPage({ th, back, onBack, name, title, secs, at, node, load, err }: {
   return <Kid cls={`pa pt-dark th-${th}`} at={at} node={node}><header className="pa-top"><button type="button" onClick={onBack}>→ {back}</button><b>{name}</b></header>
     <main className="pa-narrow"><div className="pa-head"><small>هكذا يراها الطالب، وكل المحطات مفتوحة لك</small><h1 dir="auto">{title}</h1></div>
       {err ? <p className="pa-err">{err}</p> : load ? <div className="pa-load" /> : <>
-        {secs.length > 1 && <nav className="tk-jump" aria-label="الدروس">{secs.map((s, i) => <button key={s.id} type="button" onClick={() => jump(i)}>{!s.title.endsWith(num(i + 1)) && <i>{num(i + 1)}</i>}<span dir="auto">{s.title}</span></button>)}</nav>}
+        {secs.length > 1 && <nav className="tk-jump" aria-label="الدروس">{secs.map((s, i) => <button key={s.id} type="button" onClick={() => jump(i)}>{!/^(الدرجة|المستوى) /.test(s.title) && <i>{num(i + 1)}</i>}<span dir="auto">{s.title}</span></button>)}</nav>}
         {secs.map((s, i) => <section key={s.id} id={`tks${i}`} className="tk-sec"><h2 dir="auto">{s.title}</h2><p>{s.note}</p><Route stops={s.stops} theme={th} /></section>)}</>}</main></Kid>
 }
 
@@ -181,10 +181,10 @@ function JobTrack({ j, R, onBack }: { j: Job; R: Revs; onBack: () => void }) {
       <div className="pa-row"><button type="button" className="pa-btn" onClick={() => { if (n) end(); else { SND.tap(); setN(1) } }}>{n ? 'انتهيت' : j.k === 'book' ? 'ابدأ الآن' : j.k === 'rec' ? 'ابدأ التسجيل' : 'هيا نبدأ'}</button></div></>}</main></Kid>
 }
 
-interface Brief { id: string; stage: number; title: string; ready?: boolean }
+interface Brief { id: string; stage: number; title: string; lv?: string; ready?: boolean }
 /** الحساب الذهني وبرامج القراءة والكتابة والإملاء والقواعد: محطات مفتوحة، والرأي على الدرس */
 export function ExtraTrack({ t, name, onBack }: { t: string; name: string; onBack: () => void }) {
-  const R = useRevs(t), [l, setL] = useState<Brief[] | null>(t === 'mental' ? MM.map((m) => ({ id: String(m.n), stage: m.level, title: m.title })) : null), [err, setErr] = useState(''), [open, setOpen] = useState<Brief | null>(null), [play, setPlay] = useState<unknown>(null), [busy, setBusy] = useState(false), pos = useRef(0), prog = t.slice(2) as Prog, lang = t.slice(2) as 'ar' | 'en', read = t.startsWith('rd'), th: Theme = t === 'mental' ? 'math' : t === 'rden' ? 'en' : 'ar', cls = `pa pt-dark th-${th}`
+  const R = useRevs(t), [l, setL] = useState<Brief[] | null>(t === 'mental' ? MM.map((m) => ({ id: String(m.n), stage: m.level, title: m.title })) : null), [err, setErr] = useState(''), [open, setOpen] = useState<Brief | null>(null), [play, setPlay] = useState<unknown>(null), [busy, setBusy] = useState(false), pos = useRef(0), prog = t.slice(2) as Prog, lang = t.slice(2) as 'ar' | 'en', read = t.startsWith('rd'), th: Theme = t === 'mental' || t === 'pgm' ? 'math' : t === 'rden' ? 'en' : 'ar', cls = `pa pt-dark th-${th}`
   const fn = async <T,>(f: string, body: Record<string, unknown>) => { const { data, error } = await supabase!.functions.invoke(f, { body }); if (error || data?.error) throw new Error(data?.error ?? 'تعذّر الاتصال. تأكد من الإنترنت وحاول مرة أخرى.'); return data as T }
   useEffect(() => { if (t === 'mental') return; (read ? fn<{ lessons: Record<string, Brief[]> }>('reading', { action: 't_home' }).then((x) => x.lessons[lang]) : fn<{ lessons: Brief[] }>(progFn(prog, { action: 't_home' }), { action: 't_home' }).then((x) => x.lessons)).then(setL).catch((e) => setErr(e.message)) }, [t]) // eslint-disable-line react-hooks/exhaustive-deps
   const go = async (b: Brief) => { if (busy) return; SND.tap(); if (t === 'mental') { setOpen(b); return } setBusy(true); try { const body = { action: 't_lesson', lesson: b.id }, x = await fn<{ lesson: unknown }>(read ? 'reading' : progFn(prog, body), body); setOpen(b); setPlay(x.lesson) } catch (e) { R.toast.fail(e) } finally { setBusy(false) } }
@@ -192,7 +192,7 @@ export function ExtraTrack({ t, name, onBack }: { t: string; name: string; onBac
   if (open) { const out = () => setPlay(null), say = <SayBar key={open.id} R={R} goal={open.id} item="lesson" t={open.title} ask="هل هذا الدرس مناسب؟ اكتب رقم السؤال إن كانت الملاحظة على سؤال." />, back = () => { SND.tap(); setOpen(null); setPlay(null) }
     if (play) return createPortal(<div className="lux"><div className="rpl-full rpl-try"><p className="rpl-tag">تجربة: ترى الدرس كما يراه الطالب، ولا يُحفظ شيء. والرأي بعد الخروج منه.</p>{read ? <ReadPlay key={open.id} l={play as RLesson} gate={false} api={{ done: async (d) => d.pct >= 80 && d.read !== 'weak', send: async () => {} }} onExit={out} /> : <ProgPlay key={open.id} l={play as PLesson} api={{ done: async (d) => d.pct >= 80, text: async () => {} }} onExit={out} />}</div></div>, document.body)
     return <Kid key={`o${open.id}`} cls={cls} bar={say} node={R.toast.node}><Top onBack={back}><b>{name}</b></Top>{t === 'mental' ? <Mental n={Number(open.id)} /> : <main className="pa-play pa-res"><h1 dir="auto">{open.title}</h1><p>ما الرأي في هذا الدرس؟</p><div className="pa-row"><button type="button" className="pa-btn" onClick={back}>إلى المحطات</button><button type="button" className="pa-btn g" disabled={busy} onClick={() => go(open)}>افتح الدرس مرة أخرى</button></div></main>}</Kid> }
-  const secs = [...new Set((l ?? []).map((x) => x.stage))].map((s): Sec => { const y = l!.filter((x) => x.stage === s); return { id: s, title: `${t === 'mental' ? 'المستوى' : 'الدرجة'} ${num(s)}`, note: `${num(y.length)} ${y.length > 10 ? 'محطة' : 'محطات'}`, stops: y.map((x, i): Stop => { const z = v(x.id); return { key: x.id, label: x.title, ltr: dirOf(x.title) === 'ltr', sub: <small>{z ? VN[z] : ''}</small>, mark: z === 'ok' ? '✓' : z ? '⚑' : num(i + 1), state: z === 'ok' ? 'done' : 'open', onClick: () => go(x) } }) } })
+  const secs = [...new Set((l ?? []).map((x) => x.stage))].map((s): Sec => { const y = l!.filter((x) => x.stage === s); return { id: s, title: `${t === 'mental' ? 'المستوى' : 'الدرجة'} ${num(s)}${t.startsWith('pg') ? `: ${PSTAGES[prog][s - 1]}` : ''}`, note: `${num(y.length)} ${y.length > 10 ? 'محطة' : 'محطات'}`, stops: y.map((x, i): Stop => { const z = v(x.id); return { key: x.id, label: x.title, ltr: dirOf(x.title) === 'ltr', sub: <small>{[x.lv, z && VN[z]].filter(Boolean).join('، ')}</small>, mark: z === 'ok' ? '✓' : z ? '⚑' : num(i + 1), state: z === 'ok' ? 'done' : 'open', onClick: () => go(x) } }) } })
   return <MapPage key="map" th={th} back="المسارات" onBack={onBack} name={name} title={name} secs={secs} at={pos} node={R.toast.node} load={!l} err={err} />
 }
 function Mental({ n }: { n: number }) {

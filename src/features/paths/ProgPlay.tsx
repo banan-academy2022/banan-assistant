@@ -5,6 +5,10 @@ import { bank, naskh, player, voices, toTop } from './readText'
 import type { Voices } from './readText'
 import { DrawPad } from './DrawPad'
 import { Keys } from './Keys'
+import { ProbStep, Show } from './ProbStep'
+import type { Prob } from './ProbStep'
+import { AskStep, Guess, LookStep, ReadText } from './TextStep'
+import type { Ask, Look, Txt } from './TextStep'
 import './readprog.css'
 import './progplay.css'
 
@@ -14,17 +18,23 @@ export type PStep =
   | { k: 'tap' | 'pick' | 'type'; ask: string; w: string; i: string[][]; n: number } | { k: 'order' | 'hear'; ask: string; w: string; i: string[]; n: number }
   | { k: 'lines' | 'form'; ask: string; i: string[]; n: number; seq?: boolean } | { k: 'draw'; i: [string, string][] } | { k: 'book'; ask: string; i: string[] }
   | { k: 'essay'; ask: string; f: { k: string; l: string; s?: string; m: number }[]; see: string[]; model: string }
-export interface PLesson { id: string; stage: number; title: string; steps: PStep[] }
-export type Prog = 'w' | 'd' | 'g'
-const PFN: Record<Prog, string> = { w: 'prog-write', d: 'prog-spell', g: 'prog-gram' }, PARTS: Record<Prog, number> = { w: 4, d: 4, g: 2 }
+  | { k: 'show'; p: Prob } | { k: 'prob'; i: Prob[]; m: number[]; spare: Prob[] } | { k: 'guess'; o: string[] } | { k: 'text' } | ({ k: 'look' } & Look) | { k: 'ask'; i: Ask[]; spare: Ask[] }
+export interface PLesson { id: string; stage: number; title: string; steps: PStep[]; /** نص فهم المقروء */ tx?: Txt }
+export type Prog = 'w' | 'd' | 'g' | 'm' | 'f'
+export const PROGS: Prog[] = ['f', 'm', 'w', 'd', 'g']
+const PFN: Record<Prog, string> = { w: 'prog-write', d: 'prog-spell', g: 'prog-gram', m: 'prog-prob', f: 'prog-fahm' }, PARTS: Record<Prog, number> = { w: 4, d: 4, g: 2, m: 8, f: 2 }
 /** محتوى كل برنامج موزّع على دوال بحسب الدرجة (pack.ts)، وما لا يخصّ درسًا يذهب إلى الأولى */
 export const progFn = (g: Prog, b: Record<string, unknown>) => { const s = typeof b.lesson === 'string' && b.action !== 't_start' ? +b.lesson[1] : /probe$/.test(String(b.action)) ? Number(b.stage) : 1, k = Math.floor((s - 1) / PARTS[g]); return PFN[g] + (k ? '-' + 'abcd'[k] : '') }
 export interface ProgApi { done: (d: { pct: number; weak: string[] }) => Promise<boolean>; text: (parts: Record<string, string>, send: boolean) => Promise<void>; ok?: () => void; no?: () => void; win?: () => void; tap?: () => void }
-export const PNAME: Record<Prog, string> = { w: 'الكتابة', d: 'الإملاء', g: 'القواعد' }
+export const PNAME: Record<Prog, string> = { w: 'الكتابة', d: 'الإملاء', g: 'القواعد', m: 'حل المسائل', f: 'فهم المقروء' }
+/** مادة البرنامج */
+export const PSUBJ = (g: Prog) => (g === 'm' ? 'الرياضيات' : 'اللغة العربية')
 export const PSTAGES: Record<Prog, string[]> = {
   w: ['رسم الحروف', 'الحرف في الكلمة', 'النسخ والخط', 'الجملة', 'جمل أغنى', 'الفقرة', 'أكتب عن حياتي', 'أشرح وأقنع وأتخيّل'],
   d: ['المقاطع والمدود', 'كلمات كما نسمعها', 'الحروف المتشابهة', 'الشدّة واللام', 'أواخر الكلمات', 'الهمزات', 'الجملة وعلامات الترقيم', 'إملاء نص كامل'],
   g: ['اسم وفعل وحرف', 'أنواع الاسم', 'المعارف', 'أزمنة الفعل', 'بناء الجملة', 'علامات الإعراب', 'كان وإنّ وأنواع الخبر', 'مكمّلات الجملة'],
+  m: ['نجمع ونطرح', 'نقارن بين كميتين', 'نضرب ونقسم', 'أيّ عملية؟', 'معلومة زائدة أو ناقصة', 'مسائل بخطوتين', 'نقود ووقت وقياس', 'كسور وخطوات كثيرة'],
+  f: ['أجد المعلومة', 'أفهم الكلمة من الجملة', 'أرتّب الأحداث', 'السبب والنتيجة', 'الفكرة العامة', 'أقرأ ما بين السطور', 'حقيقة أم رأي؟', 'كل المهارات معًا'],
 }
 const mix = <T,>(a: T[]) => a.map((x) => ({ x, r: Math.random() })).sort((p, q) => p.r - q.r).map((y) => y.x)
 const num = (n: number) => String(n).replace(/\d/g, (d) => '٠١٢٣٤٥٦٧٨٩'[+d])
@@ -45,7 +55,7 @@ function useQueue<T>(items: T[], { score, api, once, onDone }: Q) {
   return { x: L[i].x, i, res, mark, next, left: <small>{num(i + 1)} من {num(L.length)}</small> }
 }
 
-export function StepView({ s, small, say, ...q }: { s: PStep; /** لوحة حروف قليلة: لدروس رسم الحرف */ small?: boolean; say: (t: string) => void } & Q) {
+export function StepView({ s, small, say, tx, ...q }: { s: PStep; tx?: Txt; /** لوحة حروف قليلة: لدروس رسم الحرف */ small?: boolean; say: (t: string) => void } & Q) {
   if (s.k === 'try') return <Try s={s} onDone={q.onDone} tap={q.api.tap} />
   if (s.k === 'card') return <Card s={s} onDone={q.onDone} />
   if (s.k === 'bins') return <Bins s={s} {...q} />
@@ -58,6 +68,9 @@ export function StepView({ s, small, say, ...q }: { s: PStep; /** لوحة حر�
   if (s.k === 'form') return <Pick s={{ k: 'pick', ask: s.ask, w: 'انظر إلى جارَي الحرف: أيّهما يمسك يده؟', n: s.n, i: s.i.map(formQ) }} letters {...q} />
   if (s.k === 'draw') return <DrawPad items={s.i} onDone={q.onDone} />
   if (s.k === 'book') return <Book s={s} onDone={q.onDone} />
+  if (s.k === 'show') return <Show p={s.p} onDone={q.onDone} tap={q.api.tap} />
+  if (s.k === 'prob') return <ProbStep items={s.i} modes={s.m} spare={s.spare} {...q} />
+  if (tx) { if (s.k === 'guess') return <Guess t={tx.t} o={s.o} onDone={q.onDone} tap={q.api.tap} />; if (s.k === 'text') return <ReadText x={tx} onDone={q.onDone} />; if (s.k === 'look') return <LookStep x={tx} d={s} onDone={q.onDone} tap={q.api.tap} />; if (s.k === 'ask') return <AskStep x={tx} items={s.i} spare={s.spare} {...q} /> }
   return null
 }
 type Items = { k: 'pick' | 'tap' | 'type'; ask: string; w: string; i: string[][]; n: number }
@@ -191,21 +204,25 @@ export function ProgPlay({ l, api, note, parts, sent, onExit }: { l: PLesson; ap
   if (bad) return W(<div className="rp-c"><p className="rp-err">{bad}</p><Next on={onExit} t="رجوع" /></div>)
   if (!B) return W(<div className="rp-c"><p>لحظة، نجهّز الأصوات…</p></div>)
   if (s.k === 'essay') return W(<Essay s={s} old={parts ?? null} api={api} note={note} onDone={next} />)
-  return W(<>{note && at === 0 && <p className="rp-note"><b>ملاحظة معلمتك:</b> {note}</p>}<StepView key={at} s={s.k === 'hear' ? { ...s, i: (s.i as string[]).filter(B.has) } : s} small={l.id.startsWith('w1')} say={B.say} api={api} onDone={next} score={(ok, w) => { S.current.total++; if (ok) S.current.right++; else S.current.weak.add(w) }} /></>)
+  return W(<>{note && at === 0 && <p className="rp-note"><b>ملاحظة معلمتك:</b> {note}</p>}<StepView key={at} s={s.k === 'hear' ? { ...s, i: (s.i as string[]).filter(B.has) } : s} tx={l.tx} small={l.id.startsWith('w1')} say={B.say} api={api} onDone={next} score={(ok, w) => { S.current.total++; if (ok) S.current.right++; else S.current.weak.add(w) }} /></>)
 }
 /** فحص البداية: ٦ أسئلة لكل درجة. يصعد ما دام يصيب، ويقف عند أول درجة لم يتقنها */
-export function ProgPlace({ g, grade, get, onDone, onExit, api }: { g: Prog; grade: number; get: (stage: number) => Promise<{ stage: number; steps: PStep[] }>; onDone: (stage: number, log: { stage: number; pct: number }[]) => Promise<void>; onExit: () => void; api: ProgApi }) {
-  const [go, setGo] = useState(false), [d, setD] = useState<{ stage: number; steps: PStep[]; n: number } | null>(null), [at, setAt] = useState(0), [fin, setFin] = useState(false), [err, setErr] = useState(''), R = useRef({ right: 0, log: [] as { stage: number; pct: number }[], n: 0 }), { B, err: bad } = useBank(useMemo(() => audio(d?.steps ?? []), [d]))
+export function ProgPlace({ g, grade, get, onDone, onExit, api }: { g: Prog; grade: number; get: (stage: number) => Promise<{ stage: number; steps: PStep[]; tx?: Txt }>; onDone: (stage: number, log: { stage: number; pct: number }[]) => Promise<void>; onExit: () => void; api: ProgApi }) {
+  const [go, setGo] = useState(false), [d, setD] = useState<{ stage: number; steps: PStep[]; tx?: Txt; n: number } | null>(null), [at, setAt] = useState(0), [fin, setFin] = useState(false), [err, setErr] = useState(''), R = useRef({ right: 0, log: [] as { stage: number; pct: number }[], n: 0 }), { B, err: bad } = useBank(useMemo(() => audio(d?.steps ?? []), [d]))
   const end = async (s: number) => { setD(null); setFin(true); setErr(''); try { await onDone(s, R.current.log) } catch (e) { setErr((e as Error).message) } }
   const load = async (s: number) => { setD(null); setErr(''); try { const x = await get(s); R.current.right = 0; setAt(0); setD({ ...x, n: ++R.current.n }); toTop() } catch (e) { setErr((e as Error).message) } }
+  // حل المسائل للثالث: أربع درجات
+  const top = g === 'm' && grade <= 3 ? 4 : 8
   // الإملاء من الرابع فما فوق: لا يبدأ من الحروف والمقاطع. ثلاث محطات: الشدّة واللام، ثم الهمزات، ثم إملاء نص
   const jump = g === 'd' && grade >= 4 ? [4, 6, 8] : null
   const hop = (s: number, ok: boolean) => { const i = jump!.indexOf(s); if (ok && i < 2) load(jump![i + 1]); else end(ok ? 8 : [4, 5, 7][i]) }
-  const next = () => { if (at + 1 < d!.steps.length) { setAt(at + 1); return } const r = R.current, s = d!.stage, pct = Math.round((r.right / d!.steps.length) * 100), ok = pct >= 75, was = (n: number) => r.log.some((y) => y.stage === n); r.log.push({ stage: s, pct }); if (jump) hop(s, ok); else if (ok) { if (s >= 8 || was(s + 1)) end(Math.min(8, s + 1)); else load(s + 1) } else if (s > 1 && !was(s - 1)) load(s - 1); else end(s) }
+  // حل المسائل وفهم المقروء: غلطتان تكفيان للنزول درجة، وثلاثة نصوص على الأكثر
+  const fast = g === 'm' || g === 'f'
+  const next = () => { if (at + 1 < d!.steps.length && !(fast && at + 1 - R.current.right >= 2)) { setAt(at + 1); return } const r = R.current, s = d!.stage, pct = Math.round((r.right / d!.steps.length) * 100), ok = pct >= 75, was = (n: number) => r.log.some((y) => y.stage === n); r.log.push({ stage: s, pct }); if (jump) hop(s, ok); else if (g === 'f' && r.log.length >= 3) end(ok ? Math.min(top, s + 1) : Math.max(1, s - 1)); else if (ok) { if (s >= top || was(s + 1)) end(Math.min(top, s + 1)); else load(s + 1) } else if (s > 1 && !was(s - 1)) load(s - 1); else end(s) }
   const W = (x: ReactNode) => <Shell title="من أين نبدأ؟" onExit={onExit}>{x}</Shell>
   if (fin) return W(<div className="rp-c rp-end">{err ? <p className="rp-err">{err}</p> : <><h1>عرفنا من أين نبدأ</h1><p>درسك الأول جاهز في مهامك.</p></>}<Next on={onExit} t="إلى مهامي" /></div>)
-  if (!go) return W(<div className="rp-c"><h1>{PNAME[g]}</h1><p className="rp-tip">أسئلة قصيرة حتى نعرف من أين نبدأ. ليس امتحانًا، ولا علامة عليه. وإذا لم تعرف فاختر ما تظنّه.</p><Next on={() => { setGo(true); load(jump ? 4 : g === 'g' ? (grade <= 4 ? 1 : grade === 5 ? 2 : 3) : Math.min(5, Math.max(1, grade))) }} t="ابدأ" /></div>)
+  if (!go) return W(<div className="rp-c"><h1>{PNAME[g]}</h1><p className="rp-tip">أسئلة قصيرة حتى نعرف من أين نبدأ. ليس امتحانًا، ولا علامة عليه. وإذا لم تعرف فاختر ما تظنّه.</p><Next on={() => { setGo(true); load(jump ? 4 : g === 'm' ? Math.min(6, Math.max(2, grade - 1)) : g === 'f' ? (grade >= 7 ? 4 : 3) : g === 'g' ? (grade <= 4 ? 1 : grade === 5 ? 2 : 3) : Math.min(5, Math.max(1, grade))) }} t="ابدأ" /></div>)
   if (err || bad) return W(<div className="rp-c"><p className="rp-err">{err || bad}</p><Next on={onExit} t="رجوع" /></div>)
   if (!d || !B) return W(<div className="rp-c"><p>لحظة…</p></div>)
-  return W(<StepView key={`${d.n}.${at}`} s={d.steps[at]} small={g === 'w' && d.stage === 1} say={B.say} api={api} once onDone={next} score={(ok) => { if (ok) R.current.right++ }} />)
+  return W(<StepView key={`${d.n}.${at}`} s={d.steps[at]} tx={d.tx} small={g === 'w' && d.stage === 1} say={B.say} api={api} once onDone={next} score={(ok) => { if (ok) R.current.right++ }} />)
 }

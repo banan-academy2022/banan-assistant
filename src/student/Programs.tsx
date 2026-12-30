@@ -1,6 +1,6 @@
-/** ✍️ برامج الكتابة والإملاء والقواعد عند الطالب: أول مرة أسئلة قصيرة تحدد البداية، ثم درس بعد درس. */
+/** ✍️ برامج الكتابة والإملاء والقواعد وفهم المقروء وحل المسائل عند الطالب: أول مرة أسئلة قصيرة تحدد البداية، ثم درس بعد درس. */
 import { useEffect, useState } from 'react'
-import { ProgPlace, ProgPlay, progFn } from '../features/paths/ProgPlay'
+import { PROGS, ProgPlace, ProgPlay, progFn } from '../features/paths/ProgPlay'
 import type { PLesson, PStep, Prog, ProgApi } from '../features/paths/ProgPlay'
 import { SND, sb } from './core'
 
@@ -12,7 +12,7 @@ async function call<T>(g: Prog, body: Record<string, unknown>): Promise<T> {
   if (data?.error) throw new Error(data.error)
   return data as T
 }
-export const progList = async () => (await Promise.all((['w', 'd', 'g'] as Prog[]).map((g) => call<PLang & { on: boolean }>(g, { action: 'list' }).catch(() => null)))).filter((x): x is PLang & { on: boolean } => !!x?.on)
+export const progList = async () => (await Promise.all(PROGS.map((g) => call<PLang & { on: boolean }>(g, { action: 'list' }).catch(() => null)))).filter((x): x is PLang & { on: boolean } => !!x?.on)
 export const progStep = (l: PLang) => l.steps.find((x) => x.id === l.next)
 /** كم برنامجًا في اليوم: أربع مهام على الأكثر مع الواجبات والدروس، وواحد على الأقل. يدور الدور بالأيام، والجمعة والأحد راحة.
  *  القاعدة نفسها في skills-tasks/watch.ts (شاشة المشرف). ما أعادته المعلمة يظهر دائمًا. */
@@ -26,7 +26,7 @@ export function Program({ l, onExit }: { l: PLang; onExit: () => void }) {
   const [d, setD] = useState<{ lesson: PLesson; note: string | null; parts: Record<string, string> | null; sent: boolean } | null>(null), [err, setErr] = useState(''), g = l.prog
   useEffect(() => { if (!l.place && l.next) call<NonNullable<typeof d>>(g, { action: 'get', lesson: l.next }).then(setD).catch((e) => setErr(e.message)) }, [g, l.place, l.next])
   const api: ProgApi = { ok: SND.tap, tap: SND.tap, win: SND.win, done: async (x) => (await call<{ ok: boolean }>(g, { action: 'done', lesson: l.next, ...x })).ok, text: async (parts, send) => { await call(g, { action: 'text', lesson: l.next, parts, send }) } }
-  if (l.place) return <ProgPlace g={g} grade={l.grade} api={api} onExit={onExit} get={(stage) => call<{ stage: number; steps: PStep[] }>(g, { action: 'probe', stage })} onDone={async (stage, log) => { await call(g, { action: 'placed', stage, log }); SND.win() }} />
+  if (l.place) return <ProgPlace g={g} grade={l.grade} api={api} onExit={onExit} get={(stage) => call<{ stage: number; steps: PStep[]; tx?: PLesson['tx'] }>(g, { action: 'probe', stage })} onDone={async (stage, log) => { await call(g, { action: 'placed', stage, log }); SND.win() }} />
   if (!d) return <div className="rp"><header className="rp-top"><button type="button" onClick={onExit}>→ رجوع</button></header><main><div className="rp-c">{err ? <p className="rp-err">{err}</p> : <p>لحظة…</p>}</div></main></div>
   return <ProgPlay l={d.lesson} note={d.note} parts={d.parts} sent={d.sent} api={api} onExit={onExit} />
 }

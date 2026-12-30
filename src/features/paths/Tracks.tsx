@@ -13,7 +13,7 @@ import './paths-staff.css'
 import './tracks.css'
 
 const GN: Record<number, string> = { 3: 'الصف الثالث', 4: 'الصف الرابع', 5: 'الصف الخامس', 6: 'الصف السادس', 7: 'الصف السابع' }
-const XN: Record<string, string> = { mental: 'الحساب الذهني', rdar: 'برنامج القراءة العربية', rden: 'برنامج القراءة الإنجليزية', pgw: 'برنامج الكتابة', pgd: 'برنامج الإملاء', pgg: 'برنامج القواعد' }
+const XN: Record<string, string> = { mental: 'الحساب الذهني', rdar: 'برنامج القراءة العربية', rden: 'برنامج القراءة الإنجليزية', pgw: 'برنامج الكتابة', pgd: 'برنامج الإملاء', pgg: 'برنامج القواعد', pgf: 'برنامج فهم المقروء', pgm: 'برنامج حل المسائل' }
 const goalsOf = (u: Unit) => (u.stations ?? []).reduce((n, s) => n + s.goals, 0)
 const topic = (h: Home, t: string) => { const u = h.units.find((x) => x.track === t); return u ? `${u.subject}، ${GN[u.grade]}` : XN[t] ?? t }
 
@@ -32,7 +32,7 @@ export function Tracks() {
     <p className="trv-say">كل مسار يُفتح كما يراه الطالب، بمحطاته كلها مفتوحة، ولا يُحفظ شيء من الإجابات. وتحت كل سؤال: مناسب، استبدال، تعديل، حذف.</p>
     {!h.units.length && !h.extra.length && <EmptyState title="لا مسارات لك بعد" text="حين تُجهَّز وحدة من مادتك تظهر هنا." />}
     {grades.map((g) => <section key={g}><h2>{GN[g] ?? g}</h2><div className="trv-g lux">{h.units.filter((x) => x.grade === g).map((x) => { const n = goalsOf(x), s = h.sum[x.track], ok = Math.min(n, s?.ok ?? 0); return <button key={x.track} type="button" className={`trv-c pa pt-dark th-${UNITS.find((y) => y.id === x.id)?.th ?? 'ar'}`} onClick={() => { setCur(x.track); window.scrollTo(0, 0) }}><b>{x.subject}</b><span dir="auto">{x.title}</span><Bar n={ok} of={n} label={ok ? `اعتُمد ${num(ok)} من ${num(n)} هدفًا` : `${num(n)} هدفًا، لم يُراجع بعد`} />{!!s?.open && <em>{num(s.open)} بانتظار المعالجة</em>}</button> })}</div></section>)}
-    {h.extra.length > 0 && <section><h2>برامج خارج الكتاب</h2><div className="trv-g lux">{h.extra.map((t) => <button key={t} type="button" className={`trv-c pa pt-dark th-${t === 'mental' ? 'math' : t === 'rden' ? 'en' : 'ar'}`} onClick={() => { setCur(t); window.scrollTo(0, 0) }}><b>{XN[t]}</b><span>كل دروسه مفتوحة للتجربة</span>{!!h.sum[t]?.open && <em>{num(h.sum[t].open)} بانتظار المعالجة</em>}</button>)}</div></section>}
+    {h.extra.length > 0 && <section><h2>برامج خارج الكتاب</h2><div className="trv-g lux">{h.extra.map((t) => <button key={t} type="button" className={`trv-c pa pt-dark th-${t === 'mental' || t === 'pgm' ? 'math' : t === 'rden' ? 'en' : 'ar'}`} onClick={() => { setCur(t); window.scrollTo(0, 0) }}><b>{XN[t]}</b><span>كل دروسه مفتوحة للتجربة</span>{!!h.sum[t]?.open && <em>{num(h.sum[t].open)} بانتظار المعالجة</em>}</button>)}</div></section>}
   </div>
   if (!h.mgr) return all
   return <><Tabs<typeof tab> tabs={[{ id: 'all', label: 'المسارات' }, { id: 'asks', label: 'آراء المعلمات', count: waiting || undefined }, { id: 'who', label: 'من يرى ماذا' }]} value={tab} onChange={setTab} />
