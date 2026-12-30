@@ -28,7 +28,8 @@ import { Day, Progress } from './Day'
 import type { Done, Todo } from './Day'
 import { Talk } from './Talk'
 import { NoteView } from '../features/paths/Note'
-import { ExamList, ExamPlan, examCall } from './ExamPlan'
+import { ExamList, ExamPlan, examCall, left as examLeft } from './ExamPlan'
+import { daysTo } from '../features/paths/exam'
 import type { Exam } from './ExamPlan'
 import { Recall, recallCall, unit } from './Recall'
 import type { RecallDay, RQ } from './Recall'
@@ -266,11 +267,14 @@ function Home() {
       })
       const book: Fixed[] = [...booked, ...paper.map((t): Fixed => { const own = /^[hd]/.test(t.id), s = t.subj.split(':')[0]; return { id: `b${t.id}`, sec: 'الواجبات', title: own ? s : t.title, st: 'todo', todo: { ...t, timed: t.kind === 'paper' ? (t.id === 'note' ? `n${rc.note!.goal}` : t.id) : undefined, title: own ? s : t.title, subj: own ? t.title : t.subj } } })]
       if (!book.length) book.push(rc.note?.done ? { id: 'note', sec: 'الواجبات', title: 'كتبت في دفترك', st: 'done' } : { id: 'bk', sec: 'الواجبات', title: 'لا شيء على الدفتر اليوم', st: 'none' })
-      const fixed: Fixed[] = [lessons.length ? lessons : [{ id: 'ls', sec: 'الدروس', title: 'اليوم عطلة', st: 'none' } as Fixed], book, mine].slice(0, rc.max).flat()
+      // ليلة الامتحان: التحضير أول مهام اليوم، وشرط (طلب ماجد ٣٠/١٢). وقبلها بأيام أهداف تحت المهام، ليست شرطًا. القاعدة نفسها في skills-tasks/watch.ts
+      const eve = exams.filter((e) => daysTo(e.day) === 1), prep = eve.map((e): Fixed => { const l = examLeft(e), n = e.steps.length, base = { id: `x${e.id}`, sec: 'امتحان الغد', title: `استعد لامتحان ${e.subj}` }
+        return !l ? { ...base, st: 'done', say: 'أنت مستعد، نم مبكرًا.' } : { ...base, st: 'todo', todo: { id: base.id, title: base.title, subj: e.parts.map((p) => p.title).join('، '), kind: 'exam', tip: l === n ? 'امتحانك غدًا. امشِ على الخطة خطوة خطوة.' : `امتحانك غدًا. أنهيت ${N(n - l)} من ${N(n)}.`, label: l === n ? 'ابدأ' : 'أكمل', run: () => setExam(e.id) } } }), early = exams.filter((e) => !eve.includes(e))
+      const fixed: Fixed[] = [...prep, ...[lessons.length ? lessons : [{ id: 'ls', sec: 'الدروس', title: 'اليوم عطلة', st: 'none' } as Fixed], book, mine].slice(0, rc.max).flat()]
       const star = core.map((l) => ({ l, g: nextGoal(l) })).find((x) => x.g?.star)
       return <Day fixed={fixed} name={me.name.split(' ').slice(0, 2).join(' ')} cls={me.className} todo={[]} done={[]} later={later.map((h) => `${h.subject}: ${h.title}، للتسليم ${dayName(h.due)}`)} err={err} onWelcome={() => setHello(true)}
         live={live.map((i) => <button key={i.id} type="button" className="sp-live" onClick={() => go(i)}><span className="sp-pulse" /><b>{i.title}</b><small>الآن في الحصة، اضغط لتبدأ</small></button>)}
-exams={exams.length ? <ExamList plans={exams} onOpen={setExam} /> : undefined}
+exams={early.length ? <ExamList plans={early} onOpen={setExam} /> : undefined}
           prog={rc.prog.total > 0 && <Progress week={[]} skills={[{ name: 'أفكار ثبتت في ذاكرتك', what: 'فكرة', done: rc.prog.kept, total: rc.prog.total }]} />}
         extra={<><NotesList list={notes} />{voc && voc.words.length > 0 && <button type="button" className="sp-more-btn" onClick={() => { SND.tap(); setVocOn('album') }}>ألبوم كلماتي بالإنجليزية ({N(voc.words.length)})</button>}{rc.demo && /السابع/.test(me.className) && <button type="button" className="sp-more-btn" onClick={() => { SND.tap(); setTalk(1) }}>للتجربة: محادثة الإنجليزية</button>}{star && !must && <button type="button" className="sp-more-btn" onClick={() => { SND.tap(); setSkill(star.g!.id) }}>مهارة مميزة ★ {star.l.title} (لمن أراد)</button>}
           {rc.demo && <details className="dy-later"><summary>للتجربة فقط: انتقل بين الأيام</summary><div className="dy-row">{([['اليوم التالي', false], ['بعد أسبوع', true]] as const).map(([t, week]) => <button key={t} type="button" className="gd-low" onClick={() => { setReady(false); recallCall('skip', { week }).then(loadPaths).catch((e) => { setErr(e.message); setReady(true) }) }}>{t}</button>)}</div></details>}</>} />

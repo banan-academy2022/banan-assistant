@@ -30,7 +30,7 @@ export function Day({ fixed, name, cls, todo, done, live, feel, prog, exams, ext
         {err && <p className="dy-err">{err}</p>}
         {live}
         <div className="dy-h"><h1>مهام اليوم</h1>
-          <p>{!all ? 'لا مهام عليك اليوم.' : !now ? `أنجزت مهامك كلها، وعددها ${N(all)}.` : done.length ? `${won ? 'أحسنت! ' : ''}أنجزت ${N(done.length)} من ${N(all)}` : `عليك اليوم ${count(all)}. ${fixed ? 'ابدأ بأي مادة تريدها.' : 'ابدأ بالأولى.'}`}</p>
+          <p>{!all ? 'لا مهام عليك اليوم.' : !now ? `أنجزت مهامك كلها، وعددها ${N(all)}.` : done.length ? `${won ? 'أحسنت! ' : ''}أنجزت ${N(done.length)} من ${N(all)}` : `عليك اليوم ${count(all)}. ${fixed?.[0].sec === 'امتحان الغد' ? 'ابدأ بامتحان الغد.' : fixed ? 'ابدأ بأي مادة تريدها.' : 'ابدأ بالأولى.'}`}</p>
           {all > 0 && <div className="dy-seg" aria-hidden="true">{Array.from({ length: all }, (_, i) => <i key={i} className={i < done.length ? 'on' : i === done.length ? 'at' : ''} />)}</div>}</div>
         {fixed && [...new Set(fixed.map((f) => f.sec))].map((sec) => { const own = fixed.filter((f) => f.sec === sec), n = own.filter((f) => f.st !== 'none').length, ok = own.filter((f) => f.st === 'done').length; return <section key={sec} className="dy-sec"><h2>{sec}{n > 0 && <small>{ok === n ? 'أنجزتها ✓' : ok ? `أنجزت ${N(ok)} من ${N(n)}` : count(n)}</small>}</h2><ol className="dy-day">{own.map((f) => { const i = fixed.filter((x) => x.st !== 'none').indexOf(f); return f.todo && f.todo === now ? <li key={f.id} className="n"><i>{N(i + 1)}</i><Next key={now.id} t={now} /></li>
           : f.st === 'todo' && f.todo ? <li key={f.id}><i>{N(i + 1)}</i><button type="button" className="dy-l" onClick={() => { SND.tap(); setWon(false); setPick(f.todo!.id); setTimeout(() => document.querySelector('.dy-day .n')?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 60) }}><b dir="auto">{f.title}</b><small>{f.todo.subj}</small><em className="dy-go">{f.todo.timed && started(f.todo.timed) ? 'بدأت به، أكمله' : 'ابدأ بهذه'}</em></button></li>
@@ -40,7 +40,7 @@ export function Day({ fixed, name, cls, todo, done, live, feel, prog, exams, ext
           {now && <li className="n"><i>{N(done.length + 1)}</i><Next key={now.id} t={now} /></li>}
           {rest.map((t, i) => <li key={t.id}><i>{N(done.length + i + 2)}</i><button type="button" className="dy-l" onClick={() => { SND.tap(); setWon(false); setPick(t.id); window.scrollTo({ top: 0, behavior: 'smooth' }) }}><b dir="auto">{t.title}</b><small>{t.subj}{t.note ? `، ${t.note}` : ''}</small></button></li>)}
         </ol>}
-        {!now && <div className="dy-end">{all > 0 && <h2>انتهت دراستك اليوم</h2>}<p>{all > 0 ? exams ? 'لا شيء آخر عليك من مهام اليوم. وإن أردت فأكمل خطوة من خطة امتحانك.' : 'لا شيء آخر عليك. أغلق الجهاز واسترح، ومهام الغد تظهر غدًا.' : 'وعندما يصلك واجب جديد تجده هنا.'}</p></div>}
+        {!now && <div className="dy-end">{all > 0 && <h2>انتهت دراستك اليوم</h2>}<p>{all > 0 ? exams ? 'لا شيء آخر عليك من مهام اليوم. وإن أردت فابدأ بهدف من تحضير امتحانك.' : 'لا شيء آخر عليك. أغلق الجهاز واسترح، ومهام الغد تظهر غدًا.' : 'وعندما يصلك واجب جديد تجده هنا.'}</p></div>}
         {later.length > 0 && <details className="dy-later"><summary>واجبات أيام قادمة، ليست لليوم</summary><ul>{later.map((x) => <li key={x} dir="auto">{x}</li>)}</ul></details>}
         {exams}
         {feel}

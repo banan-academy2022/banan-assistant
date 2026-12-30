@@ -1,6 +1,6 @@
 /** «امتحانات الأسبوع»: منفصلة عن مهام اليوم. لكل امتحان خطة: خطوة بعد خطوة، وصح على كل خطوة، وبعد كل جزء اختبار مبدئي. لا علامة ولا وقت أمام الطالب. */
 import { useState } from 'react'
-import { dayName, inDays } from '../features/paths/exam'
+import { dayName, daysTo, inDays } from '../features/paths/exam'
 import type { ExHead } from '../features/paths/exam'
 import { N, SND, sb } from './core'
 import { Recall } from './Recall'
@@ -15,14 +15,21 @@ export async function examCall(action: string, x: Record<string, unknown> = {}):
   if (data?.error) throw new Error(data.error)
   return data as R
 }
-const left = (e: Exam) => e.steps.filter((x) => x.st !== 'done').length
+export const left = (e: Exam) => e.steps.filter((x) => x.st !== 'done').length
 const Bar = ({ e }: { e: Exam }) => <div className="dy-bar" aria-hidden="true"><i style={{ width: `${((e.steps.length - left(e)) / e.steps.length) * 100}%` }} /></div>
 
+/** قبل الامتحان بأربعة أيام أو أقل تظهر أهداف التحضير تحت مهام اليوم، وليست شرطًا. وقبلها إعلان فقط. وليلة الامتحان تنتقل إلى أول مهام اليوم (eve في StudentApp.tsx) */
+const EARLY = 4
 export function ExamList({ plans, onOpen }: { plans: Exam[]; onOpen: (id: number) => void }) {
-  const week = new Date(Date.now() + 7 * 86400_000).toLocaleDateString('en-CA', { timeZone: 'Asia/Hebron' }), G = ([['امتحانات الأسبوع', plans.filter((e) => e.day <= week)], ['امتحانات بعد هذا الأسبوع', plans.filter((e) => e.day > week)]] as [string, Exam[]][]).filter((x) => x[1].length)
-  return <>{G.map(([t, l0], i) => <section key={t} className="dy-sec ex-l"><h2>{t}</h2>{!i && <p>هذه مواعيد امتحاناتك، وليست من مهام اليوم. دروسك تمشي كالمعتاد.</p>}
-    {l0.map((e) => { const l = left(e), n = e.steps.length; return <button key={e.id} type="button" className="ex-c" onClick={() => { SND.tap(); onOpen(e.id) }}>
-      <span><b>{e.subj}</b><em>{inDays(e.day)}</em></span><small>{e.title}، {dayName(e.day)}</small><small className="ex-p"><b>الدروس المطلوبة:</b> {e.parts.map((p) => <span key={p.id}><bdi>{p.title}</bdi></span>)}</small>{l < n && <Bar e={e} />}<small>{!l ? 'أنهيت الخطة كلها ✓' : l === n ? 'خطة الدراسة هنا، افتحها متى أردت' : `أنهيت ${N(n - l)} من ${N(n)} من خطة الدراسة`}</small></button> })}</section>)}</>
+  const near = plans.filter((e) => daysTo(e.day) <= EARLY), far = plans.filter((e) => daysTo(e.day) > EARLY)
+  const head = (e: Exam) => <><span><b>{e.subj}</b><em>{inDays(e.day)}</em></span><small>{e.title}، {dayName(e.day)}</small></>, tap = (e: Exam) => { SND.tap(); onOpen(e.id) }
+  return <>
+    {near.length > 0 && <section className="dy-sec ex-l"><h2>تحضير الامتحانات<small>ليس شرطًا اليوم</small></h2><p>أهداف تبدأ بها من الآن إن أردت. وقبل الامتحان بيوم تصير أول مهامك.</p>
+      {near.map((e) => { const l = left(e), n = e.steps.length; return <button key={e.id} type="button" className="ex-c" onClick={() => tap(e)}>{head(e)}
+        <span className="ex-p">{e.parts.map((p) => { const own = e.steps.filter((x) => x.s === p.id), d = own.filter((x) => x.st === 'done').length, ok = own.length > 0 && d === own.length; return <span key={p.id} className={ok ? 'ok' : ''}><i aria-label={ok ? 'أنهيته' : 'لم تنهه بعد'}>{ok ? '✓' : ''}</i><bdi>{p.title}</bdi>{!ok && d > 0 && <small>{N(d)} من {N(own.length)}</small>}</span> })}</span>
+        <small>{!l ? 'أنهيت الخطة كلها ✓' : l === n ? 'ابدأ بها متى أردت' : `أنهيت ${N(n - l)} من ${N(n)}، أكمل متى أردت`}</small></button> })}</section>}
+    {far.length > 0 && <section className="dy-sec ex-l"><h2>امتحانات قادمة</h2>
+      {far.map((e) => <button key={e.id} type="button" className="ex-c" onClick={() => tap(e)}>{head(e)}<span className="ex-p">{e.parts.map((p) => <span key={p.id}><i aria-hidden="true" /><bdi>{p.title}</bdi></span>)}</span></button>)}</section>}</>
 }
 
 export function ExamPlan({ plan: first, onExit }: { plan: Exam; onExit: () => void }) {
